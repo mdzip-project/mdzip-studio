@@ -10,14 +10,20 @@ const { randomUUID } = require('crypto');
 const { pathToFileURL } = require('url');
 const { documentPathFromArgs } = require('./lib/document-path');
 const { saveDialogFilters } = require('./lib/save-dialog');
+const { AI_TOOLS, NODE_URL, aiToolStatus, claudeCodeCommand, nodeStatus, setToolConnected } = require('./lib/ai-tools');
 const { resolveInsidePackFolder } = require('./lib/pack-folder');
 const { planExtract, resolveInsideFolder, existingTargets, writeFilesInto } = require('./lib/extract-files');
 const {
   HELPER_PROGRAMS,
+  chooseInstall,
   createRegistry,
   freshPath,
   helperStatus,
   installCommandFor,
+  packageManagerUsable,
+  requirementNames,
+  terminalCommand,
+  whereIs,
   latestVersion,
   upgradeCommandFor,
   uninstallCommandFor,
@@ -1823,7 +1829,84 @@ function systemIntegrationCards() {
       requires: requirementFor(helper, platform)?.name ?? null,
       requiresAlways: requirementFor(helper, platform)?.always ?? false,
     })),
+    // Connecting the MDZip MCP server to AI apps; checked as 'ai:<id>'.
+    aiTools: AI_TOOLS.map(({ id, name, kind, restart }) => ({ id: `ai:${id}`, name, kind, restart })),
   };
+}
+
+// What aiToolStatus needs, from this computer.
+async function aiToolContext() {
+  return {
+    platform: process.platform,
+    env: process.env,
+    home: os.homedir(),
+    exists: (file) => existsSync(file),
+    listDir: (folder) => readdirSync(folder),
+    readFile: async (file) => {
+      try {
+        return await fs.readFile(file, 'utf8');
+      } catch (error) {
+        if (error?.code === 'ENOENT') return null;
+        throw error;
+      }
+    },
+    run: await checkRunner(),
+  };
+}
+
+// An AI app's card: its state (aiToolStatus) and whether Node.js 20 or later,
+// which runs the server, is there.
+async function aiToolCheck(id) {
+  const context = await aiToolContext();
+  const [status, node] = await Promise.all([aiToolStatus(id, context), nodeStatus(context.run)]);
+  // Claude Code's card shows the command its button runs.
+  const tool = AI_TOOLS.find((candidate) => candidate.id === id);
+  const command = tool?.kind === 'cli' && (status.state === 'not-connected' || status.server?.standalone)
+    ? claudeCodeCommand(status.state !== 'connected', process.platform, status.server?.name)
+    : null;
+  return { ...status, node, command };
+}
+
+// Connects or disconnects an AI app: its config file, or Claude Code's own
+// command in a terminal window.
+async function setAiToolConnected(win, action, id, connect) {
+  const tool = AI_TOOLS.find((candidate) => candidate.id === id);
+  if (!tool) return { ok: false, error: 'Unknown AI app.' };
+  const status = await aiToolCheck(id);
+  if (status.state === 'not-found' || status.state === 'unsupported') return { ok: false, error: `${tool.name} isn't installed.` };
+  if (tool.kind === 'cli') {
+    if (connect && status.state === 'connected') return { ok: true };
+    if (!connect && !(status.state === 'connected' && status.server?.standalone)) {
+      return { ok: false, error: `This MDZip server wasn't added by MDZip Studio. Remove it with claude mcp remove.` };
+    }
+    const command = claudeCodeCommand(connect, process.platform, connect ? undefined : status.server.name);
+    return runInTerminal(command, `${connect ? 'Connecting' : 'Disconnecting'} ${tool.name}`, reportTerminalDone(win, action, `ai:${id}`))
+      ? { ok: true, started: true }
+      : { ok: false, error: 'no-terminal', command };
+  }
+  await setToolConnected(status.file, connect, {
+    platform: process.platform,
+    toolId: id,
+    fs: {
+      readFile: async (file) => {
+        try {
+          return await fs.readFile(file, 'utf8');
+        } catch (error) {
+          if (error?.code === 'ENOENT') return null;
+          throw error;
+        }
+      },
+      // Written beside it first, then moved over it, so a crash never leaves half a file.
+      writeFile: async (file, text) => {
+        const temp = `${file}.mdzip-${randomUUID()}.tmp`;
+        await fs.writeFile(temp, text, 'utf8');
+        await fs.rename(temp, file);
+      },
+      copyFile: (from, to) => fs.copyFile(from, to),
+      mkdir: (folder) => fs.mkdir(folder, { recursive: true }),
+    },
+  });
+  return { ok: true };
 }
 
 // One PATH for the helper checks that start together (each asks the registry).
@@ -1877,17 +1960,34 @@ async function systemIntegrationCheck(id) {
     if (id === 'outlook') return outlookStatus(reg);
     if (id === 'studio') return studioInstallStatus({ ...studioInstallPlaces(), run: await checkRunner(), fileExists: existsSync });
   }
+  if (id.startsWith('ai:')) return aiToolCheck(id.slice('ai:'.length));
   const helper = HELPER_PROGRAMS.find((candidate) => candidate.id === id);
   if (!helper) throw new Error(`Nothing to check called ${id}`);
   const run = await checkRunner();
   const { installed, version, missingReaders } = await helperStatus(helper, run);
   const pythonChoice = usesPip(helper, process.platform) ? await chosenPython() : null;
+  const plan = await installPlan(helper, installed);
+  // The card's commands, with the Python pip would run with (`py -3.14`)
+  // and the package manager that installs it here (winget, Scoop...).
+  const options = { python: pythonChoice?.python, via: plan.via };
+  if (plan.options.length > 1) {
+    // Several ways to install (Windows): none of them here means no
+    // commands; the card names them all and links to the download page.
+    return {
+      installed,
+      version,
+      missingReaders,
+      requirementMissing: !installed && !plan.via,
+      requires: plan.via ? requirementFor(helper, process.platform, plan.via)?.name ?? null : requirementNames(plan.options),
+      requiresOneOf: !plan.via,
+      installCommand: plan.via ? installCommandFor(helper, process.platform, options) : null,
+      uninstallCommand: plan.via ? uninstallCommandFor(helper, process.platform, options) : null,
+    };
+  }
   // Not installed: is what installs it there? (Python for pip, Node.js for npm...)
   const requirementMissing = !installed && (pythonChoice
     ? !pythonChoice.found
     : !(await requirementInstalled(helper, process.platform, run)));
-  // The card's commands, with the Python pip would run with (`py -3.14`).
-  const options = { python: pythonChoice?.python };
   return {
     installed,
     version,
@@ -1896,6 +1996,34 @@ async function systemIntegrationCheck(id) {
     installCommand: installCommandFor(helper, process.platform, options),
     uninstallCommand: uninstallCommandFor(helper, process.platform, options),
   };
+}
+
+// Which package managers work here (winget, Scoop, Chocolatey), asked once
+// for the checks that start together, like envForChecks.
+let managerChecks = null;
+function managerUsable(kind) {
+  if (!managerChecks || Date.now() - managerChecks.at > 5000) managerChecks = { at: Date.now(), answers: new Map() };
+  if (!managerChecks.answers.has(kind)) {
+    managerChecks.answers.set(kind, checkRunner().then((run) => packageManagerUsable(kind, {
+      run,
+      reg: createRegistry((file, args) => runProcess(file, args)),
+    })));
+  }
+  return managerChecks.answers.get(kind);
+}
+
+// How Studio installs, updates and removes `helper` here (chooseInstall):
+// with several ways (Windows), the one that installed it, or the first that
+// works. `installed`: whether it's there (checked when not given).
+async function installPlan(helper, installed) {
+  const run = await checkRunner();
+  const isInstalled = installed ?? (await helperStatus(helper, run)).installed;
+  return chooseInstall(helper, process.platform, {
+    installed: isInstalled,
+    usable: managerUsable,
+    locate: () => whereIs(run, helper.command),
+    env: process.env,
+  });
 }
 
 // The Python pip runs with for markitdown-mdz (choosePython), asked once for
@@ -1908,9 +2036,24 @@ function chosenPython() {
   return pythonPick.choice;
 }
 
-// The options a helper's commands take: the Python, for pip.
-async function commandOptions(helper) {
-  return usesPip(helper, process.platform) ? { python: (await chosenPython()).python } : {};
+// The options a helper's commands take: the Python, for pip, and the package
+// manager (installPlan). `installed`: whether it's there, when known. With
+// several ways to install and none here, null: there's no command.
+async function commandOptions(helper, installed) {
+  const plan = await installPlan(helper, installed);
+  if (plan.options.length > 1 && !plan.via) return null;
+  return {
+    via: plan.via ?? undefined,
+    ...(usesPip(helper, process.platform) ? { python: (await chosenPython()).python } : {}),
+  };
+}
+
+// A helper's command for `kind` ('install', 'upgrade', 'uninstall'), or null.
+async function helperCommand(helper, kind, installed) {
+  const options = await commandOptions(helper, installed);
+  if (!options) return null;
+  const build = { install: installCommandFor, upgrade: upgradeCommandFor, uninstall: uninstallCommandFor }[kind];
+  return build(helper, process.platform, options);
 }
 
 // Opens a terminal window running `command`, so the user sees the package
@@ -2011,7 +2154,7 @@ ipcMain.handle('mdzip:system-integration-latest', async () => {
       // Only answers are kept, so a failed check is tried again next time.
       if (latest) latestVersionCache.set(helper.id, { version: latest, at: now });
     }
-    return [helper.id, { latest, upgradeCommand: upgradeCommandFor(helper, process.platform, await commandOptions(helper)) }];
+    return [helper.id, { latest, upgradeCommand: await helperCommand(helper, 'upgrade', true) }];
   }));
   return Object.fromEntries(entries);
 });
@@ -2038,17 +2181,17 @@ ipcMain.handle('mdzip:system-integration-action', async (event, payload) => {
         return { ok: true };
       case 'install-helper': {
         const helper = HELPER_PROGRAMS.find((candidate) => candidate.id === payload?.id);
-        const command = helper ? installCommandFor(helper, process.platform, await commandOptions(helper)) : null;
+        const command = helper ? await helperCommand(helper, 'install', false) : null;
         if (!helper || !command) return { ok: false, error: 'No installer for this program here.' };
-        return runInTerminal(command, `Installing ${helper.name}`, reportTerminalDone(win, action, helper.id))
+        return runInTerminal(terminalCommand(command), `Installing ${helper.name}`, reportTerminalDone(win, action, helper.id))
           ? { ok: true }
           : { ok: false, error: 'no-terminal', command };
       }
       case 'uninstall-helper': {
         const helper = HELPER_PROGRAMS.find((candidate) => candidate.id === payload?.id);
-        const command = helper ? uninstallCommandFor(helper, process.platform, await commandOptions(helper)) : null;
+        const command = helper ? await helperCommand(helper, 'uninstall', true) : null;
         if (!helper || !command) return { ok: false, error: 'No uninstaller for this program here.' };
-        return runInTerminal(command, `Uninstalling ${helper.name}`, reportTerminalDone(win, action, helper.id))
+        return runInTerminal(terminalCommand(command), `Uninstalling ${helper.name}`, reportTerminalDone(win, action, helper.id))
           ? { ok: true }
           : { ok: false, error: 'no-terminal', command };
       }
@@ -2072,11 +2215,16 @@ ipcMain.handle('mdzip:system-integration-action', async (event, payload) => {
       }
       case 'upgrade-helper': {
         const helper = HELPER_PROGRAMS.find((candidate) => candidate.id === payload?.id);
-        const command = helper ? upgradeCommandFor(helper, process.platform, await commandOptions(helper)) : null;
+        const command = helper ? await helperCommand(helper, 'upgrade', true) : null;
         if (!helper || !command) return { ok: false, error: 'No updater for this program here.' };
-        return runInTerminal(command, `Updating ${helper.name}`, reportTerminalDone(win, action, helper.id))
+        return runInTerminal(terminalCommand(command), `Updating ${helper.name}`, reportTerminalDone(win, action, helper.id))
           ? { ok: true }
           : { ok: false, error: 'no-terminal', command };
+      }
+      case 'ai-connect':
+      case 'ai-disconnect': {
+        const id = String(payload?.id ?? '').replace(/^ai:/, '');
+        return await setAiToolConnected(win, action, id, action === 'ai-connect');
       }
       case 'open-page': {
         // Only Studio's own known pages: a helper's download page, what it
@@ -2086,7 +2234,7 @@ ipcMain.handle('mdzip:system-integration-action', async (event, payload) => {
         const helper = HELPER_PROGRAMS.find((candidate) => candidate.id === (requires ? id.slice('requires:'.length) : id));
         const url = helper
           ? (requires ? requirementFor(helper, process.platform)?.url ?? null : helper.url)
-          : id === 'studio' ? STUDIO_DOWNLOAD_URL : null;
+          : id === 'studio' ? STUDIO_DOWNLOAD_URL : id === 'node' ? NODE_URL : null;
         if (!url) return { ok: false, error: 'Unknown page.' };
         await shell.openExternal(url);
         return { ok: true };

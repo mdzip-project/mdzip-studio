@@ -243,7 +243,12 @@ async function otherPreviewHandler(reg) {
 
 // Programs other Studio features can use when they're installed: Export
 // (studio#41) and Import (studio#33). Each is checked with `<command> --version`.
-// `install` maps a platform (or `all`) to a package manager and package;
+// `install` maps a platform (or `all`) to a package manager and package, or
+// on Windows to a list of them, tried in order (chooseInstall): winget, then
+// Scoop (no administrator rights), then Chocolatey, for companies that block
+// winget. Scoop's main bucket and Chocolatey have Pandoc and Typst at their
+// newest versions (checked 2026-11-30); mdz falls back to its own install
+// script, which needs only PowerShell;
 // `latest` names where its newest release is published (GitHub releases, the
 // npm registry or PyPI), when there's somewhere to ask. `size`: what installing
 // it costs, shown on its card (measured 2026-11-23; round, as it changes).
@@ -253,7 +258,7 @@ const HELPER_PROGRAMS = Object.freeze([
     name: 'Pandoc',
     purpose: 'Converts documents to Word, EPUB, LaTeX and many other formats.',
     command: 'pandoc',
-    install: { win32: { winget: 'JohnMacFarlane.Pandoc' }, darwin: { brew: 'pandoc' } },
+    install: { win32: [{ winget: 'JohnMacFarlane.Pandoc' }, { scoop: 'pandoc' }, { choco: 'pandoc' }], darwin: { brew: 'pandoc' } },
     size: 'About 45 MB to download.',
     url: 'https://pandoc.org/installing.html',
     latest: { github: 'jgm/pandoc' },
@@ -261,9 +266,9 @@ const HELPER_PROGRAMS = Object.freeze([
   {
     id: 'typst',
     name: 'Typst',
-    purpose: 'Typesets PDFs from what Pandoc produces.',
+    purpose: "Typesets PDFs from what Pandoc produces. Studio's own PDF export doesn't need it: it's for running the PDF command from Export… in a terminal.",
     command: 'typst',
-    install: { win32: { winget: 'Typst.Typst' }, darwin: { brew: 'typst' } },
+    install: { win32: [{ winget: 'Typst.Typst' }, { scoop: 'typst' }, { choco: 'typst' }], darwin: { brew: 'typst' } },
     size: 'About 20 MB to download.',
     url: 'https://github.com/typst/typst#installation',
     latest: { github: 'typst/typst' },
@@ -308,7 +313,7 @@ const HELPER_PROGRAMS = Object.freeze([
     name: 'mdz command line',
     purpose: 'Validates, creates and compares .mdz files from a terminal.',
     command: 'mdz',
-    install: { win32: { winget: 'MDZip.Cli' } },
+    install: { win32: [{ winget: 'MDZip.Cli' }, { script: 'mdz-cli' }] },
     size: 'About 7 MB to download.',
     url: 'https://github.com/mdzip-project/mdzip-cli/releases/latest',
     latest: { github: 'mdzip-project/mdzip-cli' },
@@ -330,14 +335,50 @@ const REQUIREMENTS = Object.freeze({
   npm: { name: 'Node.js', always: true, command: { win32: 'npm', other: 'npm' }, url: 'https://nodejs.org/en/download' },
   winget: { name: 'winget', always: false, command: { win32: 'winget', other: 'winget' }, url: 'https://learn.microsoft.com/windows/package-manager/winget/' },
   brew: { name: 'Homebrew', always: false, command: { win32: 'brew', other: 'brew' }, url: 'https://brew.sh' },
+  scoop: { name: 'Scoop', always: false, command: { win32: 'scoop', other: 'scoop' }, url: 'https://scoop.sh' },
+  choco: { name: 'Chocolatey', always: false, command: { win32: 'choco', other: 'choco' }, url: 'https://chocolatey.org/install' },
 });
 
-// `helper`'s requirement on `platform`: { name, always, command, url }, or
-// null when it doesn't install from a package manager here.
-function requirementFor(helper, platform) {
+// Install scripts a helper can fall back to: they need only PowerShell. mdz's
+// puts it in %LOCALAPPDATA%\mdz-cli with an mdz.cmd launcher in
+// %LOCALAPPDATA%\Microsoft\WindowsApps (on PATH), for this user, no
+// administrator rights; running it again updates. (A batch file expands
+// %LOCALAPPDATA%, so these use PowerShell's $env: instead of a %.)
+const INSTALL_SCRIPTS = Object.freeze({
+  'mdz-cli': {
+    install: 'powershell -NoProfile -Command "irm https://raw.githubusercontent.com/mdzip-project/mdzip-cli/main/scripts/install.ps1 | iex"',
+    uninstall: 'powershell -NoProfile -Command "Remove-Item -Recurse -Force -LiteralPath (Join-Path $env:LOCALAPPDATA \'mdz-cli\'), (Join-Path $env:LOCALAPPDATA \'Microsoft\\WindowsApps\\mdz.cmd\')"',
+  },
+});
+
+// How `helper` can install on `platform`, in the order to try them: [] when
+// it can't. Each is one package manager and its package ({ winget: '...' }).
+function installOptions(helper, platform) {
   const spec = helper.install[platform] ?? helper.install.all;
-  const kind = spec && Object.keys(REQUIREMENTS).find((key) => spec[key]);
-  if (!kind) return null;
+  if (!spec) return [];
+  return Array.isArray(spec) ? spec : [spec];
+}
+
+const INSTALL_KINDS = Object.freeze(['winget', 'scoop', 'choco', 'brew', 'npm', 'pip', 'script']);
+
+// The package manager an install option uses ('winget', 'script'...).
+function installKind(spec) {
+  return spec ? INSTALL_KINDS.find((kind) => spec[kind]) ?? null : null;
+}
+
+// The install option `via` names ('scoop'), or the first when `via` isn't
+// given; null when there's none.
+function installSpec(helper, platform, via) {
+  const options = installOptions(helper, platform);
+  return (via ? options.find((spec) => installKind(spec) === via) : options[0]) ?? null;
+}
+
+// `helper`'s requirement on `platform` (with the install option `via`, else
+// its first): { name, always, command, url }, or null when it doesn't install
+// from a package manager here.
+function requirementFor(helper, platform, via) {
+  const kind = installKind(installSpec(helper, platform, via));
+  if (!kind || !REQUIREMENTS[kind]) return null;
   const requirement = REQUIREMENTS[kind];
   return {
     name: requirement.name,
@@ -419,6 +460,103 @@ async function requirementInstalled(helper, platform, run) {
   return runsAllowedVersion(run, requirement.command, [], requirement);
 }
 
+// The names of the package managers `kinds` uses, for a card: "winget, Scoop
+// or Chocolatey". Install scripts aren't named: they need nothing.
+function requirementNames(kinds) {
+  const names = kinds.filter((kind) => REQUIREMENTS[kind]).map((kind) => REQUIREMENTS[kind].name);
+  return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+}
+
+// Group Policy values that turn winget off: the App Installer itself, its
+// command line, or the winget source Studio's commands use. winget.exe is
+// still there then, and `winget --version` may still answer, but installs
+// fail. DWORD 0 = off; missing = not managed.
+const WINGET_POLICY_KEY = 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppInstaller';
+const WINGET_POLICY_VALUES = Object.freeze(['EnableAppInstaller', 'EnableWindowsPackageManagerCommandLineInterfaces', 'EnableDefaultSource']);
+
+async function wingetOffByPolicy(reg) {
+  for (const name of WINGET_POLICY_VALUES) {
+    const value = await reg.read(WINGET_POLICY_KEY, name);
+    if (value !== null && Number(value) === 0) return true;
+  }
+  return false;
+}
+
+// Whether the package manager `kind` can install here: it runs, and for
+// winget, Group Policy hasn't turned it off. An install script always can.
+async function packageManagerUsable(kind, { run, reg }) {
+  if (kind === 'script') return true;
+  const requirement = REQUIREMENTS[kind];
+  if (!requirement) return false;
+  try {
+    const result = await run(requirement.command.win32, ['--version']);
+    if (result.code !== 0) return false;
+  } catch {
+    return false;
+  }
+  return kind === 'winget' ? !(await wingetOffByPolicy(reg)) : true;
+}
+
+// Which package manager put the program at `file` there, from its folder:
+// Scoop's shims, Chocolatey's bin, or an install script's launcher in
+// WindowsApps (mdz.cmd). null for anything else (winget, an installer of its
+// own, a copy someone put there).
+function installSourceFromPath(file, env = {}) {
+  if (!file) return null;
+  const lower = path.win32.normalize(String(file)).toLowerCase();
+  const under = (folder) => Boolean(folder) && lower.startsWith(`${path.win32.normalize(folder).toLowerCase().replace(/\\$/, '')}\\`);
+  if (under(env.SCOOP) || under(env.SCOOP_GLOBAL) || lower.includes('\\scoop\\')) return 'scoop';
+  if (under(env.ChocolateyInstall) || under(env.ProgramData && path.win32.join(env.ProgramData, 'chocolatey'))) return 'choco';
+  if (under(env.LOCALAPPDATA && path.win32.join(env.LOCALAPPDATA, 'Microsoft', 'WindowsApps')) && lower.endsWith('.cmd')) return 'script';
+  return null;
+}
+
+// Where Windows finds `command` (`where`'s first answer), or null.
+async function whereIs(run, command) {
+  try {
+    const result = await run('where', [command]);
+    if (result.code !== 0) return null;
+    return String(result.stdout ?? '').split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// How Studio installs, updates and removes `helper` here: { via, options }.
+// `via`: the install option's kind, or null when none can. `options`: the
+// kinds it could use, in order. With one option, that one (its card says
+// when what it needs is missing). With several (Windows): installed, the one
+// that installed it (`locate()` finds the program; a source Studio can't
+// tell, winget's or an installer's, is winget's when winget works, else
+// none, so it isn't installed twice); not installed, the first `usable(kind)`.
+async function chooseInstall(helper, platform, { installed = false, usable, locate, env = {} }) {
+  const options = installOptions(helper, platform).map(installKind);
+  if (options.length <= 1) return { via: options[0] ?? null, options };
+  if (installed) {
+    const source = installSourceFromPath(await locate(), env);
+    if (source && options.includes(source)) return { via: source, options };
+    return { via: options.includes('winget') && (await usable('winget')) ? 'winget' : null, options };
+  }
+  for (const kind of options) {
+    if (await usable(kind)) return { via: kind, options };
+  }
+  return { via: null, options };
+}
+
+// Chocolatey changes programs for all users, so it needs an administrator
+// terminal: ask for one (UAC) and wait, so the calling window reports its
+// exit code. `args`: choco's, without quotes ("install pandoc -y").
+function elevatedChoco(args) {
+  return `powershell -NoProfile -Command "exit (Start-Process choco -ArgumentList '${args}' -Verb RunAs -Wait -PassThru).ExitCode"`;
+}
+
+// What a terminal window runs for a helper's command: a choco command as
+// administrator (elevatedChoco), anything else as it is.
+function terminalCommand(command) {
+  const match = /^choco (.+)$/.exec(String(command ?? ''));
+  return match ? elevatedChoco(match[1]) : command;
+}
+
 // Installing MDZip Studio from its portable version (Windows). Both package
 // managers install for all users with Windows Explorer integration: winget's
 // machine scope (its manifest adds /allusers /mdzipExplorerIntegration and the
@@ -431,9 +569,7 @@ const STUDIO_PACKAGES = Object.freeze({
   },
   choco: {
     shown: 'choco install mdzip-studio -y',
-    // Chocolatey needs an administrator terminal: ask for one (UAC) and wait,
-    // so this window reports its exit code.
-    run: 'powershell -NoProfile -Command "exit (Start-Process choco -ArgumentList \'install mdzip-studio -y\' -Verb RunAs -Wait -PassThru).ExitCode"',
+    run: elevatedChoco('install mdzip-studio -y'),
   },
 });
 
@@ -510,16 +646,20 @@ function pip(platform, python) {
 
 // Whether `helper` installs with pip on `platform` (so its commands take a Python).
 function usesPip(helper, platform) {
-  return Boolean((helper.install[platform] ?? helper.install.all)?.pip);
+  return installOptions(helper, platform).some((spec) => spec.pip);
 }
 
 // The terminal command that installs `helper` on `platform`, or null when
 // there's no package to install (the row links to the download page instead).
 // `python`: the Python pip runs with, from choosePython.
-function installCommandFor(helper, platform, { python } = {}) {
-  const spec = helper.install[platform] ?? helper.install.all;
+// `via`: the install option to use (chooseInstall), else the first.
+function installCommandFor(helper, platform, { python, via } = {}) {
+  const spec = installSpec(helper, platform, via);
   if (!spec) return null;
   if (spec.winget) return `winget install --id ${spec.winget} --exact --source winget`;
+  if (spec.scoop) return `scoop install ${spec.scoop}`;
+  if (spec.choco) return `choco install ${spec.choco} -y`;
+  if (spec.script) return INSTALL_SCRIPTS[spec.script].install;
   if (spec.brew) return `brew install ${spec.brew}`;
   if (spec.npm) return `${npmGlobal('install', platform)} ${spec.npm}`;
   if (spec.pip) return `${pip(platform, python)} install --user ${pipPackage(spec)}`;
@@ -527,10 +667,13 @@ function installCommandFor(helper, platform, { python } = {}) {
 }
 
 // The terminal command that updates `helper` to its newest release on `platform`.
-function upgradeCommandFor(helper, platform, { python } = {}) {
-  const spec = helper.install[platform] ?? helper.install.all;
+function upgradeCommandFor(helper, platform, { python, via } = {}) {
+  const spec = installSpec(helper, platform, via);
   if (!spec) return null;
   if (spec.winget) return `winget upgrade --id ${spec.winget} --exact --source winget`;
+  if (spec.scoop) return `scoop update ${spec.scoop}`;
+  if (spec.choco) return `choco upgrade ${spec.choco} -y`;
+  if (spec.script) return INSTALL_SCRIPTS[spec.script].install;
   if (spec.brew) return `brew upgrade ${spec.brew}`;
   if (spec.npm) return `${npmGlobal('install', platform)} ${spec.npm}@latest`;
   if (spec.pip) return `${pip(platform, python)} install --user --upgrade ${pipPackage(spec)}`;
@@ -540,10 +683,13 @@ function upgradeCommandFor(helper, platform, { python } = {}) {
 // The terminal command that removes `helper` on `platform`. pip's own
 // "Proceed?" is answered (-y): Studio asks first. Only the program itself:
 // what it brought along stays (see `uninstallNote`).
-function uninstallCommandFor(helper, platform, { python } = {}) {
-  const spec = helper.install[platform] ?? helper.install.all;
+function uninstallCommandFor(helper, platform, { python, via } = {}) {
+  const spec = installSpec(helper, platform, via);
   if (!spec) return null;
   if (spec.winget) return `winget uninstall --id ${spec.winget} --exact --source winget`;
+  if (spec.scoop) return `scoop uninstall ${spec.scoop}`;
+  if (spec.choco) return `choco uninstall ${spec.choco} -y`;
+  if (spec.script) return INSTALL_SCRIPTS[spec.script].uninstall;
   if (spec.brew) return `brew uninstall ${spec.brew}`;
   if (spec.npm) return `${npmGlobal('uninstall', platform)} ${spec.npm}`;
   if (spec.pip) return `${pip(platform, python)} uninstall -y ${spec.pip}`;
@@ -708,6 +854,14 @@ function uniquePathList(parts, separator) {
 
 module.exports = {
   HELPER_PROGRAMS,
+  INSTALL_SCRIPTS,
+  chooseInstall,
+  installSourceFromPath,
+  packageManagerUsable,
+  requirementNames,
+  terminalCommand,
+  whereIs,
+  wingetOffByPolicy,
   MDZ_PREVIEW_CLSID,
   PREVIEW_HANDLER_IID,
   compareVersions,

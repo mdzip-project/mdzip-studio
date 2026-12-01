@@ -1,7 +1,9 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, computed, signal } from '@angular/core';
 import { HELP_SECTIONS } from './help-sections';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
+import { TabsModule } from 'primeng/tabs';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import { lucideCircleArrowUp, lucideCircleCheck, lucideCircleHelp, lucideCircleX } from '@ng-icons/lucide';
 
@@ -22,6 +24,10 @@ export interface SystemIntegrationHelperCard {
   // and whether the card names it even when it's there.
   requires?: string | null;
   requiresAlways?: boolean;
+  // `requires` names several package managers, any one of which would do
+  // ("winget, Scoop or Chocolatey"), and none is here: no Get button, just
+  // its download page.
+  requiresOneOf?: boolean;
 }
 
 export interface SystemIntegrationHelper extends SystemIntegrationHelperCard {
@@ -63,6 +69,29 @@ export interface SystemIntegrationCards {
   portable: boolean;
   windows: WindowsCardId[];
   helpers: SystemIntegrationHelperCard[];
+  // AI apps the MDZip MCP server can be connected to; ids are 'ai:<app>'.
+  aiTools?: AiToolCard[];
+}
+
+// An AI app's card: `json` and `toml` apps are connected by changing their
+// settings file, `cli` ones (Claude Code) by their own command in a terminal window.
+export interface AiToolCard {
+  id: string;
+  name: string;
+  kind: 'json' | 'toml' | 'cli';
+  // What to do for a change to take effect.
+  restart: string;
+}
+
+// An AI app's state (electron/lib/ai-tools.js aiToolStatus). server: the
+// MDZip server it has, and whether it's the standalone one Studio adds
+// (which Studio may remove). node: whether Node.js 20 or later is there.
+export interface AiToolStatus {
+  state: 'not-found' | 'unsupported' | 'connected' | 'not-connected' | 'unreadable';
+  file?: string | null;
+  server?: { name: string; standalone: boolean } | null;
+  node?: { ok: boolean; version: string | null } | null;
+  command?: string | null;
 }
 
 export interface SystemIntegrationStatus {
@@ -102,6 +131,8 @@ export type SystemIntegrationAction =
   | 'uninstall-helper'
   | 'install-studio'
   | 'open-studio'
+  | 'ai-connect'
+  | 'ai-disconnect'
   | 'open-page';
 
 // Each helper program's newest published version (null when it couldn't be
@@ -112,7 +143,17 @@ export interface SystemIntegrationActionResult {
   ok: boolean;
   error?: string;
   command?: string;
+  // A terminal window was opened (Claude Code), and reports when it's done.
+  started?: boolean;
 }
+
+// The dialog's tabs: Windows (Windows only), Import & export (the helper
+// programs) and AI tools (when Studio knows any AI apps).
+export type SystemIntegrationTab = 'windows' | 'helpers' | 'ai';
+
+const TAB_LABELS: Record<SystemIntegrationTab, string> = { windows: 'Windows', helpers: 'Import & export', ai: 'AI tools' };
+// The tab last looked at, for the next time the dialog opens.
+const LAST_TAB_KEY = 'mdzip.systemIntegration.tab';
 
 // good: a check; warn: a red X; off: a grey X; update: an arrow (a newer
 // version of a helper program is out); checking: a spinner, until its check
@@ -156,12 +197,14 @@ interface Row {
   more?: { label: string; run: () => void };
   // The command the button runs, shown so you can see what it does.
   command?: string | null;
+  // A note under it, after a change ("Restart Cursor for this to take effect.").
+  note?: string | null;
 }
 
 @Component({
   selector: 'app-system-integration-dialog',
   standalone: true,
-  imports: [ButtonModule, DialogModule, NgIconComponent],
+  imports: [ButtonModule, DialogModule, NgIconComponent, NgTemplateOutlet, TabsModule],
   providers: [provideIcons({ lucideCircleArrowUp, lucideCircleCheck, lucideCircleHelp, lucideCircleX })],
   template: `
     <p-dialog
@@ -180,134 +223,123 @@ interface Row {
           <p class="si-error">{{ error() }}</p>
         }
         @if (status(); as s) {
-          @if (windowsRows().length) {
-            <h3>On this computer</h3>
-            <ul class="si-rows">
-              @for (row of windowsRows(); track row.id) {
-                <li class="si-row">
-                  <div class="si-main">
-                    <div class="si-title">
-                      {{ row.title }}
-                      <button type="button" class="si-help" [attr.title]="'Help: ' + row.title" [attr.aria-label]="'Help: ' + row.title" (click)="showHelp(row.id)">
-                        <ng-icon name="lucideCircleHelp" size="15" aria-hidden="true" />
-                      </button>
-                    </div>
-                    <div [class]="'si-status si-' + row.tone">
-                      @if (row.tone === 'checking') {
-                      <span class="si-spinner" aria-hidden="true"></span>
-                    } @else {
-                      <ng-icon [name]="toneIcon(row.tone)" size="15" aria-hidden="true" />
-                    }
-                      {{ row.status }}
-                    </div>
-                    @if (row.detail) {
-                      <p class="si-detail">{{ row.detail }}</p>
-                    }
-                    @if (row.id === 'outlook' && outlookChanged()) {
-                      <p class="si-note">Restart Outlook for this to take effect.</p>
-                    }
-                    @if (row.id === 'preview' && previewChanged()) {
-                      <p class="si-note">Open a new File Explorer window for this to take effect.</p>
-                    }
-                    @if (row.command) {
-                      <code class="si-command">{{ row.command }}</code>
-                    }
-                  </div>
-                  @if (row.action; as action) {
-                    <div class="si-actions">
-                      <p-button
-                        [label]="action.label"
-                        size="small"
-                        [severity]="action.secondary ? 'secondary' : undefined"
-                        [outlined]="!!action.secondary"
-                        [disabled]="busy()"
-                        (onClick)="action.run()"
-                      />
-                      @if (row.more; as more) {
-                        <p-button [label]="more.label" size="small" severity="secondary" [outlined]="true" [disabled]="busy()" (onClick)="more.run()" />
-                      }
-                    </div>
+          <p-tabs [value]="currentTab()" (valueChange)="selectTab($any($event))" styleClass="si-tabs">
+            <p-tablist>
+              @for (tab of tabs(); track tab.id) {
+                <p-tab [value]="tab.id">
+                  {{ tab.label }}
+                  @if (tab.attention; as attention) {
+                    <span [class]="'si-dot si-dot-' + attention" role="img" [attr.aria-label]="attention === 'warn' ? 'Needs attention' : 'Update available'" [attr.title]="attention === 'warn' ? 'Needs attention' : 'Update available'"></span>
                   }
-                </li>
+                </p-tab>
               }
-            </ul>
-          }
-
-          <h3>
-            Helper programs
-            <button type="button" class="si-help" title="Help: Helper programs" aria-label="Help: Helper programs" (click)="showHelp('helpers')">
-              <ng-icon name="lucideCircleHelp" size="15" aria-hidden="true" />
-            </button>
-          </h3>
-          <p class="si-intro">
-            Studio works without these. File &gt; Import… and File &gt; Export… use them when they're installed.
-          </p>
-          <ul class="si-rows">
-            @for (row of helperRows(); track row.helper.id) {
-              @let helper = row.helper;
-              <li class="si-row">
-                <div class="si-main">
-                  <div class="si-title">
-                    {{ helper.name }}
-                    <button type="button" class="si-help" [attr.title]="'Help: ' + helper.name" [attr.aria-label]="'Help: ' + helper.name" (click)="showHelp(helper.id)">
+            </p-tablist>
+            <p-tabpanels>
+              @if (windowsRows().length) {
+                <p-tabpanel value="windows">
+                  <p class="si-intro">How Windows, File Explorer and Outlook handle Markdown and .mdz files.</p>
+                  <ul class="si-rows">
+                    @for (row of windowsRows(); track row.id) {
+                      <ng-container *ngTemplateOutlet="cardRow; context: { $implicit: row }" />
+                    }
+                  </ul>
+                </p-tabpanel>
+              }
+              <p-tabpanel value="helpers">
+                <p class="si-intro">
+                  Studio works without these. File &gt; Import… and File &gt; Export… use them when they're installed.
+                  <button type="button" class="si-help" title="Help: Helper programs" aria-label="Help: Helper programs" (click)="showHelp('helpers')">
+                    <ng-icon name="lucideCircleHelp" size="15" aria-hidden="true" />
+                  </button>
+                </p>
+                <ul class="si-rows">
+                  @for (row of helperRows(); track row.helper.id) {
+                    @let helper = row.helper;
+                    <li class="si-row">
+                      <div class="si-main">
+                        <div class="si-title">
+                          {{ helper.name }}
+                          <button type="button" class="si-help" [attr.title]="'Help: ' + helper.name" [attr.aria-label]="'Help: ' + helper.name" (click)="showHelp(helper.id)">
+                            <ng-icon name="lucideCircleHelp" size="15" aria-hidden="true" />
+                          </button>
+                        </div>
+                        <div [class]="'si-status si-' + row.tone">
+                          @if (row.tone === 'checking') {
+                            <span class="si-spinner" aria-hidden="true"></span>
+                          } @else {
+                            <ng-icon [name]="toneIcon(row.tone)" size="15" aria-hidden="true" />
+                          }
+                          {{ row.status }}
+                        </div>
+                        <p class="si-detail">{{ helper.purpose }}</p>
+                        @if (row.facts) {
+                          <p class="si-detail si-facts">{{ row.facts }}</p>
+                        }
+                        @if (row.command) {
+                          <code class="si-command">{{ row.command }}</code>
+                        }
+                        @if (confirmUninstall() === helper.id) {
+                          <div class="si-confirm" role="group" [attr.aria-label]="'Uninstall ' + helper.name">
+                            <p class="si-confirm-title">Uninstall {{ helper.name }}?</p>
+                            <p class="si-detail">Studio's Import and Export can't use it afterwards, and neither can other programs that do.@if (helper.uninstallNote) { {{ helper.uninstallNote }}}</p>
+                            <code class="si-command">{{ helper.uninstallCommand }}</code>
+                            <div class="si-confirm-actions">
+                              <p-button label="Uninstall" size="small" severity="danger" [disabled]="busy()" (onClick)="uninstall(helper)" />
+                              <p-button label="Cancel" size="small" severity="secondary" [text]="true" [disabled]="busy()" (onClick)="confirmUninstall.set(null)" />
+                            </div>
+                          </div>
+                        }
+                        @if (copyHint() === helper.id) {
+                          <p class="si-note">Run this command in a terminal, then click Check Again.</p>
+                        }
+                      </div>
+                      <div class="si-actions">
+                        @if (row.action === 'install') {
+                          <p-button label="Install" size="small" [disabled]="busy()" (onClick)="install(helper)" />
+                        } @else if (row.action === 'update') {
+                          <p-button label="Update" size="small" [disabled]="busy()" (onClick)="update(helper)" />
+                        } @else if (row.action === 'requires') {
+                          <p-button [label]="'Get ' + helper.requires" size="small" [disabled]="busy()" (onClick)="openPage('requires:' + helper.id)" />
+                        } @else if (row.action === 'readers') {
+                          <p-button label="Add Readers" size="small" [disabled]="busy()" (onClick)="install(helper)" />
+                        }
+                        <p-button
+                          [label]="helper.installed || helper.installCommand ? 'Website' : 'Download Page'"
+                          size="small"
+                          severity="secondary"
+                          [outlined]="true"
+                          [disabled]="busy()"
+                          (onClick)="openPage(helper.id)"
+                        />
+                        @if (helper.installed && helper.uninstallCommand && confirmUninstall() !== helper.id) {
+                          <p-button label="Uninstall…" size="small" severity="secondary" [text]="true" [disabled]="busy()" (onClick)="confirmUninstall.set(helper.id)" />
+                        }
+                      </div>
+                    </li>
+                  }
+                </ul>
+              </p-tabpanel>
+              @if (aiTools().length) {
+                <p-tabpanel value="ai">
+                  <p class="si-intro">
+                    Let AI apps read, search and edit .mdz files with the MDZip MCP server. Each app starts the server when it needs it.
+                    <button type="button" class="si-help" title="Help: AI tools" aria-label="Help: AI tools" (click)="showHelp('ai-tools')">
                       <ng-icon name="lucideCircleHelp" size="15" aria-hidden="true" />
                     </button>
-                  </div>
-                  <div [class]="'si-status si-' + row.tone">
-                    @if (row.tone === 'checking') {
-                      <span class="si-spinner" aria-hidden="true"></span>
-                    } @else {
-                      <ng-icon [name]="toneIcon(row.tone)" size="15" aria-hidden="true" />
-                    }
-                    {{ row.status }}
-                  </div>
-                  <p class="si-detail">{{ helper.purpose }}</p>
-                  @if (row.facts) {
-                    <p class="si-detail si-facts">{{ row.facts }}</p>
+                  </p>
+                  @if (aiRows().length) {
+                    <ul class="si-rows">
+                      @for (row of aiRows(); track row.id) {
+                        <ng-container *ngTemplateOutlet="cardRow; context: { $implicit: row }" />
+                      }
+                    </ul>
+                  } @else {
+                    <p class="si-detail">None of the AI apps Studio can connect is on this computer: {{ aiToolNames() }}.</p>
                   }
-                  @if (row.command) {
-                    <code class="si-command">{{ row.command }}</code>
-                  }
-                  @if (confirmUninstall() === helper.id) {
-                    <div class="si-confirm" role="group" [attr.aria-label]="'Uninstall ' + helper.name">
-                      <p class="si-confirm-title">Uninstall {{ helper.name }}?</p>
-                      <p class="si-detail">Studio's Import and Export can't use it afterwards, and neither can other programs that do.@if (helper.uninstallNote) { {{ helper.uninstallNote }}}</p>
-                      <code class="si-command">{{ helper.uninstallCommand }}</code>
-                      <div class="si-confirm-actions">
-                        <p-button label="Uninstall" size="small" severity="danger" [disabled]="busy()" (onClick)="uninstall(helper)" />
-                        <p-button label="Cancel" size="small" severity="secondary" [text]="true" [disabled]="busy()" (onClick)="confirmUninstall.set(null)" />
-                      </div>
-                    </div>
-                  }
-                  @if (copyHint() === helper.id) {
-                    <p class="si-note">Run this command in a terminal, then click Check Again.</p>
-                  }
-                </div>
-                <div class="si-actions">
-                  @if (row.action === 'install') {
-                    <p-button label="Install" size="small" [disabled]="busy()" (onClick)="install(helper)" />
-                  } @else if (row.action === 'update') {
-                    <p-button label="Update" size="small" [disabled]="busy()" (onClick)="update(helper)" />
-                  } @else if (row.action === 'requires') {
-                    <p-button [label]="'Get ' + helper.requires" size="small" [disabled]="busy()" (onClick)="openPage('requires:' + helper.id)" />
-                  } @else if (row.action === 'readers') {
-                    <p-button label="Add Readers" size="small" [disabled]="busy()" (onClick)="install(helper)" />
-                  }
-                  <p-button
-                    [label]="helper.installed || helper.installCommand ? 'Website' : 'Download Page'"
-                    size="small"
-                    severity="secondary"
-                    [outlined]="true"
-                    [disabled]="busy()"
-                    (onClick)="openPage(helper.id)"
-                  />
-                  @if (helper.installed && helper.uninstallCommand && confirmUninstall() !== helper.id) {
-                    <p-button label="Uninstall…" size="small" severity="secondary" [text]="true" [disabled]="busy()" (onClick)="confirmUninstall.set(helper.id)" />
-                  }
-                </div>
-              </li>
-            }
-          </ul>
+                </p-tabpanel>
+              }
+            </p-tabpanels>
+          </p-tabs>
           @if (installStarted()) {
             <p class="si-note">It runs in its own window. This page checks again when it's done.</p>
           }
@@ -316,6 +348,57 @@ interface Row {
           }
         }
       </div>
+      <ng-template #cardRow let-row>
+        <li class="si-row">
+          <div class="si-main">
+            <div class="si-title">
+              {{ row.title }}
+              <button type="button" class="si-help" [attr.title]="'Help: ' + row.title" [attr.aria-label]="'Help: ' + row.title" (click)="showHelp(row.id)">
+                <ng-icon name="lucideCircleHelp" size="15" aria-hidden="true" />
+              </button>
+            </div>
+            <div [class]="'si-status si-' + row.tone">
+              @if (row.tone === 'checking') {
+              <span class="si-spinner" aria-hidden="true"></span>
+            } @else {
+              <ng-icon [name]="toneIcon(row.tone)" size="15" aria-hidden="true" />
+            }
+              {{ row.status }}
+            </div>
+            @if (row.detail) {
+              <p class="si-detail">{{ row.detail }}</p>
+            }
+            @if (row.id === 'outlook' && outlookChanged()) {
+              <p class="si-note">Restart Outlook for this to take effect.</p>
+            }
+            @if (row.id === 'preview' && previewChanged()) {
+              <p class="si-note">Open a new File Explorer window for this to take effect.</p>
+            }
+            @if (row.note) {
+              <p class="si-note">{{ row.note }}</p>
+            }
+            @if (row.command) {
+              <code class="si-command">{{ row.command }}</code>
+            }
+          </div>
+          @if (row.action; as action) {
+            <div class="si-actions">
+              <p-button
+                [label]="action.label"
+                size="small"
+                [severity]="action.secondary ? 'secondary' : undefined"
+                [outlined]="!!action.secondary"
+                [disabled]="busy()"
+                (onClick)="action.run()"
+              />
+              @if (row.more; as more) {
+                <p-button [label]="more.label" size="small" severity="secondary" [outlined]="true" [disabled]="busy()" (onClick)="more.run()" />
+              }
+            </div>
+          }
+        </li>
+      </ng-template>
+
       <ng-template pTemplate="footer">
         <p-button label="Check Again" severity="secondary" [text]="true" [loading]="loading()" (onClick)="refresh()" />
         <p-button label="Close" (onClick)="visibleChange.emit(false)" />
@@ -333,12 +416,14 @@ interface Row {
     .si-help:focus-visible { outline: 2px solid #2563c9; outline-offset: 1px; }
     /* Room under the last card, so a row cut off by scrolling reads as scrolled. */
     .si { padding-bottom: 8px; }
-    .si h3 {
-      margin: 18px 0 6px; font-size: 12.5px; font-weight: 700; text-transform: uppercase;
-      letter-spacing: 0.05em; color: #20242a;
-    }
-    .si h3:first-of-type { margin-top: 0; }
-    .si-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    ::ng-deep .si-dialog .si-tabs .p-tabpanels { padding: 12px 0 0; }
+    ::ng-deep .si-dialog .si-tabs .p-tab { display: inline-flex; align-items: center; gap: 6px; }
+    /* A dot on a tab with a card to fix (red) or an update (amber), so it isn't missed behind another tab. */
+    .si-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+    .si-dot-warn { background: #b42318; }
+    .si-dot-update { background: #9a6700; }
+    /* minmax(0, 1fr): a long word (a file path) wraps instead of widening every card. */
+    .si-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
     /* Tinted cards, so they stand apart from the white dialog and its headings. */
     .si-row {
       display: flex; gap: 12px; align-items: flex-start; justify-content: space-between;
@@ -361,14 +446,14 @@ interface Row {
     .si-warn { color: #b42318; }
     .si-off { color: #68717d; }
     .si-update { color: #9a6700; }
-    .si-detail, .si-intro, .si-note { margin: 4px 0 0; font-size: 12.5px; line-height: 1.45; color: #4c5663; }
+    .si-detail, .si-intro, .si-note { margin: 4px 0 0; font-size: 12.5px; line-height: 1.45; color: #4c5663; overflow-wrap: anywhere; }
     .si-detail.si-facts { margin-top: 2px; }
     .si-note.si-done { color: #1a7f37; }
     /* Uninstall's question, inside its card. */
     .si-confirm { margin-top: 8px; padding: 8px 10px; border: 1px solid #d1242f; border-radius: 6px; background: rgba(209, 36, 47, 0.06); }
     .si-confirm-title { margin: 0; font-size: 13px; font-weight: 600; }
     .si-confirm-actions { display: flex; gap: 6px; margin-top: 8px; }
-    .si-intro { margin: 0 0 4px; }
+    .si-intro { margin: 0 0 8px; }
     .si-note { color: #9a6700; }
     .si-command {
       display: inline-block; margin-top: 6px; padding: 2px 6px; border-radius: 4px;
@@ -386,7 +471,8 @@ interface Row {
     @media (prefers-reduced-motion: reduce) { .si-spinner { animation-duration: 2.4s; } }
     .si-error { color: #b42318; }
     @media (prefers-color-scheme: dark) {
-      .si h3 { color: #e6e8ec; }
+      .si-dot-warn { background: #f97066; }
+      .si-dot-update { background: #d29922; }
       .si-help { color: #6ea8fe; }
       .si-help:hover { background: rgba(110, 168, 254, 0.15); }
       .si-off, .si-loading, .si-checking { color: #9aa0a6; }
@@ -405,6 +491,9 @@ interface Row {
 })
 export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
   @Input() visible = false;
+  // The tab to open on (the Import and Export dialogs' "Set it up" link asks
+  // for Import & export); otherwise the one last looked at.
+  @Input() initialTab: SystemIntegrationTab | null = null;
   @Output() readonly visibleChange = new EventEmitter<boolean>();
   // A card's "Learn more": the heading id of its section on the help page.
   @Output() readonly learnMore = new EventEmitter<string | null>();
@@ -429,7 +518,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       studio: field<SystemIntegrationStatus['studio']>('studio'),
       helpers: cards.helpers.map((helper) => ({
         ...helper,
-        ...((results[helper.id] as { installed: boolean; version: string | null; missingReaders?: string[]; requirementMissing?: boolean } | undefined) ?? { installed: false, version: null }),
+        ...((results[helper.id] as Partial<SystemIntegrationHelper> & { installed: boolean; version: string | null } | undefined) ?? { installed: false, version: null }),
       })),
     };
   });
@@ -444,6 +533,62 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
   // The helper whose card is asking "Uninstall …?", if any.
   readonly confirmUninstall = signal<string | null>(null);
   readonly latestVersions = signal<HelperLatestVersions>({});
+  // AI apps connected or disconnected since the dialog opened: their card
+  // says what to do for it to take effect.
+  readonly aiChanged = signal<ReadonlySet<string>>(new Set());
+
+  readonly aiTools = computed<AiToolCard[]>(() => this.cards()?.aiTools ?? []);
+
+  // The tabs this computer has, each with what a dot on it says: a card to
+  // fix (warn) or, failing that, an update (update).
+  readonly tabs = computed<{ id: SystemIntegrationTab; label: string; attention: 'warn' | 'update' | null }[]>(() => {
+    const attention = (tones: Tone[]): 'warn' | 'update' | null =>
+      (tones.includes('warn') ? 'warn' : tones.includes('update') ? 'update' : null);
+    const tabs: { id: SystemIntegrationTab; label: string; attention: 'warn' | 'update' | null }[] = [];
+    if (this.cards()?.windows.length) {
+      tabs.push({ id: 'windows', label: TAB_LABELS.windows, attention: attention(this.windowsRows().map((row) => row.tone)) });
+    }
+    tabs.push({ id: 'helpers', label: TAB_LABELS.helpers, attention: attention(this.helperRows().map((row) => row.tone)) });
+    if (this.aiTools().length) {
+      tabs.push({ id: 'ai', label: TAB_LABELS.ai, attention: attention(this.aiRows().map((row) => row.tone)) });
+    }
+    return tabs;
+  });
+  // The tab asked for, if this computer has it, else the first.
+  private readonly tab = signal<SystemIntegrationTab | null>(null);
+  readonly currentTab = computed<SystemIntegrationTab>(() => {
+    const ids = this.tabs().map((tab) => tab.id);
+    const wanted = this.tab();
+    return wanted && ids.includes(wanted) ? wanted : ids[0] ?? 'helpers';
+  });
+
+  selectTab(tab: SystemIntegrationTab): void {
+    this.tab.set(tab);
+    try {
+      localStorage.setItem(LAST_TAB_KEY, tab);
+    } catch {
+      // No storage: the dialog opens on its first tab next time.
+    }
+  }
+
+  private lastTab(): SystemIntegrationTab | null {
+    try {
+      const saved = localStorage.getItem(LAST_TAB_KEY);
+      return saved === 'windows' || saved === 'helpers' || saved === 'ai' ? saved : null;
+    } catch {
+      return null;
+    }
+  }
+  readonly aiToolNames = computed(() => this.aiTools().map((tool) => tool.name).join(', '));
+  // Only the apps that are here (and still being checked); none at all says so.
+  readonly aiRows = computed<Row[]>(() => {
+    const results = this.results();
+    return this.aiTools()
+      .map((tool) => (results[tool.id] === undefined
+        ? { id: tool.id, title: tool.name, tone: 'checking' as const, status: 'Checking…', detail: '' }
+        : this.aiRow(tool, results[tool.id] as AiToolStatus | null)))
+      .filter((row): row is Row => row !== null);
+  });
 
   readonly helperRows = computed<HelperRow[]>(() => {
     const results = this.results();
@@ -495,9 +640,19 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
   // A terminal command finished: say so, and check every card again (even
   // when Studio never lost the focus, or got it back before the command was done).
   onFinished(data: { action: SystemIntegrationAction; id: string; code: number | null }): void {
-    const name = data.id === 'studio' ? 'MDZip Studio' : this.cards()?.helpers.find((helper) => helper.id === data.id)?.name ?? data.id;
-    const verb = data.action === 'uninstall-helper' ? 'uninstall' : data.action === 'upgrade-helper' ? 'update' : 'install';
-    const done = data.action === 'uninstall-helper' ? 'uninstalled' : data.action === 'upgrade-helper' ? 'updated' : 'installed';
+    const cards = this.cards();
+    const name = data.id === 'studio'
+      ? 'MDZip Studio'
+      : cards?.helpers.find((helper) => helper.id === data.id)?.name ?? cards?.aiTools?.find((tool) => tool.id === data.id)?.name ?? data.id;
+    const [verb, done] = {
+      'uninstall-helper': ['uninstall', 'uninstalled'],
+      'upgrade-helper': ['update', 'updated'],
+      'ai-connect': ['connection', 'connected'],
+      'ai-disconnect': ['disconnection', 'disconnected'],
+    }[data.action as string] ?? ['install', 'installed'];
+    if (data.code === 0 && (data.action === 'ai-connect' || data.action === 'ai-disconnect')) {
+      this.aiChanged.update((ids) => new Set([...ids, data.id]));
+    }
     this.installStarted.set(false);
     this.finished.set(data.code === 0
       ? { ok: true, text: `${name} was ${done}.` }
@@ -507,7 +662,9 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['visible'] && this.visible) {
+      this.tab.set(this.initialTab ?? this.lastTab());
       this.outlookChanged.set(false);
+      this.aiChanged.set(new Set());
       this.installStarted.set(false);
       this.copyHint.set(null);
       void this.refresh();
@@ -543,6 +700,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
           (value) => answer(helper.id, value),
           () => answer(helper.id, { installed: false, version: null }),
         )),
+        ...(cards.aiTools ?? []).map((tool) => check(tool.id).then((value) => answer(tool.id, value ?? null), () => answer(tool.id, null))),
       ]);
     } catch (error) {
       if (round === this.round) this.error.set(error instanceof Error ? error.message : 'Could not check this computer.');
@@ -598,7 +756,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
   private helperState(helper: SystemIntegrationHelper, newest?: { latest: string | null; upgradeCommand: string | null }): Omit<HelperRow, 'facts'> {
     if (!helper.installed) {
       // Its install command would fail without what runs it: get that first.
-      if (helper.requirementMissing && helper.requires) {
+      if (helper.requirementMissing && helper.requires && !helper.requiresOneOf) {
         return { helper, tone: 'off', status: `Not installed. Needs ${helper.requires} first`, command: helper.installCommand, action: 'requires' };
       }
       return { helper, tone: 'off', status: 'Not installed', command: helper.installCommand, action: helper.installCommand ? 'install' : null };
@@ -672,6 +830,66 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
     if (result?.ok && (action === 'outlook-allow' || action === 'outlook-undo')) this.outlookChanged.set(true);
     if (result?.ok && (action === 'preview-off' || action === 'preview-on')) this.previewChanged.set(true);
     await this.refresh();
+  }
+
+  // Connects or disconnects an AI app: Studio changes its settings file at
+  // once, or opens a terminal window for Claude Code's own command.
+  async setAiConnected(tool: AiToolCard, connect: boolean): Promise<void> {
+    this.finished.set(null);
+    const result = await this.run(connect ? 'ai-connect' : 'ai-disconnect', tool.id);
+    if (result?.ok && result.started) {
+      this.installStarted.set(true);
+      return;
+    }
+    if (result?.ok) this.aiChanged.update((ids) => new Set([...ids, tool.id]));
+    await this.refresh();
+  }
+
+  private aiRow(tool: AiToolCard, status: AiToolStatus | null): Row | null {
+    if (!status || status.state === 'not-found' || status.state === 'unsupported') return null;
+    const note = this.aiChanged().has(tool.id) ? tool.restart : null;
+    const base = { id: tool.id, title: tool.name, note, command: status.command ?? null };
+    // The settings file a 'json' app's Connect changes, shown under it.
+    const file = tool.kind !== 'cli' ? status.file ?? null : null;
+    switch (status.state) {
+      case 'connected':
+        return status.server?.standalone
+          ? {
+            ...base, tone: 'good', status: 'Connected',
+            detail: `${tool.name} can read, search and edit .mdz files with the MDZip MCP server.`,
+            action: { label: 'Disconnect', secondary: true, run: () => void this.setAiConnected(tool, false) },
+          }
+          : {
+            ...base, tone: 'good', status: 'Connected',
+            detail: `${tool.name} already has an MDZip server, “${status.server?.name ?? 'MDZip'}”, such as the one the MDZip VS Code extension adds. Studio leaves it as it is.`,
+          };
+      case 'unreadable':
+        return {
+          ...base, tone: 'warn', status: 'Can’t read its settings',
+          detail: `${status.file ?? 'Its settings file'} isn’t valid JSON, so Studio leaves it as it is. Fix it in ${tool.name}, then click Check Again.`,
+        };
+      case 'not-connected': {
+        const node = status.node;
+        if (!node?.ok) {
+          return {
+            ...base, tone: 'off', command: null,
+            status: node?.version ? `Not connected. Needs Node.js 20 or later (this is ${node.version})` : 'Not connected. Needs Node.js first',
+            detail: `${tool.name} runs the MDZip MCP server with Node.js 20 or later. Install it, then click Check Again.`,
+            action: { label: 'Get Node.js', run: () => void this.openPage('node') },
+          };
+        }
+        return {
+          ...base, tone: 'off', status: 'Not connected',
+          detail: tool.kind !== 'cli'
+            ? `Connect adds the MDZip MCP server to ${tool.name}’s settings file, below. Nothing else in it changes, and the old file stays beside it as .bak.`
+            : `Connect adds the MDZip MCP server to ${tool.name} with its own command, below, in a terminal window.`,
+          command: file ?? base.command,
+          action: { label: 'Connect', run: () => void this.setAiConnected(tool, true) },
+        };
+      }
+      default:
+        return null;
+    }
   }
 
   // The portable version only: what installing Studio adds, and where to get it.

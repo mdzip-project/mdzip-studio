@@ -38,7 +38,7 @@ describe('Studio help', () => {
     expect(contents.map((page) => page.file)).toEqual(HELP_PAGES.map((page) => page.file));
     const integration = contents.find((page) => page.file === 'system-integration.md');
     expect(integration.sections.map((section) => section.id)).toEqual([
-      'installing-mdzip-studio', 'opening-md-files', 'explorer-previews', 'outlook-attachments', 'helper-programs', 'for-administrators',
+      'installing-mdzip-studio', 'opening-md-files', 'explorer-previews', 'outlook-attachments', 'helper-programs', 'ai-tools', 'for-administrators',
     ]);
     expect(integration.sections[0].text).toBe('Installing MDZip Studio');
   });

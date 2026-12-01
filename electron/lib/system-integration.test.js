@@ -1,6 +1,14 @@
 const path = require('path');
 const {
   HELPER_PROGRAMS,
+  INSTALL_SCRIPTS,
+  chooseInstall,
+  installSourceFromPath,
+  packageManagerUsable,
+  requirementNames,
+  terminalCommand,
+  whereIs,
+  wingetOffByPolicy,
   MDZ_PREVIEW_CLSID,
   PREVIEW_HANDLER_IID,
   compareVersions,
@@ -477,5 +485,105 @@ describe('installing Studio from the portable version', () => {
   it('installs for all users: winget with machine scope, Chocolatey as administrator', () => {
     expect(STUDIO_PACKAGES.winget.run).toBe('winget install --id MDZip.Studio --exact --source winget --scope machine');
     expect(STUDIO_PACKAGES.choco.run).toMatch(/Start-Process choco -ArgumentList 'install mdzip-studio -y' -Verb RunAs -Wait -PassThru/);
+  });
+});
+
+describe('installing helpers without winget (Windows)', () => {
+  const byId = Object.fromEntries(HELPER_PROGRAMS.map((helper) => [helper.id, helper]));
+  const env = {
+    LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local',
+    ProgramData: 'C:\\ProgramData',
+    SCOOP: 'D:\\tools\\scoop',
+  };
+  const usableOnly = (kinds) => vi.fn(async (kind) => kinds.includes(kind));
+
+  it('builds Scoop, Chocolatey and install-script commands', () => {
+    const pandoc = byId['pandoc'];
+    expect(installCommandFor(pandoc, 'win32', { via: 'scoop' })).toBe('scoop install pandoc');
+    expect(upgradeCommandFor(pandoc, 'win32', { via: 'scoop' })).toBe('scoop update pandoc');
+    expect(uninstallCommandFor(pandoc, 'win32', { via: 'scoop' })).toBe('scoop uninstall pandoc');
+    expect(installCommandFor(byId['typst'], 'win32', { via: 'choco' })).toBe('choco install typst -y');
+    expect(upgradeCommandFor(byId['typst'], 'win32', { via: 'choco' })).toBe('choco upgrade typst -y');
+    expect(uninstallCommandFor(byId['typst'], 'win32', { via: 'choco' })).toBe('choco uninstall typst -y');
+    const mdz = byId['mdz'];
+    expect(installCommandFor(mdz, 'win32', { via: 'script' })).toBe(INSTALL_SCRIPTS['mdz-cli'].install);
+    expect(upgradeCommandFor(mdz, 'win32', { via: 'script' })).toBe(INSTALL_SCRIPTS['mdz-cli'].install);
+    expect(uninstallCommandFor(mdz, 'win32', { via: 'script' })).toBe(INSTALL_SCRIPTS['mdz-cli'].uninstall);
+    // A batch file would expand a %: the scripts use $env: instead.
+    expect(Object.values(INSTALL_SCRIPTS).flatMap((script) => Object.values(script)).join('')).not.toContain('%');
+    // Without `via`, the first: winget, as before.
+    expect(installCommandFor(pandoc, 'win32')).toBe('winget install --id JohnMacFarlane.Pandoc --exact --source winget');
+  });
+
+  it('runs Chocolatey as administrator, everything else as it is', () => {
+    expect(terminalCommand('choco install pandoc -y'))
+      .toBe(`powershell -NoProfile -Command "exit (Start-Process choco -ArgumentList 'install pandoc -y' -Verb RunAs -Wait -PassThru).ExitCode"`);
+    expect(terminalCommand('scoop install pandoc')).toBe('scoop install pandoc');
+  });
+
+  it('names the package managers a card could use', () => {
+    expect(requirementNames(['winget', 'scoop', 'choco'])).toBe('winget, Scoop or Chocolatey');
+    expect(requirementNames(['winget', 'script'])).toBe('winget');
+  });
+
+  it('installs with the first package manager that works: winget, Scoop, then Chocolatey', async () => {
+    const pandoc = byId['pandoc'];
+    const plan = (kinds) => chooseInstall(pandoc, 'win32', { usable: usableOnly(kinds), locate: async () => null, env });
+    expect(await plan(['winget', 'scoop', 'choco'])).toEqual({ via: 'winget', options: ['winget', 'scoop', 'choco'] });
+    expect((await plan(['scoop', 'choco'])).via).toBe('scoop');
+    expect((await plan(['choco'])).via).toBe('choco');
+    expect((await plan([])).via).toBeNull();
+    // mdz falls back to its install script, which needs nothing.
+    expect((await chooseInstall(byId['mdz'], 'win32', { usable: usableOnly(['script']), locate: async () => null, env })).via).toBe('script');
+    // One way to install: that one, without asking (the card says what it needs).
+    const usable = vi.fn();
+    expect(await chooseInstall(byId['mmdc'], 'win32', { usable, locate: async () => null, env })).toEqual({ via: 'npm', options: ['npm'] });
+    expect(usable).not.toHaveBeenCalled();
+  });
+
+  it('updates and removes a program with what installed it, and never installs it twice', async () => {
+    const pandoc = byId['pandoc'];
+    const plan = (file, kinds = ['winget', 'scoop', 'choco']) => chooseInstall(pandoc, 'win32', {
+      installed: true, usable: usableOnly(kinds), locate: async () => file, env,
+    });
+    expect((await plan('D:\\tools\\scoop\\shims\\pandoc.exe')).via).toBe('scoop');
+    expect((await plan('C:\\ProgramData\\chocolatey\\bin\\pandoc.exe')).via).toBe('choco');
+    // winget's, or an installer's: winget when it works, else nothing (not a second copy from Scoop).
+    expect((await plan('C:\\Users\\me\\AppData\\Local\\Pandoc\\pandoc.exe')).via).toBe('winget');
+    expect((await plan('C:\\Users\\me\\AppData\\Local\\Pandoc\\pandoc.exe', ['scoop'])).via).toBeNull();
+    expect((await chooseInstall(byId['mdz'], 'win32', {
+      installed: true, usable: usableOnly([]), locate: async () => 'C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\mdz.cmd', env,
+    })).via).toBe('script');
+  });
+
+  it('tells where a program came from by its folder', () => {
+    expect(installSourceFromPath('C:\\Users\\me\\scoop\\shims\\typst.exe', {})).toBe('scoop');
+    expect(installSourceFromPath('C:\\ProgramData\\chocolatey\\bin\\typst.exe', env)).toBe('choco');
+    expect(installSourceFromPath('E:\\choco\\bin\\typst.exe', { ChocolateyInstall: 'E:\\choco' })).toBe('choco');
+    expect(installSourceFromPath('C:\\Users\\me\\AppData\\Local\\Microsoft\\WinGet\\Links\\typst.exe', env)).toBeNull();
+    expect(installSourceFromPath(null, env)).toBeNull();
+  });
+
+  it('finds a program with where, or null', async () => {
+    const run = vi.fn(async () => ({ code: 0, stdout: 'C:\\a\\pandoc.exe\r\nC:\\b\\pandoc.exe\r\n' }));
+    expect(await whereIs(run, 'pandoc')).toBe('C:\\a\\pandoc.exe');
+    expect(run).toHaveBeenCalledWith('where', ['pandoc']);
+    expect(await whereIs(async () => ({ code: 1, stdout: '' }), 'pandoc')).toBeNull();
+  });
+
+  it('does not count winget when Group Policy turns it off', async () => {
+    const key = 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppInstaller';
+    const run = vi.fn(async () => ({ code: 0, stdout: 'v1.12', stderr: '' }));
+    expect(await wingetOffByPolicy(fakeRegistry())).toBe(false);
+    expect(await packageManagerUsable('winget', { run, reg: fakeRegistry() })).toBe(true);
+    for (const name of ['EnableAppInstaller', 'EnableWindowsPackageManagerCommandLineInterfaces', 'EnableDefaultSource']) {
+      const reg = fakeRegistry({ [key]: { [name]: '0x0' } });
+      expect(await packageManagerUsable('winget', { run, reg })).toBe(false);
+    }
+    expect(await packageManagerUsable('winget', { run, reg: fakeRegistry({ [key]: { EnableAppInstaller: '0x1' } }) })).toBe(true);
+    // Not there, or not answering.
+    expect(await packageManagerUsable('scoop', { run: async () => { throw new Error('not found'); }, reg: fakeRegistry() })).toBe(false);
+    expect(await packageManagerUsable('choco', { run: async () => ({ code: 1 }), reg: fakeRegistry() })).toBe(false);
+    expect(await packageManagerUsable('script', { run, reg: fakeRegistry() })).toBe(true);
   });
 });

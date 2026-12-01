@@ -35,7 +35,16 @@ function fakeBridge(initial: SystemIntegrationStatus) {
     if (id === 'outlook') return status.outlook;
     if (id === 'studio') return status.studio;
     const helper = status.helpers.find((candidate) => candidate.id === id)!;
-    return { installed: helper.installed, version: helper.version, missingReaders: helper.missingReaders, requirementMissing: helper.requirementMissing };
+    return {
+      installed: helper.installed,
+      version: helper.version,
+      missingReaders: helper.missingReaders,
+      requirementMissing: helper.requirementMissing,
+      // With several ways to install (Windows), the check says which applies here.
+      ...(helper.requiresOneOf !== undefined
+        ? { requires: helper.requires, requiresOneOf: helper.requiresOneOf, installCommand: helper.installCommand }
+        : {}),
+    };
   });
   return { getCards, check, setStatus: (next: SystemIntegrationStatus) => { status = next; } };
 }
@@ -294,6 +303,25 @@ describe('SystemIntegrationDialogComponent', () => {
     expect(helperFacts({ ...pandoc, requirementMissing: true })).toBe('Needs winget. About 45 MB to download.');
   });
 
+  it('links to the download page when no package manager that could install it is here', async () => {
+    const pandoc = {
+      id: 'pandoc', name: 'Pandoc', purpose: 'Converts.', url: 'https://example.org', size: 'About 45 MB to download.',
+      installCommand: null, requires: 'winget, Scoop or Chocolatey', requiresOneOf: true, requiresAlways: false,
+      installed: false, version: null, requirementMissing: true,
+    };
+    const typst = {
+      id: 'typst', name: 'Typst', purpose: 'Typesets.', url: 'https://example.org', size: 'About 20 MB to download.',
+      installCommand: 'scoop install typst', requires: 'Scoop', requiresOneOf: false, requiresAlways: false,
+      installed: false, version: null, requirementMissing: false,
+    };
+    const { dialog } = await open(windowsStatus({ helpers: [pandoc, typst] }));
+    const [none, scoop] = dialog.helperRows();
+    // No "Get winget, Scoop or Chocolatey" button: its card's Download Page is the way.
+    expect([none.status, none.action, none.command, none.facts])
+      .toEqual(['Not installed', null, null, 'Needs winget, Scoop or Chocolatey. About 45 MB to download.']);
+    expect([scoop.status, scoop.action, scoop.command]).toEqual(['Not installed', 'install', 'scoop install typst']);
+  });
+
   it('uninstalls a program only after its card asks, and says what stays behind', async () => {
     const mmdc = {
       id: 'mmdc', name: 'Mermaid CLI', purpose: 'Draws.', url: 'https://example.org',
@@ -398,5 +426,136 @@ describe('SystemIntegrationDialogComponent', () => {
     const dialog = new SystemIntegrationDialogComponent();
     await dialog.refresh();
     expect(dialog.error()).toMatch(/desktop app/);
+  });
+});
+
+describe('SystemIntegrationDialogComponent: AI tools', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const aiTools = [
+    { id: 'ai:claude-desktop', name: 'Claude Desktop', kind: 'json' as const, restart: 'Quit and reopen Claude Desktop.' },
+    { id: 'ai:cursor', name: 'Cursor', kind: 'json' as const, restart: 'Restart Cursor.' },
+    { id: 'ai:claude-code', name: 'Claude Code', kind: 'cli' as const, restart: 'New sessions can use it.' },
+  ];
+  const node = { ok: true, version: '26.3.0' };
+
+  async function openAi(states: Record<string, unknown>, action = vi.fn().mockResolvedValue({ ok: true })) {
+    let current = states;
+    vi.stubGlobal('mdzipStudio', {
+      getSystemIntegrationCards: vi.fn(async () => ({ platform: 'darwin', portable: false, windows: [], helpers: [], aiTools })),
+      checkSystemIntegration: vi.fn(async (id: string) => current[id] ?? { state: 'not-found' }),
+      runSystemIntegrationAction: action,
+    });
+    const dialog = new SystemIntegrationDialogComponent();
+    dialog.visible = true;
+    dialog.ngOnChanges({ visible: new SimpleChange(false, true, true) });
+    await vi.waitFor(() => expect(dialog.loading()).toBe(false));
+    return { dialog, action, setStates: (next: Record<string, unknown>) => { current = next; } };
+  }
+
+  it('shows only the apps that are here, and says so when none is', async () => {
+    const { dialog } = await openAi({});
+    expect(dialog.aiRows()).toEqual([]);
+    expect(dialog.aiToolNames()).toBe('Claude Desktop, Cursor, Claude Code');
+  });
+
+  it('connects an app by its settings file, then says to restart it', async () => {
+    const file = '/Users/me/.cursor/mcp.json';
+    const { dialog, action, setStates } = await openAi({ 'ai:cursor': { state: 'not-connected', file, node } });
+    const [row] = dialog.aiRows();
+    expect([row.title, row.status, row.action?.label]).toEqual(['Cursor', 'Not connected', 'Connect']);
+    // The file it changes, in its own box, where a long path can wrap.
+    expect(row.command).toBe(file);
+
+    setStates({ 'ai:cursor': { state: 'connected', file, node, server: { name: 'MDZip', standalone: true } } });
+    row.action!.run();
+    await vi.waitFor(() => expect(dialog.aiRows()[0].status).toBe('Connected'));
+    expect(action).toHaveBeenCalledWith({ action: 'ai-connect', id: 'ai:cursor' });
+    expect([dialog.aiRows()[0].action?.label, dialog.aiRows()[0].note]).toEqual(['Disconnect', 'Restart Cursor.']);
+  });
+
+  it("leaves another MDZip server alone, and asks for Node.js when it's missing", async () => {
+    const { dialog } = await openAi({
+      'ai:claude-code': { state: 'connected', node, server: { name: 'mdzip', standalone: false }, command: null },
+      'ai:claude-desktop': { state: 'not-connected', file: 'x.json', node: { ok: false, version: '18.19.1' } },
+    });
+    const [desktop, code] = dialog.aiRows();
+    expect([desktop.status, desktop.action?.label]).toEqual(['Not connected. Needs Node.js 20 or later (this is 18.19.1)', 'Get Node.js']);
+    expect([code.status, code.action]).toEqual(['Connected', undefined]);
+    expect(code.detail).toContain('“mdzip”');
+  });
+
+  it('runs Claude Code’s own command in a terminal window, showing it first', async () => {
+    const command = 'claude mcp add --scope user MDZip -- npx -y @mdzip/mcp-server';
+    const action = vi.fn().mockResolvedValue({ ok: true, started: true });
+    const { dialog } = await openAi({ 'ai:claude-code': { state: 'not-connected', node, command } }, action);
+    const [row] = dialog.aiRows();
+    expect(row.command).toBe(command);
+    row.action!.run();
+    await vi.waitFor(() => expect(dialog.installStarted()).toBe(true));
+    dialog.onFinished({ action: 'ai-connect', id: 'ai:claude-code', code: 0 });
+    expect(dialog.finished()).toEqual({ ok: true, text: 'Claude Code was connected.' });
+    dialog.ngOnDestroy();
+  });
+
+  it('says when an app’s settings are broken, without a button', async () => {
+    const { dialog } = await openAi({ 'ai:cursor': { state: 'unreadable', file: '/x/mcp.json', node } });
+    const [row] = dialog.aiRows();
+    expect([row.tone, row.status, row.action]).toEqual(['warn', 'Can’t read its settings', undefined]);
+  });
+});
+
+describe('SystemIntegrationDialogComponent: tabs', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  const tabsOf = (dialog: SystemIntegrationDialogComponent) => dialog.tabs().map((tab) => [tab.id, tab.label, tab.attention]);
+
+  it('has Windows and Import & export tabs on Windows, with a dot where a card needs fixing', async () => {
+    // Outlook blocks .mdz (a red X), and nothing has an update.
+    const { dialog } = await open(windowsStatus());
+    expect(tabsOf(dialog)).toEqual([
+      ['windows', 'Windows', 'warn'],
+      ['helpers', 'Import & export', null],
+    ]);
+    expect(dialog.currentTab()).toBe('windows');
+  });
+
+  it('has no Windows tab elsewhere, and opens on the first tab it has', async () => {
+    const { dialog } = await open(windowsStatus({ platform: 'darwin', markdownDefault: null, previewHandler: null, outlook: null }));
+    expect(tabsOf(dialog).map(([id]) => id)).toEqual(['helpers']);
+    expect(dialog.currentTab()).toBe('helpers');
+  });
+
+  it('opens on the tab asked for, else the one last looked at', async () => {
+    const first = await open(windowsStatus());
+    first.dialog.selectTab('helpers');
+    expect(first.dialog.currentTab()).toBe('helpers');
+    vi.unstubAllGlobals();
+
+    // Opened again from the Help menu: the tab last looked at.
+    const again = await open(windowsStatus());
+    expect(again.dialog.currentTab()).toBe('helpers');
+    vi.unstubAllGlobals();
+
+    // Asked for a tab this computer doesn't have (Windows on a Mac): the first it has.
+    const bridge = fakeBridge(windowsStatus({ platform: 'darwin', markdownDefault: null, previewHandler: null, outlook: null }));
+    vi.stubGlobal('mdzipStudio', { getSystemIntegrationCards: bridge.getCards, checkSystemIntegration: bridge.check, runSystemIntegrationAction: vi.fn() });
+    const dialog = new SystemIntegrationDialogComponent();
+    dialog.initialTab = 'windows';
+    dialog.visible = true;
+    dialog.ngOnChanges({ visible: new SimpleChange(false, true, true) });
+    await vi.waitFor(() => expect(dialog.loading()).toBe(false));
+    expect(dialog.currentTab()).toBe('helpers');
+  });
+
+  it('marks Import & export when a newer version of a program is out', async () => {
+    const { dialog } = await open(windowsStatus({ platform: 'darwin', markdownDefault: null, previewHandler: null, outlook: null }));
+    dialog.latestVersions.set({ pandoc: { latest: '3.15', upgradeCommand: 'brew upgrade pandoc' } });
+    expect(tabsOf(dialog)).toEqual([['helpers', 'Import & export', 'update']]);
   });
 });

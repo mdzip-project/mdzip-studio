@@ -13,4 +13,10 @@ export const HELP_SECTIONS: Readonly<Record<string, string>> = {
   mmdc: 'mermaid-cli',
   'markitdown-mdz': 'markitdown-mdz',
   mdz: 'mdz-command-line',
+  'ai-tools': 'ai-tools',
+  'ai:claude-desktop': 'ai-tools',
+  'ai:cursor': 'ai-tools',
+  'ai:claude-code': 'ai-tools',
+  'ai:codex': 'ai-tools',
+  'ai:copilot': 'ai-tools',
 };

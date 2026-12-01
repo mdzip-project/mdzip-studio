@@ -18,19 +18,19 @@ export const FIRST_PARTY_LIBRARIES: LibraryInfo[] = [
   },
   {
     "name": "@mdzip/editor",
-    "version": "2.5.0",
+    "version": "2.7.0",
     "license": "Apache-2.0",
     "homepage": "https://mdzip.org"
   },
   {
     "name": "@mdzip/editor-ng",
-    "version": "2.5.1",
+    "version": "2.7.0",
     "license": "Apache-2.0",
     "homepage": "https://mdzip.org"
   },
   {
     "name": "@mdzip/renderer",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "license": "Apache-2.0",
     "homepage": "https://mdzip.org"
   }

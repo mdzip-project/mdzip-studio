@@ -7,14 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-11-30
+
 ### Added
 - **Video in documents.** A video in the `.mdz` plays in the preview, and a link to it with a time (`reel.mp4#t=1:23`) plays it from there. A video beside the `.mdz` (`../reel.mp4`) plays too, when you click it; its hover tip says where the file is. **File → Trust Files in This Folder** lets such videos in the `.mdz`'s folder, or below it, load without the click.
+- **AI tools in System Integration.** Connect the MDZip MCP server to Claude Desktop, Claude Code, Codex, GitHub Copilot or Cursor with one click, so they can read, search and edit `.mdz` files. It needs Node.js 20 or later.
 
 ### Changed
+- **System Integration has tabs**: Windows, Import & export and AI tools, instead of one long list. A dot on a tab means one of its cards needs attention or has an update.
 - **System Integration finds a Python markitdown-mdz can use.** When `py` or `python3` runs a Python that's too new (3.15) or too old (a Mac's 3.9), but 3.10 to 3.14 is installed too, the markitdown-mdz card installs, updates and uninstalls with that one (`py -3.14`, `python3.14`) instead of asking for another Python.
+- **System Integration works where winget is blocked.** On Windows, when winget is missing or turned off by Group Policy, Pandoc and Typst install with Scoop or Chocolatey, and the mdz command line with its own install script. With none of these, the card links to the download page. An installed program is updated and uninstalled with the tool that installed it.
 
 ### Fixed
-- **A link to a picture or another file in the document opens it**, at full size for a picture, as clicking it in the contents pane does. It used to do nothing (`@mdzip/editor` 2.6.1).
+- **A link to a picture or another file in the document opens it**, at full size for a picture, as clicking it in the contents pane does. It used to do nothing (`@mdzip/editor` 2.7.0).
 - **Links that aren't web or mail links no longer leave Studio.** Studio handed any link it didn't recognize to the system, so a `file:` link in a document opened that file with whatever the system opens it with, a program included. Web (`http`, `https`) and mail links still open in the browser or mail app; other links do nothing.
 
 ## [1.8.0] - 2026-11-23
@@ -474,7 +479,8 @@ release-pipeline work that was tagged as 1.3.22 and 1.3.23 but never published.
 - First public release: create, view, edit, and validate MDZip archives, with
   Markdown editor/preview, asset browser, and manifest editing.
 
-[Unreleased]: https://github.com/mdzip-project/mdzip-studio/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/mdzip-project/mdzip-studio/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/mdzip-project/mdzip-studio/compare/v1.6.0...v1.6.1

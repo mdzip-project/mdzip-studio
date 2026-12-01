@@ -82,6 +82,7 @@ import {
   HelperLatestVersions,
   SystemIntegrationDialogComponent,
   SystemIntegrationCards,
+  SystemIntegrationTab,
 } from './modules/system-integration/system-integration-dialog.component';
 import { ImportDialogComponent, ImportedDocument } from './modules/convert/import-dialog.component';
 import { ExportDialogComponent } from './modules/convert/export-dialog.component';
@@ -918,7 +919,7 @@ interface ArchiveTreeData {
               <p-button label="OK" (onClick)="wordTemplateNotice.set(null)" />
             }
           } @else {
-            <p-button label="System Integration…" severity="secondary" [text]="true" (onClick)="wordTemplateNotice.set(null); systemIntegrationOpen.set(true)" />
+            <p-button label="System Integration…" severity="secondary" [text]="true" (onClick)="wordTemplateNotice.set(null); openSystemIntegration('helpers')" />
             <p-button label="OK" (onClick)="wordTemplateNotice.set(null)" />
           }
         }
@@ -1096,15 +1097,15 @@ interface ArchiveTreeData {
       </ng-template>
     </p-dialog>
 
-    <app-system-integration-dialog [visible]="systemIntegrationOpen()" (visibleChange)="systemIntegrationOpen.set($event)" (learnMore)="showSystemIntegrationHelp($any($event))" />
+    <app-system-integration-dialog [visible]="systemIntegrationOpen()" [initialTab]="systemIntegrationTab()" (visibleChange)="systemIntegrationOpen.set($event)" (learnMore)="showSystemIntegrationHelp($any($event))" />
     <app-import-dialog
       (imported)="openImported($event)"
       (importedElsewhere)="statusMessage.set('Imported ' + $event + ' in a new window')"
-      (showSystemIntegration)="systemIntegrationOpen.set(true)"
+      (showSystemIntegration)="openSystemIntegration('helpers')"
       (help)="showStudioHelp('import-export.md', $event)" />
     <app-export-dialog
       [runExport]="runExport"
-      (showSystemIntegration)="systemIntegrationOpen.set(true)"
+      (showSystemIntegration)="openSystemIntegration('helpers')"
       (help)="showStudioHelp('import-export.md', $event)" />
 
     <!-- Hidden print-capture workspace. Off-screen but laid out (not
@@ -1464,6 +1465,14 @@ export class AppComponent implements OnDestroy {
   readonly mdDefaultPromptOpen = signal(false);
   // Help > System Integration... (studio#11).
   readonly systemIntegrationOpen = signal(false);
+  // The tab System Integration opens on: Import & export from Import, Export
+  // and the Word template notice; null for the last one looked at.
+  readonly systemIntegrationTab = signal<SystemIntegrationTab | null>(null);
+
+  openSystemIntegration(tab: SystemIntegrationTab | null): void {
+    this.systemIntegrationTab.set(tab);
+    this.systemIntegrationOpen.set(true);
+  }
   readonly mdDefaultBusy = signal(false);
   private static readonly MD_DEFAULT_PROMPT_KEY = 'mdDefaultPromptSeen';
   readonly imageDestinationDialogOpen = signal(false);
@@ -1903,7 +1912,7 @@ export class AppComponent implements OnDestroy {
   private readonly handleShowKnownIssuesCommand = () => void this.openHelpDocument('known-issues');
   private readonly handleShowChangelogCommand = () => void this.openHelpDocument('changelog');
   private readonly handleSetMdDefaultCommand = () => void this.promptMarkdownDefaultManually();
-  private readonly handleShowSystemIntegrationCommand = () => this.systemIntegrationOpen.set(true);
+  private readonly handleShowSystemIntegrationCommand = () => this.openSystemIntegration(null);
   private readonly handleImportCommand = () => this.ngZone.run(() => void this.importDialog?.start());
   private readonly handleExportCommand = () => this.ngZone.run(() => void this.openExportDialog());
   // Main process: the help window already open was asked for another section.
