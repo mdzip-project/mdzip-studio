@@ -95,6 +95,12 @@ For later releases, copy the folder, bump `PackageVersion` / `InstallerUrl` /
 
 ## Which releases need a WinGet update
 
+**Check first: it may already be done.** A winget-pkgs community maintainer
+(`pl4nty`) runs an auto-updater that has submitted 1.6.1, 1.7.0 and 1.9.0 within
+a day of the GitHub release. Before authoring, look for the version in
+`manifests/m/MDZip/Studio/` on microsoft/winget-pkgs or an open PR; if it's
+there, copy those files into `winget/MDZip.Studio/<ver>/` instead.
+
 Not every release. Installed copies check the published GitHub release
 (`electron-updater`), however they were installed, and offer the update for the
 user to install when they choose, so a lagging WinGet
