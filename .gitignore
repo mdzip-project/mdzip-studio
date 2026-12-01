@@ -34,8 +34,8 @@ Thumbs.db
 .mcp.json
 .playwright-mcp/
 
-# Local AI scratchpad notes (not for distribution)
-notes.mdz
-
 # Chocolatey packages built by choco pack (CI builds its own on release)
 packaging/chocolatey/*.nupkg
+
+# Private notes and release checklists (backed up to the planning repo)
+private/
