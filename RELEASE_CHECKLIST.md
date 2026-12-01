@@ -155,8 +155,13 @@ smoke test.
     .NET runtime dependency) is done. If it is, test a fresh install, an
     upgrade, and an install on a machine that already has .NET 10, then
     delete this line.
-- **WinGet** — manual, and only for minor/major releases or installer changes.
-  See "Which releases need a WinGet update" in [winget-todo.md](winget-todo.md).
+- **WinGet** — automatic: publishing the release runs
+  `.github/workflows/winget.yml`, which opens the winget-pkgs pull request (or
+  skips if one exists). **Except** a release that changes the installer's
+  switches, scopes or .NET dependency: run
+  `gh variable set WINGET_AUTO --body false` before publishing and submit by
+  hand. See "Which releases need a WinGet update" in
+  [winget-todo.md](winget-todo.md).
 
 ## 6. Auto-updates
 

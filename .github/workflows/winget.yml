@@ -1,0 +1,95 @@
+name: Publish to WinGet
+
+# When a release is published (releases are drafted by release.yml and
+# published by hand), open a pull request at microsoft/winget-pkgs for
+# MDZip.Studio <version>. Komac (via WinGet Releaser) starts from the version
+# already in winget-pkgs and swaps in the new installer URL, hash and release
+# notes for both installers (user and machine scope).
+#
+# Skips itself when the version is already in winget-pkgs or has an open pull
+# request there (a community updater sometimes gets there first).
+#
+# A release that changes the installer's interface (switches, scopes, the
+# .NET dependency) must not go out this way, since Komac keeps the previous
+# switches: before publishing it, run gh variable set WINGET_AUTO --body false
+# and submit the manifests by hand (winget-todo.md); gh variable delete
+# WINGET_AUTO afterwards.
+#
+# One-time setup: a classic PAT on the account that owns the winget-pkgs fork
+# (kylemwhite), scopes public_repo and workflow, stored here as the Actions
+# secret WINGET_TOKEN.
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. v1.9.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winget
+  cancel-in-progress: false
+
+jobs:
+  winget:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      PACKAGE: MDZip.Studio
+      MANIFEST_PATH: manifests/m/MDZip/Studio
+    steps:
+      - name: Check whether WinGet already has this version
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_TOKEN: ${{ secrets.WINGET_TOKEN != '' }}
+          WINGET_AUTO: ${{ vars.WINGET_AUTO }}
+        run: |
+          VERSION="${TAG#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$WINGET_AUTO" = "false" ]; then
+            echo "::notice::The WINGET_AUTO variable is false; skipping the WinGet submission (submit by hand)."
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::notice::WINGET_TOKEN is not set; skipping the WinGet submission."
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if gh api "repos/microsoft/winget-pkgs/contents/$MANIFEST_PATH/$VERSION" --silent 2>/dev/null; then
+            echo "::notice::$PACKAGE $VERSION is already in winget-pkgs; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          OPEN=$(gh pr list --repo microsoft/winget-pkgs --state open \
+            --search "\"$PACKAGE\" \"$VERSION\" in:title" --json number,title \
+            --jq "[.[] | select(.title | contains(\"$PACKAGE\") and contains(\"$VERSION\"))] | .[0].number // empty")
+          if [ -n "$OPEN" ]; then
+            echo "::notice::$PACKAGE $VERSION already has an open pull request: https://github.com/microsoft/winget-pkgs/pull/$OPEN"
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Submit to winget-pkgs
+        id: submit
+        if: steps.check.outputs.skip == 'false'
+        # Pinned to a commit: this action gets a token that opens pull requests.
+        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # main, 2026-10-07
+        with:
+          identifier: ${{ env.PACKAGE }}
+          version: ${{ steps.check.outputs.version }}
+          release-tag: ${{ env.TAG }}
+          installers-regex: 'MDZip-Studio-Setup-[0-9.]+\.exe$'
+          fork-user: kylemwhite
+          token: ${{ secrets.WINGET_TOKEN }}
+
+      - name: Report
+        if: steps.submit.outputs.pr-url != ''
+        env:
+          PR_URL: ${{ steps.submit.outputs.pr-url }}
+        run: |
+          echo "::notice::WinGet pull request: $PR_URL"

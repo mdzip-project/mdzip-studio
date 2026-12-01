@@ -1,4 +1,9 @@
-# Winget — publish MDZip.Studio (pre-authored, interactive, no PAT)
+# Winget — publish MDZip.Studio
+
+**Automatic after 1.9.0:** publishing a release runs
+`.github/workflows/winget.yml`, which opens the winget-pkgs pull request (see
+"Which releases need a WinGet update" below). The hand-made route on this page
+is for releases that change the installer, and for when the workflow fails.
 
 Author the WinGet manifests **in this repo** under `winget/MDZip.Studio/<version>/`
 and submit the folder — no interactive wizard, no PAT or repo secret (only a
@@ -95,24 +100,31 @@ For later releases, copy the folder, bump `PackageVersion` / `InstallerUrl` /
 
 ## Which releases need a WinGet update
 
-**Check first: it may already be done.** A winget-pkgs community maintainer
-(`pl4nty`) runs an auto-updater that has submitted 1.6.1, 1.7.0 and 1.9.0 within
-a day of the GitHub release. Before authoring, look for the version in
-`manifests/m/MDZip/Studio/` on microsoft/winget-pkgs or an open PR; if it's
-there, copy those files into `winget/MDZip.Studio/<ver>/` instead.
+**Every release, automatically.** Publishing a release runs
+`.github/workflows/winget.yml`. It uses Komac (via WinGet Releaser) to take the
+version already in winget-pkgs, swap in the new installer URL, hash and release
+notes for both installers, and open the pull request from the `kylemwhite`
+fork. It needs the `WINGET_TOKEN` secret (a classic PAT on `kylemwhite` with
+`public_repo` and `workflow`) and skips itself without one. It also skips a
+version that's already in winget-pkgs or has an open pull request: a community
+maintainer (`pl4nty`) runs an updater that submitted 1.6.1, 1.7.0 and 1.9.0
+within a day. After a release, check the run's summary for the pull request
+link.
 
-Not every release. Installed copies check the published GitHub release
-(`electron-updater`), however they were installed, and offer the update for the
-user to install when they choose, so a lagging WinGet
-version only means `winget install` starts a little old and `winget upgrade`
-doesn't offer the latest. (Chocolatey updates automatically on publish, so it
-never lags.)
+- **Releases that change the installer** (its switches, scopes, the .NET
+  runtime dependency, or what it installs) must not go through the workflow,
+  since Komac keeps the previous version's switches and dependency. Before
+  publishing one, run `gh variable set WINGET_AUTO --body false`; author and
+  submit the manifests by hand as above; then `gh variable delete WINGET_AUTO`.
+- **Rerun or catch up** a release with Actions → Publish to WinGet → Run
+  workflow, giving the tag (`v1.9.1`).
+- **`winget/MDZip.Studio/`** in this repo holds the hand-made submissions
+  (through 1.9.0). The workflow doesn't add to it; winget-pkgs is the record.
 
-- **Update WinGet** for minor and major releases (1.7.0, 2.0.0), and for any
-  release that changes the installer: its switches, scopes, the .NET runtime
-  dependency, or what it installs.
-- **Skip it** for patch releases (1.6.1) that don't touch the installer's
-  interface.
+A lagging WinGet version is harmless: installed copies check the published
+GitHub release (`electron-updater`), however they were installed, so it only
+means `winget install` starts a little old and `winget upgrade` doesn't offer
+the latest.
 
 ## Notes
 - **Default `winget install MDZip.Studio` is user scope = app only.** The Explorer
