@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.10.0] - 2026-12-01
+## [1.9.1] - 2026-12-01
 
 ### Added
 
@@ -505,8 +505,8 @@ release-pipeline work that was tagged as 1.3.22 and 1.3.23 but never published.
 - First public release: create, view, edit, and validate MDZip archives, with
   Markdown editor/preview, asset browser, and manifest editing.
 
-[Unreleased]: https://github.com/mdzip-project/mdzip-studio/compare/v1.10.0...HEAD
-[1.10.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.9.0...v1.10.0
+[Unreleased]: https://github.com/mdzip-project/mdzip-studio/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/mdzip-project/mdzip-studio/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.6.1...v1.7.0
