@@ -1,6 +1,6 @@
 {
   "name": "mdzip-studio",
-  "version": "1.10.2",
+  "version": "1.9.1",
   "description": "Reference desktop application for the MDZip ecosystem with CommonMark/GFM Markdown support",
   "author": "MDZip Project",
   "license": "Apache-2.0",
