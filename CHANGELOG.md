@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Export draws Mermaid diagrams as pictures in Word, EPUB, OpenDocument, PowerPoint, Rich Text and web pages, as the preview draws them. They came out as their source. It needs nothing installed: not the Mermaid CLI, Node.js or a browser. A diagram with a mistake stays as source, and the export's warnings say what's wrong with it (mdzip-pandoc 0.9.0).
 - An exported Word, OpenDocument or PowerPoint file records how it was made, as custom document properties (in Word: **File → Info → Properties → Advanced Properties → Custom**): the Studio, Pandoc and mdzip-pandoc versions, the Pandoc command, and what became of its Mermaid diagrams. They name no folders.
 - In View, the search button's tip says **Find** instead of **Find/replace**, since View only finds, and names the shortcut as Ctrl+F (⌘F on a Mac) instead of "Mod-F" (`@mdzip/editor` 2.7.1).
+- The installer no longer downloads and installs the .NET 10 Desktop Runtime when it's already installed. It missed it every time, which added minutes to each install and update.
 - While System Integration checks again, its buttons wait and **Check Again** says **Checking…**. After an install or uninstall, that card shows **Checking…** instead of its old state.
 
 ## [1.9.0] - 2026-11-30

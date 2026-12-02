@@ -55,10 +55,25 @@ FunctionEnd
 ; (1618, e.g. left over from a killed attempt) is waited out, and failures
 ; offer Retry. /SD IDCANCEL keeps a silent install from waiting on a dialog.
 Function EnsureDotNetDesktopRuntime
-  IfFileExists "$PROGRAMFILES64\dotnet\shared\Microsoft.WindowsDesktop.App\10.*\WindowsBase.dll" runtime_ready
-
   Push $0
   Push $1
+
+  ; Already installed? IfFileExists takes a wildcard only in the last part of
+  ; a path ("10.*\WindowsBase.dll" never matched, so every install downloaded
+  ; the runtime), so look in each 10.x folder.
+  FindFirst $0 $1 "$PROGRAMFILES64\dotnet\shared\Microsoft.WindowsDesktop.App\10.*"
+runtime_find:
+  StrCmp $1 "" runtime_missing
+  IfFileExists "$PROGRAMFILES64\dotnet\shared\Microsoft.WindowsDesktop.App\$1\WindowsBase.dll" runtime_found
+  FindNext $0 $1
+  Goto runtime_find
+runtime_found:
+  FindClose $0
+  DetailPrint "The Microsoft .NET 10 Desktop Runtime is already installed ($1)."
+  Goto runtime_ready
+runtime_missing:
+  FindClose $0
+
   SetDetailsView show
   File "/oname=$PLUGINSDIR\mdzip-get-runtime.ps1" "${BUILD_RESOURCES_DIR}\mdzip-get-runtime.ps1"
 
@@ -99,10 +114,10 @@ runtime_install:
   ${EndIf}
   DetailPrint "The Microsoft .NET 10 Desktop Runtime is installed."
   !insertmacro MdzipHeaderText "$(MUI_TEXT_INSTALLING_TITLE)" "$(MUI_TEXT_INSTALLING_SUBTITLE)"
-  Pop $1
-  Pop $0
 
 runtime_ready:
+  Pop $1
+  Pop $0
 FunctionEnd
 
 !macro customInit
