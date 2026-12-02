@@ -45,7 +45,8 @@ workflow fails the build if the tag and `package.json` version disagree.
   signature is valid (`codesign --verify --deep --strict`).
 - All three jobs run `electron-builder --publish always`, whose GitHub publisher
   defaults to a **draft** release, so the two jobs converge on one draft (the jobs are chained with `needs:` so they never race to create it).
-- Last, the **checksums** job (`checksums.yml`) downloads the six installers from the draft and attaches `SHA256SUMS.txt`, which the Studio page on mdzip.org tells people to check downloads against. If it fails, or you replace an installer on the draft by hand, rerun it: `gh workflow run checksums.yml -f tag=v<version>`.
+- Last, the **checksums** job (`checksums.yml`) downloads the seven installers from the draft and attaches `SHA256SUMS.txt`, which the Studio page on mdzip.org tells people to check downloads against. If it fails, or you replace an installer on the draft by hand, rerun it: `gh workflow run checksums.yml -f tag=v<version>`.
+- After it, the **downloads** job (`release-downloads.yml`) adds a **Which file do I need?** table to the end of the notes, just above the assets: what each file is, with a link to it. With no notes yet, it starts them with the version's `CHANGELOG.md` section. It rewrites only the part between its `<!-- downloads -->` markers; if editing the notes loses it, rerun it: `gh workflow run release-downloads.yml -f tag=v<version>`.
 - To test the Mac build without a release, run the **Mac build (test)** workflow (`mac-build.yml`; also runs on pushes to the `macOS` branch). It builds, verifies and uploads the `.dmg`/`.zip` as run artifacts, with no publishing.
   Worth doing before tagging when a release adds code that handles file paths:
   the macOS job runs the tests on macOS, where `path` uses `/` only, and a
@@ -87,12 +88,14 @@ these — do not add or rename any by hand):
 - **(Windows)** `MDZip-Studio-Setup-<version>.exe`, `.exe.blockmap`, `latest.yml`,
   and `MDZip-Studio-<version>-portable.exe` (the portable version, since 1.6.0;
   smoke-test it too: it should start from any folder and create a
-  **MDZip Studio Data** folder beside itself)
+  **MDZip Studio Data** folder beside itself), and
+  `MDZip-Studio-<version>-portable.zip` (the same, unzipped once; smoke-test
+  it the same way after unzipping it)
 - **(Linux)** `MDZip-Studio-<version>.deb`, `MDZip-Studio-<version>.AppImage`,
   `latest-linux.yml` (the AppImage's blockmap is embedded — no separate file)
 - **(macOS)** `MDZip-Studio-<version>-universal.dmg`,
   `MDZip-Studio-<version>-universal.zip` (+ `.blockmap` files) and `latest-mac.yml`
-- **(all)** `SHA256SUMS.txt`, from the checksums job, listing the six installers
+- **(all)** `SHA256SUMS.txt`, from the checksums job, listing the seven installers
 
 ## 4. Smoke test (MANDATORY — do not skip)
 
@@ -138,7 +141,8 @@ smoke test.
 - Title the release `MDZip Studio <version>` (electron-builder names the draft
   just `<version>`): `gh release edit v<version> --title "MDZip Studio <version>"`.
 - Edit the draft release notes from the matching `CHANGELOG.md` section so the
-  release and changelog agree.
+  release and changelog agree. Keep the **Which file do I need?** table at the
+  end (between its `<!-- downloads -->` markers), or rerun the downloads job.
 - Confirm the asset list is complete (step 3) and the asset names are
   space-free — `artifactName` is set so they match the `url` in `latest.yml`
   exactly. A 404 on auto-update download almost always means a space crept into
@@ -150,11 +154,16 @@ smoke test.
 
 - **Chocolatey** — automatic: publishing the release runs
   `.github/workflows/chocolatey.yml`.
-  - **Next release only:** check whether
-    [#37](https://github.com/mdzip-project/mdzip-studio/issues/37) (drop the
-    .NET runtime dependency) is done. If it is, test a fresh install, an
-    upgrade, and an install on a machine that already has .NET 10, then
-    delete this line.
+  - **Next release only:** the package no longer depends on
+    `dotnet-10.0-desktopruntime`
+    ([#37](https://github.com/mdzip-project/mdzip-studio/issues/37)). After
+    publishing, check that Chocolatey's automated verifier passed the new
+    version (its page on community.chocolatey.org), and run
+    `packaging\chocolatey\test-in-sandbox.ps1` (no runtime) and
+    `test-in-sandbox.ps1 -RuntimePresent`. On a machine with the previous
+    version from Chocolatey, run `choco upgrade mdzip-studio -y`: it should
+    upgrade without touching the `dotnet-10.0-desktopruntime` package
+    already there. Then close #37 and delete this line.
 - **WinGet** — automatic: publishing the release runs
   `.github/workflows/winget.yml`, which opens the winget-pkgs pull request (or
   skips if one exists). **Except** a release that changes the installer's

@@ -29,15 +29,17 @@ const IMPORT_FORMATS = Object.freeze([
 // when they're combined (paged formats only). PDF is made by Studio itself,
 // from its own preview (the same as Print), so it matches what you see and
 // needs no PDF engine; `equivalent` is the Pandoc command that does much the
-// same from a terminal, shown for reference.
+// same from a terminal, shown for reference. `diagrams`: the format can hold
+// pictures, so Mermaid diagrams are drawn as pictures (mermaid.lua) when the
+// Mermaid CLI is here. PDF draws them itself, as the preview does.
 const EXPORT_FORMATS = Object.freeze([
-  { id: 'docx', name: 'Word document', extension: 'docx', tool: 'pandoc', writer: 'docx.lua', pagebreaks: true },
+  { id: 'docx', name: 'Word document', extension: 'docx', tool: 'pandoc', writer: 'docx.lua', pagebreaks: true, diagrams: true },
   { id: 'pdf', name: 'PDF', extension: 'pdf', tool: 'studio', pagebreaks: true, equivalent: ['--pdf-engine=typst'] },
-  { id: 'html', name: 'Web page (one file)', extension: 'html', tool: 'pandoc', args: ['--standalone', '--embed-resources'] },
-  { id: 'epub', name: 'EPUB book', extension: 'epub', tool: 'pandoc' },
-  { id: 'odt', name: 'OpenDocument text', extension: 'odt', tool: 'pandoc', pagebreaks: true },
-  { id: 'pptx', name: 'PowerPoint presentation', extension: 'pptx', tool: 'pandoc' },
-  { id: 'rtf', name: 'Rich Text', extension: 'rtf', tool: 'pandoc', args: ['--standalone'] },
+  { id: 'html', name: 'Web page (one file)', extension: 'html', tool: 'pandoc', args: ['--standalone', '--embed-resources'], diagrams: true },
+  { id: 'epub', name: 'EPUB book', extension: 'epub', tool: 'pandoc', diagrams: true },
+  { id: 'odt', name: 'OpenDocument text', extension: 'odt', tool: 'pandoc', pagebreaks: true, diagrams: true },
+  { id: 'pptx', name: 'PowerPoint presentation', extension: 'pptx', tool: 'pandoc', diagrams: true },
+  { id: 'rtf', name: 'Rich Text', extension: 'rtf', tool: 'pandoc', args: ['--standalone'], diagrams: true },
   { id: 'tex', name: 'LaTeX', extension: 'tex', tool: 'pandoc', args: ['--standalone'] },
 ]);
 
@@ -135,9 +137,11 @@ function importCommand({ tool, input, output, scripts = null, look = null, notes
 // point and the documents it links to as one document (a project: all its
 // documents, as a collection). `document`: an .mdz's document to export
 // instead of its entry point, when not combining (mdz.lua reads it from
-// MDZ_DOCUMENT). For PDF it's the equivalent Pandoc command (Studio makes
-// the PDF itself).
-function exportCommand({ format: id, input, output, sourceFormat = 'mdz', combine = false, document = null, scripts = null }) {
+// MDZ_DOCUMENT). `mermaid`: put mermaid.lua in, which makes the diagrams
+// pictures (Studio's own, or the Mermaid CLI's from a terminal), in formats
+// that hold pictures. For PDF it's the equivalent Pandoc command (Studio
+// makes the PDF itself).
+function exportCommand({ format: id, input, output, sourceFormat = 'mdz', combine = false, document = null, scripts = null, mermaid = true }) {
   const format = exportFormat(id);
   if (!format) throw new Error(`Unknown export format: ${id}`);
   let reader;
@@ -148,10 +152,38 @@ function exportCommand({ format: id, input, output, sourceFormat = 'mdz', combin
     reader = 'gfm';
   }
   const args = ['-f', reader, input];
+  if (mermaid && format.diagrams) args.push('--lua-filter', scriptPath(scripts, 'mermaid.lua'));
   if (format.writer) args.push('-t', scriptPath(scripts, format.writer));
   args.push(...(format.args ?? []), ...(format.equivalent ?? []), '-o', output);
   const env = sourceFormat === 'mdz' && !combine && document ? { MDZ_DOCUMENT: document } : null;
   return { command: 'pandoc', args, env };
+}
+
+// What an export reads, as Pandoc's JSON, to find its Mermaid diagrams
+// first: Studio draws them itself (src/app/core/services/mermaid-pictures.ts).
+function readCommand({ format, input, sourceFormat = 'mdz', combine = false, document = null, scripts = null }) {
+  const { args, env } = exportCommand({ format, input, output: '-', sourceFormat, combine, document, scripts, mermaid: false });
+  return { command: 'pandoc', args: [...args.slice(0, 3), '-t', 'json'], env };
+}
+
+// Every ```mermaid code block's source in a Pandoc JSON document, in order:
+// the text mermaid.lua hashes to find each one's picture.
+function mermaidSources(json) {
+  const sources = [];
+  const walk = (node) => {
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item);
+      return;
+    }
+    if (!node || typeof node !== 'object') return;
+    if (node.t === 'CodeBlock' && Array.isArray(node.c) && Array.isArray(node.c[0]?.[1]) && node.c[0][1].includes('mermaid')) {
+      sources.push(String(node.c[1]));
+      return;
+    }
+    for (const value of Object.values(node)) walk(value);
+  };
+  walk(typeof json === 'string' ? JSON.parse(json) : json);
+  return sources;
 }
 
 // Insert Word Template: Pandoc's own Word styles, written to `output`, to
@@ -167,10 +199,12 @@ function wordTemplateCommand(output) {
 // Windows looks only on Studio's own PATH, which predates anything installed
 // since; so Studio finds them itself. On Windows only .exe and .com: a .cmd
 // or .bat needs a shell. `exists(file)` says whether a file is there.
-function findProgram(command, pathList, { platform = process.platform, exists }) {
+// `windowsExtensions`: what the command's file can end in on Windows (an
+// npm program, such as the Mermaid CLI, is a .cmd).
+function findProgram(command, pathList, { platform = process.platform, exists, windowsExtensions = ['.exe', '.com'] }) {
   const flavour = platform === 'win32' ? path.win32 : path.posix;
   const separator = platform === 'win32' ? ';' : ':';
-  const names = platform === 'win32' ? [`${command}.exe`, `${command}.com`] : [command];
+  const names = platform === 'win32' ? windowsExtensions.map((extension) => `${command}${extension}`) : [command];
   for (const folder of String(pathList ?? '').split(separator)) {
     const trimmed = folder.trim().replace(/^"(.*)"$/, '$1');
     if (!trimmed) continue;
@@ -237,7 +271,29 @@ function warningsFrom(stderr) {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
+    // The Mermaid CLI's JavaScript stack, when a diagram has a mistake: its
+    // message stays, the frames ("at render (file:///...:12:3)") don't.
+    .filter((line) => !/^at\s/.test(line) && !/\((?:https?|file):\/\/[^)]*:\d+:\d+\)$/.test(line))
     .map((line) => line.replace(/^\[WARNING\]\s*/, ''));
+}
+
+const PLATFORM_NAMES = Object.freeze({ win32: 'Windows', darwin: 'macOS', linux: 'Linux' });
+
+// How an export was made, as Pandoc metadata (-M) for its output: Word,
+// OpenDocument and PowerPoint keep each as a custom document property
+// (Word: File > Info > Properties > Advanced > Custom), so a file that came
+// out wrong says what made it. `command` is the one the Export dialog shows,
+// with bare file names: nothing here names a folder or the user.
+// (mermaid.lua adds "Mermaid diagrams": what became of the diagrams.)
+function exportProperties({ studioVersion, portable, platform, osRelease, pandocVersion, mdzipPandocVersion, command }) {
+  const system = [PLATFORM_NAMES[platform] ?? platform, osRelease].filter(Boolean).join(' ');
+  const properties = [
+    ['Exported by', `MDZip Studio ${studioVersion}${portable ? ' (portable)' : ''} on ${system}`],
+    ['Pandoc version', pandocVersion],
+    ['mdzip-pandoc version', mdzipPandocVersion],
+    ['Export command', command],
+  ];
+  return properties.filter(([, value]) => value).flatMap(([name, value]) => ['-M', `${name}=${value}`]);
 }
 
 module.exports = {
@@ -249,6 +305,9 @@ module.exports = {
   describeFailure,
   exportCommand,
   exportFormat,
+  exportProperties,
+  mermaidSources,
+  readCommand,
   findProgram,
   importChoices,
   importCommand,

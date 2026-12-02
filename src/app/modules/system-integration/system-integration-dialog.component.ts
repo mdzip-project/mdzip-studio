@@ -1,8 +1,11 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, computed, signal } from '@angular/core';
 import { HELP_SECTIONS } from './help-sections';
+import type { MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
+import { MenuModule } from 'primeng/menu';
+import { SplitButtonModule } from 'primeng/splitbutton';
 import { TabsModule } from 'primeng/tabs';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import { lucideCircleArrowUp, lucideCircleCheck, lucideCircleHelp, lucideCircleX } from '@ng-icons/lucide';
@@ -38,6 +41,43 @@ export interface SystemIntegrationHelper extends SystemIntegrationHelperCard {
   missingReaders?: string[];
   // Not installed, and neither is what installs it (`requires`).
   requirementMissing?: boolean;
+  // Several ways to install (Windows: winget, Scoop, Chocolatey): the one
+  // Studio picked (null: none it trusts), and each one for the Install menu.
+  installVia?: string | null;
+  installChoices?: InstallChoice[];
+  // Installed: what installed it ("Scoop", "winget"), when Studio can tell.
+  installedWith?: string | null;
+}
+
+// A way to install a helper, in its Install menu. present: the package
+// manager runs here, so it can be picked; usable: Studio would pick it itself
+// (for winget, its source also answers).
+export interface InstallChoice {
+  kind: string;
+  name: string;
+  present: boolean;
+  usable: boolean;
+  command: string | null;
+  // Not here, but Studio can install it first (Scoop: no administrator rights).
+  bootstrap?: boolean;
+}
+
+// The Install menu's entries: the ways that can be picked, in Studio's order
+// (winget when it runs but its source didn't answer says it may not work);
+// then a missing Scoop, offered with Scoop installed first; then the rest,
+// shown but not pickable. Each one's command is its tooltip.
+export function installMenuItems(choices: readonly InstallChoice[], programName: string, pick: (kind: string) => void): MenuItem[] {
+  const item = (choice: InstallChoice, label: string): MenuItem => ({
+    label,
+    title: choice.command ?? undefined,
+    disabled: !choice.present && !choice.bootstrap,
+    command: () => pick(choice.kind),
+  });
+  return [
+    ...choices.filter((choice) => choice.present).map((choice) => item(choice, `Install with ${choice.name}${choice.usable ? '' : ' (may not work here)'}`)),
+    ...choices.filter((choice) => !choice.present && choice.bootstrap).map((choice) => item(choice, `Install ${choice.name}, then ${programName}`)),
+    ...choices.filter((choice) => !choice.present && !choice.bootstrap).map((choice) => item(choice, `Install with ${choice.name} (not installed)`)),
+  ];
 }
 
 // The missing readers in words: ['docx', 'pptx', 'xlsx', 'xls'] -> "Word,
@@ -81,6 +121,8 @@ export interface AiToolCard {
   kind: 'json' | 'toml' | 'cli';
   // What to do for a change to take effect.
   restart: string;
+  // Where to get it; its card's title links there.
+  url?: string;
 }
 
 // An AI app's state (electron/lib/ai-tools.js aiToolStatus). server: the
@@ -181,7 +223,13 @@ interface HelperRow {
   status: string;
   // The command the row's button runs, shown so you can see what it does.
   command: string | null;
-  action: 'install' | 'update' | 'readers' | 'requires' | null;
+  // install-choose: no way Studio trusts, but some are here: the Install
+  // menu, from a plain button.
+  action: 'install' | 'install-choose' | 'update' | 'readers' | 'requires' | null;
+  // Several ways to install: the Install button's label ("Install with
+  // Scoop") and its menu of all of them.
+  installLabel?: string;
+  installMenu?: MenuItem[];
   // What it needs and costs, under its purpose: "Needs Python. About 115 MB to download."
   facts: string;
 }
@@ -189,6 +237,8 @@ interface HelperRow {
 interface Row {
   id: string;
   title: string;
+  // Where the title links (open-page with the row's id): an AI app's site.
+  url?: string | null;
   tone: Tone;
   status: string;
   detail: string;
@@ -197,14 +247,14 @@ interface Row {
   more?: { label: string; run: () => void };
   // The command the button runs, shown so you can see what it does.
   command?: string | null;
-  // A note under it, after a change ("Restart Cursor for this to take effect.").
+  // A note under it, after a change ("Restart Grok Build for this to take effect.").
   note?: string | null;
 }
 
 @Component({
   selector: 'app-system-integration-dialog',
   standalone: true,
-  imports: [ButtonModule, DialogModule, NgIconComponent, NgTemplateOutlet, TabsModule],
+  imports: [ButtonModule, DialogModule, MenuModule, NgIconComponent, NgTemplateOutlet, SplitButtonModule, TabsModule],
   providers: [provideIcons({ lucideCircleArrowUp, lucideCircleCheck, lucideCircleHelp, lucideCircleX })],
   template: `
     <p-dialog
@@ -258,7 +308,7 @@ interface Row {
                     <li class="si-row">
                       <div class="si-main">
                         <div class="si-title">
-                          {{ helper.name }}
+                          <button type="button" class="si-title-link" [attr.title]="helper.url" [disabled]="locked()" (click)="openPage(helper.id)">{{ helper.name }}</button>
                           <button type="button" class="si-help" [attr.title]="'Help: ' + helper.name" [attr.aria-label]="'Help: ' + helper.name" (click)="showHelp(helper.id)">
                             <ng-icon name="lucideCircleHelp" size="15" aria-hidden="true" />
                           </button>
@@ -284,8 +334,8 @@ interface Row {
                             <p class="si-detail">Studio's Import and Export can't use it afterwards, and neither can other programs that do.@if (helper.uninstallNote) { {{ helper.uninstallNote }}}</p>
                             <code class="si-command">{{ helper.uninstallCommand }}</code>
                             <div class="si-confirm-actions">
-                              <p-button label="Uninstall" size="small" severity="danger" [disabled]="busy()" (onClick)="uninstall(helper)" />
-                              <p-button label="Cancel" size="small" severity="secondary" [text]="true" [disabled]="busy()" (onClick)="confirmUninstall.set(null)" />
+                              <p-button label="Uninstall" size="small" severity="danger" [disabled]="locked()" (onClick)="uninstall(helper)" />
+                              <p-button label="Cancel" size="small" severity="secondary" [text]="true" [disabled]="locked()" (onClick)="confirmUninstall.set(null)" />
                             </div>
                           </div>
                         }
@@ -294,25 +344,40 @@ interface Row {
                         }
                       </div>
                       <div class="si-actions">
-                        @if (row.action === 'install') {
-                          <p-button label="Install" size="small" [disabled]="busy()" (onClick)="install(helper)" />
+                        @if (row.action === 'install' && row.installMenu) {
+                          <p-splitbutton
+                            [label]="row.installLabel"
+                            [model]="row.installMenu"
+                            size="small"
+                            [disabled]="locked()"
+                            [expandAriaLabel]="'Other ways to install ' + helper.name"
+                            (onClick)="install(helper)"
+                          />
+                        } @else if (row.action === 'install-choose') {
+                          <p-button label="Install with…" size="small" [disabled]="locked()" (onClick)="installMenu.toggle($event)" />
+                          <p-menu #installMenu [model]="row.installMenu" [popup]="true" appendTo="body" />
+                        } @else if (row.action === 'install') {
+                          <p-button label="Install" size="small" [disabled]="locked()" (onClick)="install(helper)" />
                         } @else if (row.action === 'update') {
-                          <p-button label="Update" size="small" [disabled]="busy()" (onClick)="update(helper)" />
+                          <p-button label="Update" size="small" [disabled]="locked()" (onClick)="update(helper)" />
                         } @else if (row.action === 'requires') {
-                          <p-button [label]="'Get ' + helper.requires" size="small" [disabled]="busy()" (onClick)="openPage('requires:' + helper.id)" />
+                          <p-button [label]="'Get ' + helper.requires" size="small" [disabled]="locked()" (onClick)="openPage('requires:' + helper.id)" />
                         } @else if (row.action === 'readers') {
-                          <p-button label="Add Readers" size="small" [disabled]="busy()" (onClick)="install(helper)" />
+                          <p-button label="Add Readers" size="small" [disabled]="locked()" (onClick)="install(helper)" />
                         }
-                        <p-button
-                          [label]="helper.installed || helper.installCommand ? 'Website' : 'Download Page'"
-                          size="small"
-                          severity="secondary"
-                          [outlined]="true"
-                          [disabled]="busy()"
-                          (onClick)="openPage(helper.id)"
-                        />
+                        <!-- Nothing here can install it: the download page is the way, as a button. -->
+                        @if (!row.installMenu && !helper.installed && !helper.installCommand) {
+                          <p-button
+                            label="Download Page"
+                            size="small"
+                            severity="secondary"
+                            [outlined]="true"
+                            [disabled]="locked()"
+                            (onClick)="openPage(helper.id)"
+                          />
+                        }
                         @if (helper.installed && helper.uninstallCommand && confirmUninstall() !== helper.id) {
-                          <p-button label="Uninstall…" size="small" severity="secondary" [text]="true" [disabled]="busy()" (onClick)="confirmUninstall.set(helper.id)" />
+                          <p-button label="Uninstall…" size="small" severity="secondary" [text]="true" [disabled]="locked()" (onClick)="confirmUninstall.set(helper.id)" />
                         }
                       </div>
                     </li>
@@ -333,9 +398,18 @@ interface Row {
                         <ng-container *ngTemplateOutlet="cardRow; context: { $implicit: row }" />
                       }
                     </ul>
+                    @if (aiMissing().length) {
+                      <p class="si-detail">Studio can also connect <ng-container *ngTemplateOutlet="aiLinks" />.</p>
+                    }
                   } @else {
-                    <p class="si-detail">None of the AI apps Studio can connect is on this computer: {{ aiToolNames() }}.</p>
+                    <p class="si-detail">None of the AI apps Studio can connect is on this computer: <ng-container *ngTemplateOutlet="aiLinks" />.</p>
                   }
+                  <!-- The missing apps' names, each a link to get it: "Codex, Grok Build". -->
+                  <ng-template #aiLinks>
+                    @for (tool of aiMissing(); track tool.id; let last = $last) {
+                      <button type="button" class="si-link" [attr.title]="tool.url" [disabled]="locked()" (click)="openPage(tool.id)">{{ tool.name }}</button>@if (!last) {, }
+                    }
+                  </ng-template>
                 </p-tabpanel>
               }
             </p-tabpanels>
@@ -352,7 +426,11 @@ interface Row {
         <li class="si-row">
           <div class="si-main">
             <div class="si-title">
-              {{ row.title }}
+              @if (row.url) {
+                <button type="button" class="si-title-link" [attr.title]="row.url" [disabled]="locked()" (click)="openPage(row.id)">{{ row.title }}</button>
+              } @else {
+                {{ row.title }}
+              }
               <button type="button" class="si-help" [attr.title]="'Help: ' + row.title" [attr.aria-label]="'Help: ' + row.title" (click)="showHelp(row.id)">
                 <ng-icon name="lucideCircleHelp" size="15" aria-hidden="true" />
               </button>
@@ -388,11 +466,11 @@ interface Row {
                 size="small"
                 [severity]="action.secondary ? 'secondary' : undefined"
                 [outlined]="!!action.secondary"
-                [disabled]="busy()"
+                [disabled]="locked()"
                 (onClick)="action.run()"
               />
               @if (row.more; as more) {
-                <p-button [label]="more.label" size="small" severity="secondary" [outlined]="true" [disabled]="busy()" (onClick)="more.run()" />
+                <p-button [label]="more.label" size="small" severity="secondary" [outlined]="true" [disabled]="locked()" (onClick)="more.run()" />
               }
             </div>
           }
@@ -400,7 +478,7 @@ interface Row {
       </ng-template>
 
       <ng-template pTemplate="footer">
-        <p-button label="Check Again" severity="secondary" [text]="true" [loading]="loading()" (onClick)="refresh()" />
+        <p-button [label]="loading() ? 'Checking…' : 'Check Again'" severity="secondary" [text]="true" [loading]="loading()" [disabled]="locked()" (onClick)="refresh()" />
         <p-button label="Close" (onClick)="visibleChange.emit(false)" />
       </ng-template>
     </p-dialog>
@@ -448,6 +526,13 @@ interface Row {
     .si-update { color: #9a6700; }
     .si-detail, .si-intro, .si-note { margin: 4px 0 0; font-size: 12.5px; line-height: 1.45; color: #4c5663; overflow-wrap: anywhere; }
     .si-detail.si-facts { margin-top: 2px; }
+    /* A card's title, linking to where to get the program or app. */
+    .si-title-link { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(127, 127, 127, 0.5); text-underline-offset: 3px; }
+    .si-title-link:hover { text-decoration-color: currentColor; }
+    .si-title-link:focus-visible { outline: 2px solid #2563c9; outline-offset: 1px; }
+    /* The AI apps not on this computer, as links. */
+    .si-link { padding: 0; border: 0; background: none; font: inherit; color: #2563c9; text-decoration: underline; cursor: pointer; }
+    .si-link:focus-visible { outline: 2px solid #2563c9; outline-offset: 1px; }
     .si-note.si-done { color: #1a7f37; }
     /* Uninstall's question, inside its card. */
     .si-confirm { margin-top: 8px; padding: 8px 10px; border: 1px solid #d1242f; border-radius: 6px; background: rgba(209, 36, 47, 0.06); }
@@ -473,7 +558,7 @@ interface Row {
     @media (prefers-color-scheme: dark) {
       .si-dot-warn { background: #f97066; }
       .si-dot-update { background: #d29922; }
-      .si-help { color: #6ea8fe; }
+      .si-help, .si-link { color: #6ea8fe; }
       .si-help:hover { background: rgba(110, 168, 254, 0.15); }
       .si-off, .si-loading, .si-checking { color: #9aa0a6; }
       .si-row { border-color: #3c3c3c; background: #262628; }
@@ -525,6 +610,9 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
   private round = 0;
   readonly loading = signal(false);
   readonly busy = signal(false);
+  // Buttons wait while an action starts or the cards are being checked, so
+  // none acts on a card's old state (just after an install, say).
+  readonly locked = computed(() => this.busy() || this.loading());
   readonly error = signal<string | null>(null);
   readonly outlookChanged = signal(false);
   readonly previewChanged = signal(false);
@@ -579,13 +667,18 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       return null;
     }
   }
-  readonly aiToolNames = computed(() => this.aiTools().map((tool) => tool.name).join(', '));
+  // The AI apps whose check found them not on this computer, to link to where
+  // to get them (under the cards, or in the "none" line).
+  readonly aiMissing = computed<AiToolCard[]>(() => {
+    const results = this.results();
+    return this.aiTools().filter((tool) => (results[tool.id] as AiToolStatus | null | undefined)?.state === 'not-found');
+  });
   // Only the apps that are here (and still being checked); none at all says so.
   readonly aiRows = computed<Row[]>(() => {
     const results = this.results();
     return this.aiTools()
       .map((tool) => (results[tool.id] === undefined
-        ? { id: tool.id, title: tool.name, tone: 'checking' as const, status: 'Checking…', detail: '' }
+        ? { id: tool.id, title: tool.name, url: tool.url ?? null, tone: 'checking' as const, status: 'Checking…', detail: '' }
         : this.aiRow(tool, results[tool.id] as AiToolStatus | null)))
       .filter((row): row is Row => row !== null);
   });
@@ -618,9 +711,15 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
 
   // Choices made outside Studio (Windows Settings, an installer's terminal
   // window) show up when Studio's window gets the focus back.
+  // Not after a link to a web page: coming back from the browser isn't news.
   private readonly handleWindowFocus = () => {
+    if (this.openedPage) {
+      this.openedPage = false;
+      return;
+    }
     if (this.visible && !this.loading()) void this.refresh();
   };
+  private openedPage = false;
 
   // What the last Install, Update or Uninstall's terminal window did, once
   // its command finished.
@@ -654,6 +753,11 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       this.aiChanged.update((ids) => new Set([...ids, data.id]));
     }
     this.installStarted.set(false);
+    // Its card shows Checking… until the new check answers, not its old state.
+    this.results.update((results) => {
+      const { [data.id]: _old, ...rest } = results;
+      return rest;
+    });
     this.finished.set(data.code === 0
       ? { ok: true, text: `${name} was ${done}.` }
       : { ok: false, text: `The ${name} ${verb} didn't finish: its window says why.` });
@@ -759,8 +863,26 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       if (helper.requirementMissing && helper.requires && !helper.requiresOneOf) {
         return { helper, tone: 'off', status: `Not installed. Needs ${helper.requires} first`, command: helper.installCommand, action: 'requires' };
       }
+      const choices = helper.installChoices ?? [];
+      if (choices.length) {
+        // The program's website is the menu's last entry, instead of a button of its own.
+        const installMenu: MenuItem[] = [
+          ...installMenuItems(choices, helper.name, (kind) => void this.install(helper, kind)),
+          { separator: true },
+          { label: 'Go to the website', title: helper.url, command: () => void this.openPage(helper.id) },
+        ];
+        const picked = choices.find((choice) => choice.kind === helper.installVia);
+        if (picked && helper.installCommand) {
+          return { helper, tone: 'off', status: 'Not installed', command: helper.installCommand, action: 'install', installLabel: `Install with ${picked.name}`, installMenu };
+        }
+        if (choices.some((choice) => choice.present || choice.bootstrap)) {
+          return { helper, tone: 'off', status: 'Not installed', command: null, action: 'install-choose', installMenu };
+        }
+      }
       return { helper, tone: 'off', status: 'Not installed', command: helper.installCommand, action: helper.installCommand ? 'install' : null };
     }
+    // "Installed with Scoop": what installed it, when Studio can tell.
+    const installed = helper.installedWith ? `Installed with ${helper.installedWith}` : 'Installed';
     // Installed, but MarkItDown can't read some kinds of file: say which, and
     // offer the install command, which adds them ([all]).
     const missing = helper.missingReaders ?? [];
@@ -769,13 +891,13 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       return {
         helper,
         tone: 'warn',
-        status: `Installed${version}, but can't read ${readerNames(missing)} files`,
+        status: `${installed}${version}, but can't read ${readerNames(missing)} files`,
         command: helper.installCommand,
         action: helper.installCommand ? 'readers' : null,
       };
     }
     if (!helper.version) {
-      return { helper, tone: 'good', status: 'Installed', command: null, action: null };
+      return { helper, tone: 'good', status: installed, command: null, action: null };
     }
     const latest = newest?.latest ?? null;
     if (latest && compareVersions(latest, helper.version) > 0) {
@@ -783,7 +905,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       return {
         helper,
         tone: 'update',
-        status: `Version ${helper.version} installed; ${latest} is available`,
+        status: `Version ${helper.version} installed${helper.installedWith ? ` with ${helper.installedWith}` : ''}; ${latest} is available`,
         command: upgrade,
         action: upgrade ? 'update' : null,
       };
@@ -791,15 +913,17 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
     return {
       helper,
       tone: 'good',
-      status: latest ? `Installed, version ${helper.version} (the latest)` : `Installed, version ${helper.version}`,
+      status: latest ? `${installed}, version ${helper.version} (the latest)` : `${installed}, version ${helper.version}`,
       command: null,
       action: null,
     };
   }
 
-  async install(helper: SystemIntegrationHelper): Promise<void> {
+  // `via`: the package manager picked from the Install menu; without it, the
+  // one Studio picked.
+  async install(helper: SystemIntegrationHelper, via?: string): Promise<void> {
     this.finished.set(null);
-    const result = await this.run('install-helper', helper.id);
+    const result = await this.run('install-helper', helper.id, via);
     if (result?.ok) {
       this.installStarted.set(true);
     } else if (result?.error === 'no-terminal') {
@@ -808,16 +932,18 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
   }
 
   async openPage(id: string): Promise<void> {
+    // The browser may take the focus; getting it back isn't a reason to check.
+    this.openedPage = true;
     await this.run('open-page', id);
   }
 
-  private async run(action: SystemIntegrationAction, id?: string): Promise<SystemIntegrationActionResult | null> {
+  private async run(action: SystemIntegrationAction, id?: string, via?: string): Promise<SystemIntegrationActionResult | null> {
     const bridge = window.mdzipStudio;
     if (!bridge?.runSystemIntegrationAction) return null;
     this.busy.set(true);
     this.error.set(null);
     try {
-      const result = await bridge.runSystemIntegrationAction({ action, id });
+      const result = await bridge.runSystemIntegrationAction(via ? { action, id, via } : { action, id });
       if (!result.ok && result.error && result.error !== 'no-terminal') this.error.set(result.error);
       return result;
     } finally {
@@ -848,7 +974,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
   private aiRow(tool: AiToolCard, status: AiToolStatus | null): Row | null {
     if (!status || status.state === 'not-found' || status.state === 'unsupported') return null;
     const note = this.aiChanged().has(tool.id) ? tool.restart : null;
-    const base = { id: tool.id, title: tool.name, note, command: status.command ?? null };
+    const base = { id: tool.id, title: tool.name, url: tool.url ?? null, note, command: status.command ?? null };
     // The settings file a 'json' app's Connect changes, shown under it.
     const file = tool.kind !== 'cli' ? status.file ?? null : null;
     switch (status.state) {

@@ -24,7 +24,7 @@ function portableUpdateAvailableDialog(info, currentVersion) {
     cancelId: 1,
     title: 'Update available',
     message: `MDZip Studio ${info.version} is available (you have ${currentVersion}).`,
-    detail: 'This is the portable version, which doesn’t update itself. Download the new portable .exe and replace this one; your settings stay in the "MDZip Studio Data" folder beside it.',
+    detail: 'This is the portable version, which doesn’t update itself. Download the new portable version and replace this one with it; your settings stay in the "MDZip Studio Data" folder beside it.',
   };
 }
 

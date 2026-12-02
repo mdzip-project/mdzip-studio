@@ -3,6 +3,10 @@ const {
   HELPER_PROGRAMS,
   INSTALL_SCRIPTS,
   chooseInstall,
+  wingetListed,
+  installChoices,
+  packageManagerPresent,
+  scoopBootstrapCommandFor,
   installSourceFromPath,
   packageManagerUsable,
   requirementNames,
@@ -401,7 +405,8 @@ describe('helper programs', () => {
 
   it('ends a terminal command by writing its exit code where Studio watches', () => {
     expect(terminalScript('npm uninstall -g x', 'Uninstalling X', 'win32', 'C:/Temp/m.done'))
-      .toBe('@title Uninstalling X\r\ncall npm uninstall -g x\r\n@>"C:/Temp/m.done" echo %errorlevel%\r\n');
+      .toBe('@title Uninstalling X\r\ncall npm uninstall -g x\r\n@set MDZIP_CODE=%errorlevel%\r\n@>"C:/Temp/m.done" echo %MDZIP_CODE%\r\n'
+        + '@if not "%MDZIP_CODE%"=="0" echo.& echo This command stopped with error %MDZIP_CODE%.\r\n');
     expect(terminalScript('brew uninstall pandoc', 'Uninstalling Pandoc', 'darwin', '/tmp/m.done'))
       .toBe("brew uninstall pandoc; echo $? > '/tmp/m.done'");
     expect(parseExitCode('0 \r\n')).toBe(0);
@@ -541,6 +546,51 @@ describe('installing helpers without winget (Windows)', () => {
     expect(usable).not.toHaveBeenCalled();
   });
 
+  it('tries the package manager last picked from an Install menu first', async () => {
+    const pandoc = byId['pandoc'];
+    const plan = (preferred, kinds = ['winget', 'scoop', 'choco']) => chooseInstall(pandoc, 'win32', { usable: usableOnly(kinds), locate: async () => null, env, preferred });
+    expect((await plan('choco')).via).toBe('choco');
+    // Not usable here, or not a way this program installs: the usual order.
+    expect((await plan('choco', ['winget', 'scoop'])).via).toBe('winget');
+    expect((await chooseInstall(byId['mdz'], 'win32', { usable: usableOnly(['winget', 'script']), locate: async () => null, env, preferred: 'scoop' })).via).toBe('winget');
+    // Installed: still what installed it.
+    expect((await chooseInstall(pandoc, 'win32', {
+      installed: true, usable: usableOnly(['winget', 'scoop', 'choco']), locate: async () => 'C:\\Users\\me\\scoop\\shims\\pandoc.exe', env, preferred: 'choco',
+    })).via).toBe('scoop');
+  });
+
+  it('lists every way to install for the Install menu', async () => {
+    const present = async (kind) => kind !== 'choco';
+    const usable = async (kind) => kind === 'scoop';
+    expect(await installChoices(byId['pandoc'], 'win32', { present, usable })).toEqual([
+      { kind: 'winget', name: 'winget', present: true, usable: false },
+      { kind: 'scoop', name: 'Scoop', present: true, usable: true },
+      { kind: 'choco', name: 'Chocolatey', present: false, usable: false },
+    ]);
+    expect((await installChoices(byId['mdz'], 'win32', { present, usable })).map((choice) => choice.name)).toEqual(['winget', 'the install script']);
+    // One way: nothing to choose.
+    expect(await installChoices(byId['mmdc'], 'win32', { present, usable })).toEqual([]);
+  });
+
+  it('installs Scoop first, then the program with it, for a program Scoop has', () => {
+    expect(scoopBootstrapCommandFor(byId['pandoc'], 'win32')).toBe(
+      'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://get.scoop.sh | iex; '
+      + "& (Join-Path $(if ($env:SCOOP) { $env:SCOOP } else { Join-Path $env:USERPROFILE 'scoop' }) 'shims\\scoop.cmd') install pandoc\"",
+    );
+    // No % for the batch file to expand.
+    expect(scoopBootstrapCommandFor(byId['typst'], 'win32')).not.toContain('%');
+    expect(scoopBootstrapCommandFor(byId['mdz'], 'win32')).toBeNull();
+    expect(scoopBootstrapCommandFor(byId['pandoc'], 'darwin')).toBeNull();
+  });
+
+  it('counts winget as present when it runs, even if its source does not answer', async () => {
+    const run = vi.fn(async (file, args) => (args[0] === '--version' ? { code: 0, stdout: 'v1.29' } : { code: 0, stdout: '' }));
+    expect(await packageManagerPresent('winget', { run })).toBe(true);
+    expect(await packageManagerUsable('winget', { run, reg: fakeRegistry() })).toBe(false);
+    expect(await packageManagerPresent('scoop', { run: async () => { throw new Error('not found'); } })).toBe(false);
+    expect(await packageManagerPresent('script', { run })).toBe(true);
+  });
+
   it('updates and removes a program with what installed it, and never installs it twice', async () => {
     const pandoc = byId['pandoc'];
     const plan = (file, kinds = ['winget', 'scoop', 'choco']) => chooseInstall(pandoc, 'win32', {
@@ -554,6 +604,23 @@ describe('installing helpers without winget (Windows)', () => {
     expect((await chooseInstall(byId['mdz'], 'win32', {
       installed: true, usable: usableOnly([]), locate: async () => 'C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\mdz.cmd', env,
     })).via).toBe('script');
+  });
+
+  it('credits winget only with what winget lists as its own', async () => {
+    const pandoc = byId['pandoc'];
+    const plan = (listed) => chooseInstall(pandoc, 'win32', {
+      installed: true, usable: usableOnly(['winget', 'scoop']), locate: async () => 'C:\\Program Files\\Pandoc\\pandoc.exe', env, listed,
+    });
+    expect((await plan(async () => true)).via).toBe('winget');
+    expect((await plan(async () => false)).via).toBeNull();
+  });
+
+  it('asks winget whether it lists a program', async () => {
+    const run = vi.fn(async () => ({ code: 0, stdout: 'Name    Id                     Version\nPandoc  JohnMacFarlane.Pandoc  3.14\n' }));
+    expect(await wingetListed(run, 'JohnMacFarlane.Pandoc')).toBe(true);
+    expect(run.mock.calls[0][1]).toEqual(expect.arrayContaining(['list', '--id', 'JohnMacFarlane.Pandoc', '--exact']));
+    expect(await wingetListed(async () => ({ code: -1978335212, stdout: 'No installed package found' }), 'JohnMacFarlane.Pandoc')).toBe(false);
+    expect(await wingetListed(async () => { throw new Error('no winget'); }, 'JohnMacFarlane.Pandoc')).toBe(false);
   });
 
   it('tells where a program came from by its folder', () => {
@@ -571,9 +638,21 @@ describe('installing helpers without winget (Windows)', () => {
     expect(await whereIs(async () => ({ code: 1, stdout: '' }), 'pandoc')).toBeNull();
   });
 
+  it('does not count winget when its source does not answer', async () => {
+    const working = 'Name        winget\r\nType        Microsoft.PreIndexed.Package\r\nArgument    https://cdn.winget.microsoft.com/cache\r\n';
+    const wingetRun = (sourceList) => vi.fn(async (file, args) => (args[0] === '--version' ? { code: 0, stdout: 'v1.29.380' } : sourceList));
+    const ok = wingetRun({ code: 0, stdout: working });
+    expect(await packageManagerUsable('winget', { run: ok, reg: fakeRegistry() })).toBe(true);
+    expect(ok).toHaveBeenCalledWith('winget', ['source', 'list', '--name', 'winget']);
+    // Removed or blocked source: an error code.
+    expect(await packageManagerUsable('winget', { run: wingetRun({ code: -1978335214, stdout: 'Did not find a source named: winget' }), reg: fakeRegistry() })).toBe(false);
+    // Answers with nothing (seen on a managed PC whose installs did nothing).
+    expect(await packageManagerUsable('winget', { run: wingetRun({ code: 0, stdout: '' }), reg: fakeRegistry() })).toBe(false);
+  });
+
   it('does not count winget when Group Policy turns it off', async () => {
     const key = 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppInstaller';
-    const run = vi.fn(async () => ({ code: 0, stdout: 'v1.12', stderr: '' }));
+    const run = vi.fn(async () => ({ code: 0, stdout: 'v1.12\r\nType        Microsoft.PreIndexed.Package\r\n', stderr: '' }));
     expect(await wingetOffByPolicy(fakeRegistry())).toBe(false);
     expect(await packageManagerUsable('winget', { run, reg: fakeRegistry() })).toBe(true);
     for (const name of ['EnableAppInstaller', 'EnableWindowsPackageManagerCommandLineInterfaces', 'EnableDefaultSource']) {

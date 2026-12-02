@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.9.0] - 2026-12-01
+
+- `mermaid.lua`, a filter that draws Mermaid diagrams as pictures with the Mermaid CLI (`mmdc`), so Word, EPUB, OpenDocument, PowerPoint and HTML output show the diagram instead of its source. What became of them goes in the metadata field `Mermaid diagrams`, a custom document property in Word, OpenDocument and PowerPoint. When `mmdc`'s own browser isn't installed (its download is blocked on some company networks), it draws with the Chrome or Edge on the computer. A program that draws the diagrams itself can hand over the pictures (`MDZ_MERMAID_PICTURES`), and `mmdc` isn't needed.
+
 ## [0.8.0] - 2026-11-23
 
 - Reading another document: set `MDZ_DOCUMENT` to its path in the archive (`chapters/install.md`) to convert it instead of the entry point, in either mode; with `+combine`, combining starts there. A path that names no Markdown document stops Pandoc with a list of the ones the archive has.

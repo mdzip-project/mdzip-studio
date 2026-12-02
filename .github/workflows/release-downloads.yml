@@ -1,0 +1,42 @@
+# Add the "Which file do I need?" table to a release's notes: what each
+# download is, with a link to it (see scripts/release-downloads.mjs).
+#
+# release.yml runs this last, while the release is still a draft. Run it by
+# hand to add or refresh the table, for example after rewriting the notes:
+#
+#   gh workflow run release-downloads.yml -f tag=v1.9.1
+
+name: Release downloads table
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v1.9.1
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  table:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Write the table into the notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: node scripts/release-downloads.mjs "$TAG"

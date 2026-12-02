@@ -1,6 +1,6 @@
 import { SimpleChange } from '@angular/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SystemIntegrationDialogComponent, SystemIntegrationStatus, helperFacts, readerNames } from './system-integration-dialog.component';
+import { SystemIntegrationDialogComponent, SystemIntegrationStatus, helperFacts, installMenuItems, readerNames } from './system-integration-dialog.component';
 
 const helpers: SystemIntegrationStatus['helpers'] = [
   { id: 'pandoc', name: 'Pandoc', purpose: 'Converts.', url: 'https://pandoc.org', installCommand: 'winget install --id JohnMacFarlane.Pandoc --exact --source winget', installed: true, version: '3.14' },
@@ -44,6 +44,8 @@ function fakeBridge(initial: SystemIntegrationStatus) {
       ...(helper.requiresOneOf !== undefined
         ? { requires: helper.requires, requiresOneOf: helper.requiresOneOf, installCommand: helper.installCommand }
         : {}),
+      ...(helper.installChoices ? { installVia: helper.installVia, installChoices: helper.installChoices } : {}),
+      ...(helper.installedWith !== undefined ? { installedWith: helper.installedWith } : {}),
     };
   });
   return { getCards, check, setStatus: (next: SystemIntegrationStatus) => { status = next; } };
@@ -66,6 +68,19 @@ async function open(status: SystemIntegrationStatus, action = vi.fn().mockResolv
 describe('SystemIntegrationDialogComponent', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('checks again when the window gets the focus back, but not after opening a web page', async () => {
+    const { dialog, getCards } = await open(windowsStatus());
+    window.dispatchEvent(new Event('focus'));
+    await vi.waitFor(() => expect(getCards).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(dialog.loading()).toBe(false));
+    await dialog.openPage('pandoc');
+    window.dispatchEvent(new Event('focus'));
+    expect(getCards).toHaveBeenCalledTimes(2);
+    window.dispatchEvent(new Event('focus'));
+    await vi.waitFor(() => expect(getCards).toHaveBeenCalledTimes(3));
+    dialog.ngOnDestroy();
   });
 
   it('checks the computer when opened and lists the Windows rows', async () => {
@@ -322,6 +337,97 @@ describe('SystemIntegrationDialogComponent', () => {
     expect([scoop.status, scoop.action, scoop.command]).toEqual(['Not installed', 'install', 'scoop install typst']);
   });
 
+  it('offers every way to install in a menu, and installs with the one picked', async () => {
+    const choices = [
+      { kind: 'winget', name: 'winget', present: true, usable: false, command: 'winget install --id JohnMacFarlane.Pandoc --exact --source winget' },
+      { kind: 'scoop', name: 'Scoop', present: true, usable: true, command: 'scoop install pandoc' },
+      { kind: 'choco', name: 'Chocolatey', present: false, usable: false, command: null },
+    ];
+    const pandoc = {
+      id: 'pandoc', name: 'Pandoc', purpose: 'Converts.', url: 'https://example.org',
+      installCommand: 'scoop install pandoc', requires: 'Scoop', requiresOneOf: false, requiresAlways: false,
+      installed: false, version: null, requirementMissing: false, installVia: 'scoop', installChoices: choices,
+    };
+    const { dialog, action } = await open(windowsStatus({ helpers: [pandoc] }));
+    await vi.waitFor(() => expect(dialog.helperRows()[0].installMenu).toBeDefined());
+    const row = dialog.helperRows()[0];
+    expect([row.action, row.installLabel, row.command]).toEqual(['install', 'Install with Scoop', 'scoop install pandoc']);
+    expect(row.installMenu!.map((item) => [item.label, item.disabled])).toEqual([
+      ['Install with winget (may not work here)', false],
+      ['Install with Scoop', false],
+      ['Install with Chocolatey (not installed)', true],
+      [undefined, undefined],
+      ['Go to the website', undefined],
+    ]);
+    expect(row.installMenu![3].separator).toBe(true);
+    row.installMenu![4].command!({ item: row.installMenu![4] });
+    await vi.waitFor(() => expect(action).toHaveBeenLastCalledWith({ action: 'open-page', id: 'pandoc' }));
+
+    // The button: Studio's pick. The menu: the one picked there.
+    await dialog.install(pandoc);
+    expect(action).toHaveBeenLastCalledWith({ action: 'install-helper', id: 'pandoc' });
+    row.installMenu![0].command!({ item: row.installMenu![0] });
+    await vi.waitFor(() => expect(action).toHaveBeenLastCalledWith({ action: 'install-helper', id: 'pandoc', via: 'winget' }));
+  });
+
+  it('says what installed a program, and holds the buttons while it checks again', async () => {
+    const pandoc = {
+      id: 'pandoc', name: 'Pandoc', purpose: 'Converts.', url: 'https://example.org',
+      installCommand: 'scoop install pandoc', requires: 'Scoop', requiresOneOf: false, requiresAlways: false,
+      installed: true, version: '3.14', requirementMissing: false, installVia: 'scoop', installChoices: [], installedWith: 'Scoop',
+    };
+    let release: () => void = () => {};
+    const { dialog, getCards } = await open(windowsStatus({ helpers: [pandoc] }));
+    await vi.waitFor(() => expect(dialog.helperRows()[0].status).toBe('Installed with Scoop, version 3.14'));
+    expect(dialog.locked()).toBe(false);
+
+    // After an uninstall the card checks again; nothing can be clicked until it answers.
+    getCards.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({
+      platform: 'win32', portable: false, windows: ['markdown', 'preview', 'outlook'], helpers: [pandoc],
+    } as never); }));
+    dialog.onFinished({ action: 'uninstall-helper', id: 'pandoc', code: 0 });
+    expect(dialog.helperRows()[0].status).toBe('Checking…');
+    expect(dialog.locked()).toBe(true);
+    release();
+    await vi.waitFor(() => expect(dialog.locked()).toBe(false));
+  });
+
+  it('lists the ways that can be picked first, offers to install Scoop, and puts the rest last', () => {
+    const pick = vi.fn();
+    const items = installMenuItems([
+      { kind: 'winget', name: 'winget', present: true, usable: true, command: 'winget install --id JohnMacFarlane.Pandoc --exact --source winget' },
+      { kind: 'scoop', name: 'Scoop', present: false, usable: false, command: 'powershell … scoop.cmd install pandoc', bootstrap: true },
+      { kind: 'choco', name: 'Chocolatey', present: false, usable: false, command: null },
+    ], 'Pandoc', pick);
+    expect(items.map((item) => [item.label, item.disabled, item.title])).toEqual([
+      ['Install with winget', false, 'winget install --id JohnMacFarlane.Pandoc --exact --source winget'],
+      ['Install Scoop, then Pandoc', false, 'powershell … scoop.cmd install pandoc'],
+      ['Install with Chocolatey (not installed)', true, undefined],
+    ]);
+    items[1].command!({ item: items[1] });
+    expect(pick).toHaveBeenCalledWith('scoop');
+    // Picked in Studio's order even when a missing one comes earlier.
+    expect(installMenuItems([
+      { kind: 'scoop', name: 'Scoop', present: false, usable: false, command: null },
+      { kind: 'choco', name: 'Chocolatey', present: true, usable: true, command: 'choco install pandoc -y' },
+    ], 'Pandoc', pick).map((item) => item.label)).toEqual(['Install with Chocolatey', 'Install with Scoop (not installed)']);
+  });
+
+  it('asks how to install when no way it trusts is here but some are', async () => {
+    const pandoc = {
+      id: 'pandoc', name: 'Pandoc', purpose: 'Converts.', url: 'https://example.org',
+      installCommand: null, requires: 'winget, Scoop or Chocolatey', requiresOneOf: true, requiresAlways: false,
+      installed: false, version: null, requirementMissing: true, installVia: null,
+      installChoices: [
+        { kind: 'winget', name: 'winget', present: true, usable: false, command: 'winget install --id JohnMacFarlane.Pandoc --exact --source winget' },
+        { kind: 'scoop', name: 'Scoop', present: false, usable: false, command: null },
+      ],
+    };
+    const { dialog } = await open(windowsStatus({ helpers: [pandoc] }));
+    await vi.waitFor(() => expect(dialog.helperRows()[0].action).toBe('install-choose'));
+    expect(dialog.helperRows()[0].installMenu!.map((item) => item.disabled)).toEqual([false, true, undefined, undefined]);
+  });
+
   it('uninstalls a program only after its card asks, and says what stays behind', async () => {
     const mmdc = {
       id: 'mmdc', name: 'Mermaid CLI', purpose: 'Draws.', url: 'https://example.org',
@@ -457,8 +563,29 @@ describe('SystemIntegrationDialogComponent: AI tools', () => {
 
   it('shows only the apps that are here, and says so when none is', async () => {
     const { dialog } = await openAi({});
-    expect(dialog.aiRows()).toEqual([]);
-    expect(dialog.aiToolNames()).toBe('Claude Desktop, Cursor, Claude Code');
+    await vi.waitFor(() => expect(dialog.aiRows()).toEqual([]));
+    // Each missing app is a link to where to get it.
+    expect(dialog.aiMissing().map((tool) => tool.name)).toEqual(['Claude Desktop', 'Cursor', 'Claude Code']);
+  });
+
+  it('links each app’s title to its site, and lists the missing ones to get', async () => {
+    const withUrls = aiTools.map((tool) => ({ ...tool, url: `https://example.org/${tool.id.slice(3)}` }));
+    const action = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal('mdzipStudio', {
+      getSystemIntegrationCards: vi.fn(async () => ({ platform: 'darwin', portable: false, windows: [], helpers: [], aiTools: withUrls })),
+      checkSystemIntegration: vi.fn(async (id: string) => (id === 'ai:cursor'
+        ? { state: 'not-connected', file: '/u/.cursor/mcp.json', server: null, node }
+        : { state: 'not-found' })),
+      runSystemIntegrationAction: action,
+    });
+    const dialog = new SystemIntegrationDialogComponent();
+    dialog.visible = true;
+    dialog.ngOnChanges({ visible: new SimpleChange(false, true, true) });
+    await vi.waitFor(() => expect(dialog.aiMissing().length).toBe(2));
+    expect(dialog.aiRows().map((row) => [row.title, row.url])).toEqual([['Cursor', 'https://example.org/cursor']]);
+    expect(dialog.aiMissing().map((tool) => tool.name)).toEqual(['Claude Desktop', 'Claude Code']);
+    await dialog.openPage('ai:cursor');
+    expect(action).toHaveBeenCalledWith({ action: 'open-page', id: 'ai:cursor' });
   });
 
   it('connects an app by its settings file, then says to restart it', async () => {

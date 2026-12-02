@@ -284,7 +284,7 @@ const HELPER_PROGRAMS = Object.freeze([
   {
     id: 'mmdc',
     name: 'Mermaid CLI',
-    purpose: 'Draws Mermaid diagrams as pictures for exported files.',
+    purpose: 'Draws Mermaid diagrams as pictures when you run Pandoc yourself. Studio\u2019s Export draws them without it.',
     command: 'mmdc',
     // Not Homebrew's mermaid-cli: it leaves out the Chrome mmdc draws with.
     install: { all: { npm: '@mermaid-js/mermaid-cli' } },
@@ -482,19 +482,73 @@ async function wingetOffByPolicy(reg) {
   return false;
 }
 
-// Whether the package manager `kind` can install here: it runs, and for
-// winget, Group Policy hasn't turned it off. An install script always can.
-async function packageManagerUsable(kind, { run, reg }) {
+// Whether winget's own source (the one Studio's commands name) is there and
+// answering. `winget --version` can answer while installs do nothing: on a
+// managed PC (an Intune policy, a removed or blocked source) `winget install`
+// returned at once with no output. `source list` is local (no network) and
+// lists the source's type, which isn't translated.
+async function wingetSourceWorks(run) {
+  try {
+    const result = await run('winget', ['source', 'list', '--name', 'winget']);
+    return result.code === 0 && String(result.stdout ?? '').includes('Microsoft.PreIndexed.Package');
+  } catch {
+    return false;
+  }
+}
+
+// Whether winget lists the package `packageId` as installed: it installed it,
+// or it recognizes the program's own installer's entry, so `winget upgrade`
+// and `winget uninstall` work on it. A program it doesn't list was installed
+// some other way (its own installer, a zip). --accept-source-agreements and
+// --disable-interactivity: it must never stop to ask.
+async function wingetListed(run, packageId) {
+  try {
+    const result = await run('winget', ['list', '--id', packageId, '--exact', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity']);
+    return result.code === 0 && String(result.stdout ?? '').toLowerCase().includes(packageId.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+// Whether the package manager `kind` is here: `kind --version` runs. An
+// install script always is.
+async function packageManagerPresent(kind, { run }) {
   if (kind === 'script') return true;
   const requirement = REQUIREMENTS[kind];
   if (!requirement) return false;
   try {
     const result = await run(requirement.command.win32, ['--version']);
-    if (result.code !== 0) return false;
+    return result.code === 0;
   } catch {
     return false;
   }
-  return kind === 'winget' ? !(await wingetOffByPolicy(reg)) : true;
+}
+
+// Whether the package manager `kind` can install here: it's present, and for
+// winget, Group Policy hasn't turned it off and its source answers. Studio
+// picks from these by itself; the Install menu also offers ones only present,
+// in case the check is wrong.
+async function packageManagerUsable(kind, { run, reg }) {
+  if (!(await packageManagerPresent(kind, { run }))) return false;
+  if (kind !== 'winget') return true;
+  return !(await wingetOffByPolicy(reg)) && (await wingetSourceWorks(run));
+}
+
+// What an install option is called in the Install menu ("Install with Scoop").
+function installChoiceName(kind) {
+  return kind === 'script' ? 'the install script' : REQUIREMENTS[kind]?.name ?? kind;
+}
+
+// The Install menu for `helper`: each way it installs here, in order, with
+// whether Studio would pick it (usable) and whether it can be picked at all
+// (present). [] with one way or none: there's nothing to choose.
+async function installChoices(helper, platform, { present, usable }) {
+  const kinds = installOptions(helper, platform).map(installKind).filter(Boolean);
+  if (kinds.length <= 1) return [];
+  return Promise.all(kinds.map(async (kind) => {
+    const isPresent = await present(kind);
+    return { kind, name: installChoiceName(kind), present: isPresent, usable: isPresent && (await usable(kind)) };
+  }));
 }
 
 // Which package manager put the program at `file` there, from its folder:
@@ -528,15 +582,21 @@ async function whereIs(run, command) {
 // when what it needs is missing). With several (Windows): installed, the one
 // that installed it (`locate()` finds the program; a source Studio can't
 // tell, winget's or an installer's, is winget's when winget works, else
-// none, so it isn't installed twice); not installed, the first `usable(kind)`.
-async function chooseInstall(helper, platform, { installed = false, usable, locate, env = {} }) {
+// none, so it isn't installed twice); not installed, `preferred` (the one last
+// picked from an Install menu) if this helper has it and it's usable, else the
+// first `usable(kind)`. `listed(packageId)`: whether winget lists it
+// (wingetListed); without it, a working winget is assumed to have.
+async function chooseInstall(helper, platform, { installed = false, usable, locate, env = {}, preferred = null, listed = null }) {
   const options = installOptions(helper, platform).map(installKind);
   if (options.length <= 1) return { via: options[0] ?? null, options };
   if (installed) {
     const source = installSourceFromPath(await locate(), env);
     if (source && options.includes(source)) return { via: source, options };
-    return { via: options.includes('winget') && (await usable('winget')) ? 'winget' : null, options };
+    if (!options.includes('winget') || !(await usable('winget'))) return { via: null, options };
+    const packageId = installSpec(helper, platform, 'winget').winget;
+    return { via: !listed || (await listed(packageId)) ? 'winget' : null, options };
   }
+  if (preferred && options.includes(preferred) && (await usable(preferred))) return { via: preferred, options };
   for (const kind of options) {
     if (await usable(kind)) return { via: kind, options };
   }
@@ -612,10 +672,20 @@ async function studioInstallStatus({ run, fileExists, programFiles, localAppData
 // `call` brings control back from a .cmd (npm is one); %errorlevel% is read
 // when its own line runs, after the command; and the redirection comes first,
 // so a code like 1 isn't read as "1>". No command here has a % in it, which
-// a batch file would expand.
+// a batch file would expand. A command that fails says so in the window, with
+// its code (winget's are negative), instead of leaving a bare prompt.
 // macOS: a shell line for Terminal.
 function terminalScript(command, title, platform, marker) {
-  if (platform === 'win32') return [`@title ${title}`, `call ${command}`, `@>"${marker}" echo %errorlevel%`, ''].join('\r\n');
+  if (platform === 'win32') {
+    return [
+      `@title ${title}`,
+      `call ${command}`,
+      '@set MDZIP_CODE=%errorlevel%',
+      `@>"${marker}" echo %MDZIP_CODE%`,
+      '@if not "%MDZIP_CODE%"=="0" echo.& echo This command stopped with error %MDZIP_CODE%.',
+      '',
+    ].join('\r\n');
+  }
   return `${command}; echo $? > '${marker}'`;
 }
 
@@ -647,6 +717,20 @@ function pip(platform, python) {
 // Whether `helper` installs with pip on `platform` (so its commands take a Python).
 function usesPip(helper, platform) {
   return installOptions(helper, platform).some((spec) => spec.pip);
+}
+
+// The terminal command that installs Scoop, then `helper` with it, for an
+// Install menu where Scoop isn't there yet; null when `helper` doesn't
+// install with Scoop. Scoop's own installer (get.scoop.sh) installs for this
+// user, without administrator rights; Bypass is for this PowerShell only (it
+// changes no setting), and Scoop's shims run PowerShell their own way after.
+// The new Scoop isn't on this window's PATH yet, so its shim is called by
+// where the installer put it. (PowerShell's $env:, not a batch file's %.)
+function scoopBootstrapCommandFor(helper, platform) {
+  const spec = installSpec(helper, platform, 'scoop');
+  if (platform !== 'win32' || !spec?.scoop) return null;
+  const scoop = "(Join-Path $(if ($env:SCOOP) { $env:SCOOP } else { Join-Path $env:USERPROFILE 'scoop' }) 'shims\\scoop.cmd')";
+  return `powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://get.scoop.sh | iex; & ${scoop} install ${spec.scoop}"`;
 }
 
 // The terminal command that installs `helper` on `platform`, or null when
@@ -858,6 +942,11 @@ module.exports = {
   chooseInstall,
   installSourceFromPath,
   packageManagerUsable,
+  packageManagerPresent,
+  wingetListed,
+  scoopBootstrapCommandFor,
+  installChoices,
+  installChoiceName,
   requirementNames,
   terminalCommand,
   whereIs,

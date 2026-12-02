@@ -76,6 +76,12 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "icon.ico",
@@ -90,7 +96,8 @@
         "mdz.WinPrev.dll",
         "mdzip.core.dll",
         "Markdig.dll"
-      ]
+      ],
+      "artifactName": "MDZip-Studio-${version}-portable.${ext}"
     },
     "linux": {
       "target": [
@@ -119,10 +126,12 @@
       "oneClick": false,
       "perMachine": false,
       "allowElevation": true,
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "MDZip-Studio-Setup-${version}.${ext}"
     },
     "portable": {
-      "artifactName": "MDZip-Studio-${version}-portable.${ext}"
+      "artifactName": "MDZip-Studio-${version}-portable.${ext}",
+      "useZip": true
     },
     "mac": {
       "target": [
@@ -228,7 +237,10 @@
         "width": 540,
         "height": 380
       }
-    }
+    },
+    "electronLanguages": [
+      "en-US"
+    ]
   },
   "devDependencies": {
     "@angular/animations": "21.2.14",
@@ -246,8 +258,8 @@
     "@codemirror/state": "^6.6.0",
     "@codemirror/view": "^6.43.0",
     "@mdzip/core-js": "^2.2.1",
-    "@mdzip/editor": "^2.7.0",
-    "@mdzip/editor-ng": "^2.7.0",
+    "@mdzip/editor": "^2.7.1",
+    "@mdzip/editor-ng": "^2.7.1",
     "@mdzip/renderer": "^0.2.0",
     "@ng-icons/core": "^33.2.3",
     "@ng-icons/lucide": "^33.2.3",

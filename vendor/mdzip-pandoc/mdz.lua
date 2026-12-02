@@ -49,7 +49,7 @@ Needs mdzip-core-lua (https://github.com/mdzip-project/mdzip-core-lua): set
 MDZIP_LUA_PATH to its src folder, or keep it next to this file.
 ]]
 
-local VERSION = "0.8.0"
+local VERSION = "0.9.0"
 local URL = "https://github.com/mdzip-project/mdzip-pandoc"
 
 Extensions = {

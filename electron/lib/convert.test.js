@@ -6,6 +6,9 @@ import {
   defaultImportTool,
   describeFailure,
   exportCommand,
+  exportProperties,
+  mermaidSources,
+  readCommand,
   findProgram,
   importChoices,
   importCommand,
@@ -104,17 +107,17 @@ describe('wordTemplateCommand', () => {
 describe('exportCommand', () => {
   it('writes Word with docx.lua, combining linked documents with page breaks', () => {
     expect(commandLine(exportCommand({ format: 'docx', input: 'Guide.mdz', output: 'Guide.docx', combine: true }), 'win32'))
-      .toBe('pandoc -f mdz.lua+combine+pagebreaks Guide.mdz -t docx.lua -o Guide.docx');
+      .toBe('pandoc -f mdz.lua+combine+pagebreaks Guide.mdz --lua-filter mermaid.lua -t docx.lua -o Guide.docx');
   });
 
   it('writes a self-contained web page, combined without page breaks', () => {
     expect(exportCommand({ format: 'html', input: 'Guide.mdz', output: 'Guide.html', combine: true }).args)
-      .toEqual(['-f', 'mdz.lua+combine', 'Guide.mdz', '--standalone', '--embed-resources', '-o', 'Guide.html']);
+      .toEqual(['-f', 'mdz.lua+combine', 'Guide.mdz', '--lua-filter', 'mermaid.lua', '--standalone', '--embed-resources', '-o', 'Guide.html']);
   });
 
   it('reads a plain .md as GitHub-Flavored Markdown', () => {
     expect(exportCommand({ format: 'epub', input: 'notes.md', output: 'notes.epub', sourceFormat: 'markdown', combine: true }).args)
-      .toEqual(['-f', 'gfm', 'notes.md', '-o', 'notes.epub']);
+      .toEqual(['-f', 'gfm', 'notes.md', '--lua-filter', 'mermaid.lua', '-o', 'notes.epub']);
   });
 
   it("shows PDF's equivalent Pandoc command", () => {
@@ -126,9 +129,9 @@ describe('exportCommand', () => {
     const single = exportCommand({ format: 'docx', input: 'Guide.mdz', output: 'Guide.docx', document: 'chapters/install.md' });
     expect(single.env).toEqual({ MDZ_DOCUMENT: 'chapters/install.md' });
     expect(commandLine(single, 'win32'))
-      .toBe('$env:MDZ_DOCUMENT = "chapters/install.md"; pandoc -f mdz.lua Guide.mdz -t docx.lua -o Guide.docx');
+      .toBe('$env:MDZ_DOCUMENT = "chapters/install.md"; pandoc -f mdz.lua Guide.mdz --lua-filter mermaid.lua -t docx.lua -o Guide.docx');
     expect(commandLine(single, 'darwin'))
-      .toBe('MDZ_DOCUMENT=chapters/install.md pandoc -f mdz.lua Guide.mdz -t docx.lua -o Guide.docx');
+      .toBe('MDZ_DOCUMENT=chapters/install.md pandoc -f mdz.lua Guide.mdz --lua-filter mermaid.lua -t docx.lua -o Guide.docx');
     expect(exportCommand({ format: 'docx', input: 'Guide.mdz', output: 'Guide.docx', document: 'a.md', combine: true }).env).toBeNull();
     expect(exportCommand({ format: 'html', input: 'notes.md', output: 'notes.html', sourceFormat: 'markdown', document: 'a.md' }).env).toBeNull();
   });
@@ -176,6 +179,67 @@ describe('describeFailure', () => {
     expect(describeFailure('pandoc', { code: -1, startError: 'spawn C:\\Pandoc\\pandoc.exe EACCES' }).message)
       .toBe("Couldn't start Pandoc: spawn C:\\Pandoc\\pandoc.exe EACCES");
     expect(describeFailure('pandoc', { code: 64 }).message).toBe('Pandoc stopped with code 64.');
+  });
+});
+
+describe('Mermaid diagrams in exports', () => {
+  it('reads the document as Pandoc JSON first, and finds its diagrams there', () => {
+    expect(readCommand({ format: 'docx', input: 'a.mdz', combine: true, scripts: '/s' }).args)
+      .toEqual(['-f', path.join('/s', 'mdz.lua') + '+combine+pagebreaks', 'a.mdz', '-t', 'json']);
+    expect(readCommand({ format: 'docx', input: 'a.mdz', document: 'db.md' }).env).toEqual({ MDZ_DOCUMENT: 'db.md' });
+    const json = { blocks: [
+      { t: 'CodeBlock', c: [['', ['mermaid'], []], 'flowchart LR\n A-->B'] },
+      { t: 'CodeBlock', c: [['', ['js'], []], 'let a = 1'] },
+      { t: 'Div', c: [['', [], []], [{ t: 'CodeBlock', c: [['', ['mermaid'], []], 'erDiagram'] }]] },
+    ] };
+    expect(mermaidSources(JSON.stringify(json))).toEqual(['flowchart LR\n A-->B', 'erDiagram']);
+  });
+
+  it('draws them with mermaid.lua in formats that hold pictures', () => {
+    const args = (format, mermaid) => exportCommand({ format, input: 'a.mdz', output: 'a.out', mermaid, scripts: '/s' }).args;
+    expect(args('docx', true).slice(3, 7)).toEqual(['--lua-filter', path.join('/s', 'mermaid.lua'), '-t', path.join('/s', 'docx.lua')]);
+    for (const format of ['html', 'epub', 'odt', 'pptx', 'rtf']) expect(args(format, true)).toContain('--lua-filter');
+    expect(args('tex', true)).not.toContain('--lua-filter');
+    expect(args('docx', false)).not.toContain('--lua-filter');
+  });
+
+  it('finds the Mermaid CLI as the .cmd npm installs', () => {
+    const exists = (file) => file === 'C:\\npm\\mmdc.cmd';
+    expect(findProgram('mmdc', 'C:\\npm', { platform: 'win32', exists })).toBeNull();
+    expect(findProgram('mmdc', 'C:\\npm', { platform: 'win32', exists, windowsExtensions: ['.cmd', '.exe'] })).toBe('C:\\npm\\mmdc.cmd');
+  });
+
+  it("keeps a diagram's mistake in the warnings but not the CLI's stack", () => {
+    expect(warningsFrom([
+      'Error: Parse error on line 2:',
+      'Expecting \'TAGEND\', got \'SQS\'',
+      'Parser.parseError (https://mermaid-cli-intercept.invalid/C:/x/mermaid.esm.mjs:1636:21)',
+      '    at async renderMermaid (file:///C:/x/index.js:690:22)',
+      '[mermaid.lua] diagram 3 left as source: Error running mmdc.cmd (error code 1)',
+    ].join('\n'))).toEqual([
+      'Error: Parse error on line 2:',
+      "Expecting 'TAGEND', got 'SQS'",
+      '[mermaid.lua] diagram 3 left as source: Error running mmdc.cmd (error code 1)',
+    ]);
+  });
+});
+
+describe('exportProperties', () => {
+  it('says what made the export, without folders', () => {
+    expect(exportProperties({
+      studioVersion: '1.9.1', portable: true, platform: 'win32', osRelease: '10.0.26200',
+      pandocVersion: '3.14', mdzipPandocVersion: '0.9.0', command: 'pandoc -f mdz.lua Guide.mdz -t docx.lua -o Guide.docx',
+    })).toEqual([
+      '-M', 'Exported by=MDZip Studio 1.9.1 (portable) on Windows 10.0.26200',
+      '-M', 'Pandoc version=3.14',
+      '-M', 'mdzip-pandoc version=0.9.0',
+      '-M', 'Export command=pandoc -f mdz.lua Guide.mdz -t docx.lua -o Guide.docx',
+    ]);
+  });
+
+  it('leaves out what it does not know', () => {
+    expect(exportProperties({ studioVersion: '1.9.1', portable: false, platform: 'darwin', osRelease: '25.1.0', pandocVersion: null, mdzipPandocVersion: null, command: 'pandoc x' }))
+      .toEqual(['-M', 'Exported by=MDZip Studio 1.9.1 on macOS 25.1.0', '-M', 'Export command=pandoc x']);
   });
 });
 

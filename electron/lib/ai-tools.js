@@ -32,15 +32,17 @@ function serverEntry(platform, toolId) {
 
 // The apps, in the order their cards show. `kind`: how Studio connects it:
 // 'json' and 'toml' change the app's settings file (only its MCP servers);
-// 'cli' runs the app's own command in a terminal window.
+// 'cli' runs the app's own command in a terminal window. `url`: where to get it
+// (its card's title links there).
 const AI_TOOLS = Object.freeze([
-  { id: 'claude-desktop', name: 'Claude Desktop', kind: 'json', restart: 'Quit Claude Desktop completely and open it again for this to take effect. Closing its window may leave it running; if it does, end it from Task Manager (Windows) or with Quit in its menu (Mac).' },
-  { id: 'claude-code', name: 'Claude Code', kind: 'cli', restart: 'Claude Code sessions started from now on can use it.' },
+  { id: 'claude-desktop', url: 'https://claude.ai/download', name: 'Claude Desktop', kind: 'json', restart: 'Quit Claude Desktop completely and open it again for this to take effect. Closing its window may leave it running; if it does, end it from Task Manager (Windows) or with Quit in its menu (Mac).' },
+  { id: 'claude-code', url: 'https://claude.com/product/claude-code', name: 'Claude Code', kind: 'cli', restart: 'Claude Code sessions started from now on can use it.' },
   // One settings file for the Codex app, CLI and IDE extension.
-  { id: 'codex', name: 'Codex', kind: 'toml', restart: 'Restart the Codex app, or start a new Codex session, for this to take effect.' },
+  { id: 'codex', url: 'https://openai.com/codex/', name: 'Codex', kind: 'toml', restart: 'Restart the Codex app, or start a new Codex session, for this to take effect.' },
   // One settings file for the Copilot CLI and Copilot in VS Code.
-  { id: 'copilot', name: 'GitHub Copilot', kind: 'json', restart: 'New Copilot CLI sessions can use it. In VS Code, start a new chat; if it doesn’t show, restart VS Code.' },
-  { id: 'cursor', name: 'Cursor', kind: 'json', restart: 'Restart Cursor for this to take effect.' },
+  { id: 'copilot', url: 'https://github.com/features/copilot', name: 'GitHub Copilot', kind: 'json', restart: 'New Copilot CLI sessions can use it. In VS Code, start a new chat; if it doesn’t show, restart VS Code.' },
+  // Grok Build, once called Cursor: still id 'cursor', and still ~/.cursor.
+  { id: 'cursor', url: 'https://cursor.com', name: 'Grok Build', kind: 'json', restart: 'Restart Grok Build for this to take effect.' },
 ]);
 
 const joinFor = (platform) => (platform === 'win32' ? path.win32.join : path.posix.join);
@@ -68,8 +70,8 @@ function claudeDesktopConfig({ platform, env, home, exists, listDir }) {
   return { installed: false, file: null };
 }
 
-// Cursor's global MCP list: ~/.cursor/mcp.json. The folder is there once
-// Cursor has run.
+// Grok Build's (once Cursor's) global MCP list: ~/.cursor/mcp.json. The
+// folder is there once it has run.
 function cursorConfig({ platform, home, exists }) {
   const folder = joinFor(platform)(home, '.cursor');
   return { installed: exists(folder), file: joinFor(platform)(folder, 'mcp.json') };
@@ -103,7 +105,7 @@ function safeList(listDir, folder) {
   }
 }
 
-// ---- JSON settings (Claude Desktop, Cursor, Copilot, Claude Code) ---------
+// ---- JSON settings (Claude Desktop, Grok Build, Copilot, Claude Code) ---------
 
 // Reads a config file's JSON: { config } ({} when there's no file yet), or
 // { error } when it isn't JSON Studio can safely change (it's then left alone).

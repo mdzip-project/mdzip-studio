@@ -40,7 +40,8 @@ describe('AI tools: the MDZip MCP server entry', () => {
     expect(serverEntry('darwin')).toEqual({ command: 'npx', args: ['-y', '@mdzip/mcp-server'] });
   });
 
-  it('lists Claude Desktop, Claude Code, Codex, Copilot and Cursor', () => {
+  it('lists Claude Desktop, Claude Code, Codex, Copilot and Grok Build', () => {
+    expect(AI_TOOLS.find((tool) => tool.id === 'cursor').name).toBe('Grok Build');
     expect(AI_TOOLS.map((tool) => [tool.id, tool.kind])).toEqual([
       ['claude-desktop', 'json'], ['claude-code', 'cli'], ['codex', 'toml'], ['copilot', 'json'], ['cursor', 'json'],
     ]);

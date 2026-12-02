@@ -135,3 +135,10 @@ jobs:
     uses: ./.github/workflows/checksums.yml
     with:
       tag: ${{ github.ref_name }}
+
+  # The "Which file do I need?" table in the notes, once SHA256SUMS.txt is on too.
+  downloads:
+    needs: checksums
+    uses: ./.github/workflows/release-downloads.yml
+    with:
+      tag: ${{ github.ref_name }}

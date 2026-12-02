@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-01
+
+### Added
+
+- **A portable `.zip`** for Windows: the portable version, already unpacked, so it starts at once. Unzip it into a folder of its own and run `MDZip Studio.exe`; it keeps its settings in a **MDZip Studio Data** folder beside it, like the portable `.exe`.
+- The release page lists what each download is, with a link to it.
+
+### Changed
+
+- The portable `.exe` starts in about half the time.
+- System Integration's AI tools tab calls Cursor by its new name, Grok Build.
+- Clicking a link to a web page in System Integration no longer has it check everything again when you come back from the browser.
+- System Integration lets you choose how to install a program. Where there's more than one way (winget, Scoop, Chocolatey), the button names the one Studio picked, for example **Install with Scoop**, and its arrow lists the others. Studio tries the one you pick first from then on. Without Scoop, the list offers to install it first (for you only, no administrator rights), then the program with it.
+- An installed program's card in System Integration says what installed it, for example **Installed with Scoop, version 3.14**.
+- The Chocolatey package no longer depends on the `dotnet-10.0-desktopruntime` package, which pulled in Visual C++ and Windows update packages that could fail and stop the install. Studio's installer installs the .NET 10 Desktop Runtime itself when the File Explorer preview needs it.
+
+### Fixed
+
+- System Integration no longer installs with winget where winget runs but installs nothing, as on some managed work PCs. It now checks that winget's own source answers, and otherwise uses Scoop or Chocolatey.
+- A command run from System Integration that fails says so in its window, with its error code, instead of just leaving a prompt.
+- System Integration's terminal windows find programs installed since Studio started (Node.js, Python, Scoop), without restarting Studio.
+- Export draws Mermaid diagrams as pictures in Word, EPUB, OpenDocument, PowerPoint, Rich Text and web pages, as the preview draws them. They came out as their source. It needs nothing installed: not the Mermaid CLI, Node.js or a browser. A diagram with a mistake stays as source, and the export's warnings say what's wrong with it (mdzip-pandoc 0.9.0).
+- An exported Word, OpenDocument or PowerPoint file records how it was made, as custom document properties (in Word: **File → Info → Properties → Advanced Properties → Custom**): the Studio, Pandoc and mdzip-pandoc versions, the Pandoc command, and what became of its Mermaid diagrams. They name no folders.
+- In View, the search button's tip says **Find** instead of **Find/replace**, since View only finds, and names the shortcut as Ctrl+F (⌘F on a Mac) instead of "Mod-F" (`@mdzip/editor` 2.7.1).
+- While System Integration checks again, its buttons wait and **Check Again** says **Checking…**. After an install or uninstall, that card shows **Checking…** instead of its old state.
+
 ## [1.9.0] - 2026-11-30
 
 ### Added
@@ -479,7 +505,8 @@ release-pipeline work that was tagged as 1.3.22 and 1.3.23 but never published.
 - First public release: create, view, edit, and validate MDZip archives, with
   Markdown editor/preview, asset browser, and manifest editing.
 
-[Unreleased]: https://github.com/mdzip-project/mdzip-studio/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/mdzip-project/mdzip-studio/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.6.1...v1.7.0

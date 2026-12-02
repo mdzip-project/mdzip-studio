@@ -6,7 +6,7 @@ const { constants: fsConstants, createWriteStream, existsSync, readdirSync, unli
 const { exec, execFile, spawn } = require('child_process');
 const os = require('os');
 const path = require('path');
-const { randomUUID } = require('crypto');
+const { createHash, randomUUID } = require('crypto');
 const { pathToFileURL } = require('url');
 const { documentPathFromArgs } = require('./lib/document-path');
 const { saveDialogFilters } = require('./lib/save-dialog');
@@ -20,6 +20,11 @@ const {
   freshPath,
   helperStatus,
   installCommandFor,
+  installChoiceName,
+  installChoices,
+  packageManagerPresent,
+  scoopBootstrapCommandFor,
+  wingetListed,
   packageManagerUsable,
   requirementNames,
   terminalCommand,
@@ -76,18 +81,20 @@ const {
   updateDownloadedDialog,
   updateErrorDialog,
 } = require('./lib/updater');
+const { portableDirFor } = require('./lib/portable');
 const { buildMenuTemplate, buildPreviewMenuTemplate, buildDockMenuTemplate } = require('./lib/menu');
 const { allowImageRequest, isValidViewSetting, loadSettings, saveSettings, viewSettingsOf } = require('./lib/remote-images');
 
-// The portable .exe (electron-builder's "portable" target) unpacks itself to a
-// temp folder on each start and sets PORTABLE_EXECUTABLE_DIR to the folder the
-// .exe is in. It keeps its data (settings, recent files, window state) in a
+// The portable version (the .exe, or the .zip unzipped; see lib/portable.js)
+// keeps its data (settings, recent files, window state) in a
 // folder beside the .exe, so a copy on a USB stick carries its settings, and
 // skips what only the installer sets up: file associations and "default
 // Markdown editor", the taskbar Jump List (its paths would point at the temp
 // copy), and installing updates. Set before anything reads userData,
 // including the single-instance lock below.
-const portableDir = process.platform === 'win32' ? process.env.PORTABLE_EXECUTABLE_DIR : undefined;
+const portableDir = portableDirFor({
+  platform: process.platform, env: process.env, isPackaged: app.isPackaged, execPath: process.execPath, exists: existsSync,
+});
 const isPortable = Boolean(portableDir);
 if (isPortable) {
   app.setPath('userData', path.join(portableDir, 'MDZip Studio Data'));
@@ -1830,7 +1837,7 @@ function systemIntegrationCards() {
       requiresAlways: requirementFor(helper, platform)?.always ?? false,
     })),
     // Connecting the MDZip MCP server to AI apps; checked as 'ai:<id>'.
-    aiTools: AI_TOOLS.map(({ id, name, kind, restart }) => ({ id: `ai:${id}`, name, kind, restart })),
+    aiTools: AI_TOOLS.map(({ id, name, kind, restart, url }) => ({ id: `ai:${id}`, name, kind, restart, url })),
   };
 }
 
@@ -1880,7 +1887,7 @@ async function setAiToolConnected(win, action, id, connect) {
       return { ok: false, error: `This MDZip server wasn't added by MDZip Studio. Remove it with claude mcp remove.` };
     }
     const command = claudeCodeCommand(connect, process.platform, connect ? undefined : status.server.name);
-    return runInTerminal(command, `${connect ? 'Connecting' : 'Disconnecting'} ${tool.name}`, reportTerminalDone(win, action, `ai:${id}`))
+    return (await runInTerminal(command, `${connect ? 'Connecting' : 'Disconnecting'} ${tool.name}`, reportTerminalDone(win, action, `ai:${id}`)))
       ? { ok: true, started: true }
       : { ok: false, error: 'no-terminal', command };
   }
@@ -1973,6 +1980,9 @@ async function systemIntegrationCheck(id) {
   if (plan.options.length > 1) {
     // Several ways to install (Windows): none of them here means no
     // commands; the card names them all and links to the download page.
+    // Not installed, its Install menu lists them all (installChoices), so a
+    // wrong pick can be overridden.
+    const choices = installed ? [] : await installChoices(helper, process.platform, { present: managerPresent, usable: managerUsable });
     return {
       installed,
       version,
@@ -1982,6 +1992,16 @@ async function systemIntegrationCheck(id) {
       requiresOneOf: !plan.via,
       installCommand: plan.via ? installCommandFor(helper, process.platform, options) : null,
       uninstallCommand: plan.via ? uninstallCommandFor(helper, process.platform, options) : null,
+      installVia: plan.via,
+      // Installed: what installed it ("Scoop"), when Studio can tell.
+      installedWith: installed && plan.via ? installChoiceName(plan.via) : null,
+      // Scoop, missing, can be installed first: it needs no administrator
+      // rights (Chocolatey, which does, isn't offered).
+      installChoices: choices.map((choice) => {
+        if (choice.present) return { ...choice, command: installCommandFor(helper, process.platform, { ...options, via: choice.kind }) };
+        const bootstrap = choice.kind === 'scoop' ? scoopBootstrapCommandFor(helper, process.platform) : null;
+        return { ...choice, command: bootstrap, bootstrap: Boolean(bootstrap) };
+      }),
     };
   }
   // Not installed: is what installs it there? (Python for pip, Node.js for npm...)
@@ -2012,9 +2032,38 @@ function managerUsable(kind) {
   return managerChecks.answers.get(kind);
 }
 
+// Whether package manager `kind` runs at all (the Install menu offers it),
+// asked once like managerUsable.
+let managerPresence = null;
+function managerPresent(kind) {
+  if (!managerPresence || Date.now() - managerPresence.at > 5000) managerPresence = { at: Date.now(), answers: new Map() };
+  if (!managerPresence.answers.has(kind)) {
+    managerPresence.answers.set(kind, checkRunner().then((run) => packageManagerPresent(kind, { run })));
+  }
+  return managerPresence.answers.get(kind);
+}
+
+// The package manager last picked from an Install menu ('scoop'), which
+// Studio then tries first for every helper; null before any pick.
+const INSTALL_WITH_KINDS = Object.freeze(['winget', 'scoop', 'choco', 'script']);
+function preferredInstallKind() {
+  const kind = getSettings().installWith;
+  return INSTALL_WITH_KINDS.includes(kind) ? kind : null;
+}
+function setPreferredInstallKind(kind) {
+  if (!INSTALL_WITH_KINDS.includes(kind) || getSettings().installWith === kind) return;
+  studioSettings = { ...getSettings(), installWith: kind };
+  try {
+    saveSettings(settingsFile(), studioSettings);
+  } catch (error) {
+    console.error('Could not save settings:', error);
+  }
+}
+
 // How Studio installs, updates and removes `helper` here (chooseInstall):
-// with several ways (Windows), the one that installed it, or the first that
-// works. `installed`: whether it's there (checked when not given).
+// with several ways (Windows), the one that installed it, or the preferred
+// one or else the first that works. `installed`: whether it's there (checked
+// when not given).
 async function installPlan(helper, installed) {
   const run = await checkRunner();
   const isInstalled = installed ?? (await helperStatus(helper, run)).installed;
@@ -2023,7 +2072,21 @@ async function installPlan(helper, installed) {
     usable: managerUsable,
     locate: () => whereIs(run, helper.command),
     env: process.env,
+    preferred: preferredInstallKind(),
+    listed: (packageId) => wingetListedCached(run, packageId),
   });
+}
+
+// Whether winget lists a package (wingetListed), kept for a minute: `winget
+// list` can take seconds, and the cards are checked again whenever Studio
+// gets the focus. An install or uninstall in a terminal clears it.
+const wingetListings = new Map();
+function wingetListedCached(run, packageId) {
+  const cached = wingetListings.get(packageId);
+  if (cached && Date.now() - cached.at < 60000) return cached.answer;
+  const answer = wingetListed(run, packageId);
+  wingetListings.set(packageId, { at: Date.now(), answer });
+  return answer;
 }
 
 // The Python pip runs with for markitdown-mdz (choosePython), asked once for
@@ -2065,14 +2128,20 @@ async function helperCommand(helper, kind, installed) {
 // Windows: `start` opens the window, so cmd /k gets a console to read from.
 // Spawned directly, its input was Studio's (none), so it read the end of it
 // and closed the window as soon as the command finished.
-function runInTerminal(command, title, onDone = null) {
+//
+// The window gets a fresh PATH (freshEnv), as the checks do: a package manager
+// installed since Studio started (Scoop, from an Install menu) isn't on
+// Studio's own PATH, so `scoop uninstall` wasn't found.
+async function runInTerminal(command, title, onDone = null) {
   const marker = path.join(app.getPath('temp'), `mdzip-studio-${randomUUID()}.done`);
   const script = terminalScript(command, title, process.platform, marker);
   let batch = null;
   if (process.platform === 'win32') {
     batch = marker.replace(/\.done$/, '.cmd');
     writeFileSync(batch, script);
+    const env = await freshEnv();
     const child = spawn('cmd.exe', ['/d', '/c', 'start', `"${title}"`, 'cmd.exe', '/k', `"${batch}"`], {
+      env,
       cwd: app.getPath('home'),
       detached: true,
       stdio: 'ignore',
@@ -2121,6 +2190,8 @@ function watchTerminalMarker(marker, onDone) {
 // Tells the window that ran an Install, Update or Uninstall that it finished.
 function reportTerminalDone(win, action, id) {
   return (code) => {
+    // What winget lists has likely changed.
+    wingetListings.clear();
     if (win && !win.isDestroyed()) win.webContents.send('mdzip:system-integration-finished', { action, id, code });
   };
 }
@@ -2181,9 +2252,28 @@ ipcMain.handle('mdzip:system-integration-action', async (event, payload) => {
         return { ok: true };
       case 'install-helper': {
         const helper = HELPER_PROGRAMS.find((candidate) => candidate.id === payload?.id);
-        const command = helper ? await helperCommand(helper, 'install', false) : null;
+        // Picked from the Install menu: that package manager, if this helper
+        // installs with it and it's here, remembered for the next install.
+        let command;
+        if (helper && payload?.via) {
+          const plan = await installPlan(helper, false);
+          if (!plan.options.includes(payload.via)) return { ok: false, error: `${helper.name} can't be installed that way here.` };
+          if (await managerPresent(payload.via)) {
+            command = installCommandFor(helper, process.platform, {
+              via: payload.via,
+              ...(usesPip(helper, process.platform) ? { python: (await chosenPython()).python } : {}),
+            });
+          } else {
+            // Scoop isn't there: install it first (the menu's "Install Scoop, then ...").
+            command = payload.via === 'scoop' ? scoopBootstrapCommandFor(helper, process.platform) : null;
+            if (!command) return { ok: false, error: `${helper.name} can't be installed that way here.` };
+          }
+          setPreferredInstallKind(payload.via);
+        } else {
+          command = helper ? await helperCommand(helper, 'install', false) : null;
+        }
         if (!helper || !command) return { ok: false, error: 'No installer for this program here.' };
-        return runInTerminal(terminalCommand(command), `Installing ${helper.name}`, reportTerminalDone(win, action, helper.id))
+        return (await runInTerminal(terminalCommand(command), `Installing ${helper.name}`, reportTerminalDone(win, action, helper.id)))
           ? { ok: true }
           : { ok: false, error: 'no-terminal', command };
       }
@@ -2191,7 +2281,7 @@ ipcMain.handle('mdzip:system-integration-action', async (event, payload) => {
         const helper = HELPER_PROGRAMS.find((candidate) => candidate.id === payload?.id);
         const command = helper ? await helperCommand(helper, 'uninstall', true) : null;
         if (!helper || !command) return { ok: false, error: 'No uninstaller for this program here.' };
-        return runInTerminal(terminalCommand(command), `Uninstalling ${helper.name}`, reportTerminalDone(win, action, helper.id))
+        return (await runInTerminal(terminalCommand(command), `Uninstalling ${helper.name}`, reportTerminalDone(win, action, helper.id)))
           ? { ok: true }
           : { ok: false, error: 'no-terminal', command };
       }
@@ -2201,7 +2291,7 @@ ipcMain.handle('mdzip:system-integration-action', async (event, payload) => {
         const status = await systemIntegrationCheck('studio');
         if (status.installed) return { ok: false, error: 'MDZip Studio is already installed.' };
         if (!status.via) return { ok: false, error: 'Neither winget nor Chocolatey is installed.' };
-        return runInTerminal(STUDIO_PACKAGES[status.via].run, 'Installing MDZip Studio', reportTerminalDone(win, action, 'studio'))
+        return (await runInTerminal(STUDIO_PACKAGES[status.via].run, 'Installing MDZip Studio', reportTerminalDone(win, action, 'studio')))
           ? { ok: true }
           : { ok: false, error: 'no-terminal', command: STUDIO_PACKAGES[status.via].shown };
       }
@@ -2217,7 +2307,7 @@ ipcMain.handle('mdzip:system-integration-action', async (event, payload) => {
         const helper = HELPER_PROGRAMS.find((candidate) => candidate.id === payload?.id);
         const command = helper ? await helperCommand(helper, 'upgrade', true) : null;
         if (!helper || !command) return { ok: false, error: 'No updater for this program here.' };
-        return runInTerminal(terminalCommand(command), `Updating ${helper.name}`, reportTerminalDone(win, action, helper.id))
+        return (await runInTerminal(terminalCommand(command), `Updating ${helper.name}`, reportTerminalDone(win, action, helper.id)))
           ? { ok: true }
           : { ok: false, error: 'no-terminal', command };
       }
@@ -2228,12 +2318,13 @@ ipcMain.handle('mdzip:system-integration-action', async (event, payload) => {
       }
       case 'open-page': {
         // Only Studio's own known pages: a helper's download page, what it
-        // needs installed first ("requires:<id>"), or Studio's.
+        // needs installed first ("requires:<id>"), an AI app's ("ai:<id>"), or Studio's.
         const id = String(payload?.id ?? '');
         const requires = id.startsWith('requires:');
         const helper = HELPER_PROGRAMS.find((candidate) => candidate.id === (requires ? id.slice('requires:'.length) : id));
         const url = helper
           ? (requires ? requirementFor(helper, process.platform)?.url ?? null : helper.url)
+          : id.startsWith('ai:') ? AI_TOOLS.find((tool) => `ai:${tool.id}` === id)?.url ?? null
           : id === 'studio' ? STUDIO_DOWNLOAD_URL : id === 'node' ? NODE_URL : null;
         if (!url) return { ok: false, error: 'Unknown page.' };
         await shell.openExternal(url);
@@ -2583,6 +2674,8 @@ async function conversionTools() {
     const status = programs[id] ? await versionOf(helper, programs[id], env) : { installed: false, version: null };
     return [id, { installed: status.installed, version: status.version, usable: convert.toolUsable(id, status) }];
   }));
+  // The Mermaid CLI, for Export's diagrams (mermaid.lua): just whether it's here.
+  programs.mmdc = convert.findProgram('mmdc', env.PATH, { exists: (file) => existsSync(file), windowsExtensions: ['.cmd', '.exe'] });
   return { env, programs, statuses: Object.fromEntries(entries) };
 }
 
@@ -2764,12 +2857,53 @@ ipcMain.handle('mdzip:export-run', async (event, payload) => {
       document: exportDocumentPath(payload.document),
       scripts: mdzipPandocScripts(),
     });
+    // How it was made, kept in the file (Word's custom properties): the
+    // command as the dialog shows it, with bare file names.
+    const shown = convert.exportCommand({
+      format: format.id,
+      input: path.basename(input),
+      output: path.basename(outputPath),
+      sourceFormat,
+      combine: !!payload.combine,
+      document: exportDocumentPath(payload.document),
+    });
+    args.push(...convert.exportProperties({
+      studioVersion: app.getVersion(),
+      portable: isPortable,
+      platform: process.platform,
+      osRelease: os.release(),
+      pandocVersion: statuses.pandoc.version,
+      mdzipPandocVersion: await fs.readFile(path.join(mdzipPandocScripts(), 'VERSION'), 'utf8').then((text) => text.trim(), () => null),
+      command: convert.commandLine(shown),
+    }));
     // A plain .md's pictures are found next to it.
     const cwd = sourceFormat === 'markdown' && state.documentPath ? path.dirname(state.documentPath) : work;
     // docx.lua writes the archive's reference document to a temporary folder.
     // MDZ_DOCUMENT only as asked: never one left in Studio's own environment.
     const runEnv = { ...env, TMPDIR: work, TEMP: work, TMP: work };
     delete runEnv.MDZ_DOCUMENT;
+    delete runEnv.MDZ_MERMAID_PICTURES;
+    delete runEnv.MDZ_MERMAID_CLI;
+    // Mermaid diagrams: Studio draws them, with the preview's Mermaid, and
+    // mermaid.lua puts the pictures in. Only if this window couldn't, the
+    // Mermaid CLI, when it's installed.
+    if (format.diagrams) {
+      const drawn = await drawExportDiagrams({ win, state, pandoc: programs.pandoc, work, cwd, env: runEnv, read: convert.readCommand({
+        format: format.id,
+        input,
+        sourceFormat,
+        combine: !!payload.combine,
+        document: exportDocumentPath(payload.document),
+        scripts: mdzipPandocScripts(),
+      }) });
+      if (drawn === 'canceled') return { canceled: true };
+      if (drawn) {
+        runEnv.MDZ_MERMAID_PICTURES = drawn;
+        runEnv.MDZ_MERMAID_PICTURES_BY = `MDZip Studio ${app.getVersion()}`;
+      } else if (programs.mmdc) {
+        runEnv.MDZ_MERMAID_CLI = programs.mmdc;
+      }
+    }
     const run = await runConversion(state, programs.pandoc, args, { env: { ...runEnv, ...documentEnv }, cwd });
     if (run.canceled) {
       fs.rm(outputPath, { force: true }).catch(() => {});
@@ -2781,6 +2915,71 @@ ipcMain.handle('mdzip:export-run', async (event, payload) => {
   } finally {
     fs.rm(work, { recursive: true, force: true }).catch(() => {});
   }
+});
+
+// Export's Mermaid diagrams, drawn in the exporting window (its preview's
+// Mermaid: src/app/core/services/mermaid-pictures.ts). Pandoc reads the
+// document first (`read`, to JSON) to find them; each picture is saved as
+// <sha1 of its source>.png in a folder for mermaid.lua (or <sha1>.txt, why
+// it couldn't be drawn). Resolves that folder, null when there's nothing to
+// draw or the window didn't answer, or 'canceled'.
+async function drawExportDiagrams({ win, state, pandoc, work, cwd, env, read }) {
+  const listed = await runConversion(state, pandoc, read.args, { env: { ...env, ...read.env }, cwd });
+  if (listed.canceled) return 'canceled';
+  let sources = [];
+  try {
+    if (listed.code !== 0) console.warn(`Export: reading the document for its diagrams failed (${listed.code}): ${listed.stderr.slice(0, 500)}`);
+    sources = listed.code === 0 ? [...new Set(convert.mermaidSources(listed.stdout))] : [];
+  } catch (error) {
+    console.warn('Export: the document read for its diagrams isn’t JSON:', error);
+    sources = [];
+  }
+  if (!sources.length) return null;
+  const pictures = await askWindowToDrawMermaid(win, sources);
+  if (!pictures) {
+    console.warn(`Export: the window didn’t draw its ${sources.length} Mermaid diagram(s); the Mermaid CLI will, if it’s installed.`);
+    return null;
+  }
+  const folder = path.join(work, 'mermaid');
+  await fs.mkdir(folder, { recursive: true });
+  await Promise.all(sources.map((source, i) => {
+    const hash = createHash('sha1').update(source, 'utf8').digest('hex');
+    const picture = pictures[i];
+    return picture?.png
+      ? fs.writeFile(path.join(folder, `${hash}.png`), Buffer.from(picture.png))
+      : fs.writeFile(path.join(folder, `${hash}.txt`), String(picture?.error ?? 'Studio couldn\u2019t draw it.'));
+  }));
+  return folder;
+}
+
+// The window draws the diagrams and answers (preload's onDrawMermaid). null
+// if it doesn't within 2 minutes, or can't at all.
+const mermaidDrawRequests = new Map();
+let mermaidDrawRequestId = 0;
+function askWindowToDrawMermaid(win, sources) {
+  if (!win || win.isDestroyed()) return Promise.resolve(null);
+  const requestId = (mermaidDrawRequestId += 1);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      mermaidDrawRequests.delete(requestId);
+      resolve(null);
+    }, 120_000);
+    mermaidDrawRequests.set(requestId, {
+      sender: win.webContents,
+      resolve: (data) => {
+        clearTimeout(timer);
+        if (data?.error) console.warn('Export: drawing Mermaid diagrams failed:', data.error);
+        resolve(Array.isArray(data?.pictures) && data.pictures.length === sources.length ? data.pictures : null);
+      },
+    });
+    win.webContents.send('mdzip:draw-mermaid', { requestId, sources });
+  });
+}
+ipcMain.on('mdzip:draw-mermaid-done', (event, data) => {
+  const pending = mermaidDrawRequests.get(data?.requestId);
+  if (!pending || pending.sender !== event.sender) return;
+  mermaidDrawRequests.delete(data.requestId);
+  pending.resolve(data);
 });
 
 // Insert Word Template: Pandoc's own Word styles, as the bytes of a .docx.

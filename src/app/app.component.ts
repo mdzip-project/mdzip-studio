@@ -41,6 +41,7 @@ import {
   MdzipWorkspaceSnapshot,
 } from '@mdzip/editor';
 import { mdzipMermaidExtension, type MdzipMermaidApi } from '@mdzip/editor/mermaid';
+import { drawMermaidPictures, type MermaidPicture } from './core/services/mermaid-pictures';
 import { MdzipWorkspaceComponent } from '@mdzip/editor-ng';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import {
@@ -400,6 +401,8 @@ interface ElectronBridge {
   onReaderUpdate?: (callback: (snapshot: ReaderSnapshot) => void) => () => void;
   onDocumentChangedExternally?: (callback: (data: { filePath: string }) => void) => () => void;
   onWindowCloseRequested?: (callback: (requestId: number) => void) => () => void;
+  // Export: draw these Mermaid diagrams as PNGs (see core/services/mermaid-pictures.ts).
+  onDrawMermaid?: (callback: (sources: string[], done: (pictures: MermaidPicture[]) => void, fail: (error: string) => void) => void) => () => void;
   respondWindowClose?: (requestId: number, allow: boolean) => void;
   saveDocument?: (payload: {
     filePath?: string;
@@ -430,7 +433,7 @@ interface ElectronBridge {
   getSystemIntegrationCards?: () => Promise<SystemIntegrationCards>;
   checkSystemIntegration?: (id: string) => Promise<unknown>;
   getHelperLatestVersions?: () => Promise<HelperLatestVersions>;
-  runSystemIntegrationAction?: (payload: { action: SystemIntegrationAction; id?: string }) => Promise<SystemIntegrationActionResult>;
+  runSystemIntegrationAction?: (payload: { action: SystemIntegrationAction; id?: string; via?: string }) => Promise<SystemIntegrationActionResult>;
   onSystemIntegrationFinished?: (callback: (data: { action: SystemIntegrationAction; id: string; code: number | null }) => void) => () => void;
   viewSettings?: {
     colorScheme?: MdzipColorSchemePreference;
@@ -1572,6 +1575,7 @@ export class AppComponent implements OnDestroy {
   private removeDocumentChangedExternallyListener: (() => void) | null = null;
   private removeReaderUpdateListener: (() => void) | null = null;
   private removeWindowCloseRequestedListener: (() => void) | null = null;
+  private removeDrawMermaidListener: (() => void) | null = null;
   private pendingElectronOpen: Promise<boolean> | null = null;
   private electronOpenRequestedWhilePending = false;
 
@@ -2087,6 +2091,12 @@ export class AppComponent implements OnDestroy {
         }
       })
     ) ?? null;
+    // Export's diagrams, drawn with the preview's Mermaid.
+    this.removeDrawMermaidListener = window.mdzipStudio?.onDrawMermaid?.(
+      (sources, done, fail) => {
+        drawMermaidPictures(sources, { load: loadStudioMermaid }).then(done, (error) => fail(String(error?.message ?? error)));
+      }
+    ) ?? null;
     this.removeWindowCloseRequestedListener = window.mdzipStudio?.onWindowCloseRequested?.(
       (requestId) => this.ngZone.run(() => {
         const respond = window.mdzipStudio?.respondWindowClose;
@@ -2150,6 +2160,7 @@ export class AppComponent implements OnDestroy {
     this.removeOpenDocumentRequestedListener?.();
     this.removeDocumentChangedExternallyListener?.();
     this.removeWindowCloseRequestedListener?.();
+    this.removeDrawMermaidListener?.();
     if (this.workspaceLoadTimeoutId !== null) clearTimeout(this.workspaceLoadTimeoutId);
     if (this.printCaptureTimer !== null) clearTimeout(this.printCaptureTimer);
   }

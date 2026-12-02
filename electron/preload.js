@@ -108,6 +108,23 @@ contextBridge.exposeInMainWorld('mdzipStudio', {
     ipcRenderer.on('mdzip:window-close-requested', listener);
     return () => ipcRenderer.removeListener('mdzip:window-close-requested', listener);
   },
+  // Export asks the window to draw its Mermaid diagrams (sources → PNGs; see
+  // src/app/core/services/mermaid-pictures.ts), and waits for the answer.
+  // The window answers through done/fail, not a returned Promise: Angular's
+  // Zone.js Promise doesn't cross the context bridge as one.
+  onDrawMermaid: (callback) => {
+    const listener = (_event, { requestId, sources }) => {
+      const done = (pictures) => ipcRenderer.send('mdzip:draw-mermaid-done', { requestId, pictures });
+      const fail = (error) => ipcRenderer.send('mdzip:draw-mermaid-done', { requestId, error: String(error) });
+      try {
+        callback(sources, done, fail);
+      } catch (error) {
+        fail(error?.message ?? error);
+      }
+    };
+    ipcRenderer.on('mdzip:draw-mermaid', listener);
+    return () => ipcRenderer.removeListener('mdzip:draw-mermaid', listener);
+  },
   respondWindowClose: (requestId, allow) =>
     ipcRenderer.send('mdzip:window-close-response', { requestId, allow }),
   saveDocument: (payload) => ipcRenderer.invoke('mdzip:save-document', payload),

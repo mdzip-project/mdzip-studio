@@ -1,5 +1,5 @@
-# Attach SHA256SUMS.txt to a release: the SHA-256 of each download (both
-# Windows .exe files, the macOS .dmg and .zip, the Linux .AppImage and .deb),
+# Attach SHA256SUMS.txt to a release: the SHA-256 of each download (the
+# Windows installer and portable .exe and .zip, the macOS .dmg and .zip, the Linux .AppImage and .deb),
 # so people can check a download against the release page. The app isn't
 # code-signed (see mdzip.org/studio), so this is the check we can offer.
 # (latest*.yml hold SHA-512 hashes too, but in base64 for the auto-updater.)
@@ -47,7 +47,7 @@ jobs:
         run: |
           sha256sum -- * | sort -k2 > ../SHA256SUMS.txt
           cat ../SHA256SUMS.txt
-          test "$(wc -l < ../SHA256SUMS.txt)" -eq 6
+          test "$(wc -l < ../SHA256SUMS.txt)" -eq 7
 
       - name: Attach it to the release
         env:

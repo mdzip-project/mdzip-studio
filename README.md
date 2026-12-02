@@ -31,11 +31,13 @@ confirm the download, then choose when to restart and install it.
 installing: put it anywhere (a USB stick, a folder you can write to) and run it.
 It keeps its settings in a **MDZip Studio Data** folder beside the `.exe`, so
 the folder travels with it. It takes a few seconds longer to start, because it
-unpacks itself each time, and it skips what only the installer sets up:
+unpacks itself each time. `MDZip-Studio-<version>-portable.zip` is the same,
+already unpacked, so it starts at once: unzip it into a folder of its own and
+run `MDZip Studio.exe`. Both skip what only the installer sets up:
 double-clicking `.mdz` files, the Explorer preview, making Studio the default
 Markdown editor, the taskbar recent-files list, and installing updates (**Check
-for Updates** offers the download page instead; replace the `.exe` with the new
-one).
+for Updates** offers the download page instead; replace the `.exe`, or the unzipped
+folder's contents, with the new one).
 
 ## Installing (macOS)
 
