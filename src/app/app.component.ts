@@ -3085,7 +3085,7 @@ export class AppComponent implements OnDestroy {
           return;
         }
         // Browser: "save" is a download; then open the packed bytes in memory.
-        this.downloadBlob(this.bytesToBlob(bytes, 'application/vnd.mdzip'), defaultName, 'application/vnd.mdzip');
+        this.downloadBlob(this.bytesToBlob(bytes, 'application/vnd.mdzip+zip'), defaultName, 'application/vnd.mdzip+zip');
         this.isLoading.set(true);
         await this.yieldForPaint();
         await this.openDocumentBytes(bytes, defaultName, undefined, false, false, true);
@@ -3804,7 +3804,7 @@ export class AppComponent implements OnDestroy {
       return;
     }
 
-    this.downloadBlob(this.bytesToBlob(bytes, 'application/vnd.mdzip'), defaultName, 'application/vnd.mdzip');
+    this.downloadBlob(this.bytesToBlob(bytes, 'application/vnd.mdzip+zip'), defaultName, 'application/vnd.mdzip+zip');
     this.workspaceEditor?.markPersisted();
     this.markClean();
     this.headingAutoInserted.set(false);

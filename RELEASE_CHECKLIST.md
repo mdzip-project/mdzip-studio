@@ -113,7 +113,7 @@ on each platform you can reach:
   - **(Windows)** install `MDZip-Studio-Setup-<version>.exe`, launch it.
   - **(Linux)** `sudo apt install ./MDZip-Studio-<version>.deb`, launch "MDZip
     Studio" from the app menu, and **double-click a `.mdz` in the file manager**
-    — it must open in Studio (verifies the `application/vnd.mdzip` association).
+    — it must open in Studio (verifies the `application/vnd.mdzip+zip` association).
     `sudo apt remove mdzip-studio` should leave no dangling associations. Also
     `chmod +x` the AppImage and run it directly, ideally once on a non-Debian
     distro.

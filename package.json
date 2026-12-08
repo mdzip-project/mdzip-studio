@@ -100,6 +100,9 @@
       "artifactName": "MDZip-Studio-${version}-portable.${ext}"
     },
     "linux": {
+      "mimeTypes": [
+        "application/vnd.mdzip"
+      ],
       "target": [
         "deb",
         "AppImage"
@@ -116,7 +119,7 @@
           "ext": "mdz",
           "name": "MDZip Document",
           "description": "MDZip Document",
-          "mimeType": "application/vnd.mdzip",
+          "mimeType": "application/vnd.mdzip+zip",
           "icon": "file-icons/mdz.png"
         }
       ]
@@ -195,6 +198,7 @@
                 "mdz"
               ],
               "public.mime-type": [
+                "application/vnd.mdzip+zip",
                 "application/vnd.mdzip"
               ]
             }
