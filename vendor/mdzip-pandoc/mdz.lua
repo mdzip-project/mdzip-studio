@@ -49,7 +49,7 @@ Needs mdzip-core-lua (https://github.com/mdzip-project/mdzip-core-lua): set
 MDZIP_LUA_PATH to its src folder, or keep it next to this file.
 ]]
 
-local VERSION = "0.9.0"
+local VERSION = "0.9.1"
 local URL = "https://github.com/mdzip-project/mdzip-pandoc"
 
 Extensions = {
@@ -401,10 +401,31 @@ local function combine_documents(archive, entry, read_doc, ext, collection)
     prefix[path] = p
   end
 
+  -- Other documents' identifiers: prefix--id, numbered (prefix--id-2) when
+  -- that is already taken, by the entry point's own identifiers, a document's
+  -- Div or another document's identifier, so every target stays unique.
+  local rename = {}
+  for _, path in ipairs(order) do
+    if path ~= entry then
+      local map, pre = {}, prefix[path] .. "--"
+      parsed[path]:walk(each_identifier(function(el)
+        local id = el.identifier
+        if not map[id] then
+          local base, n = pre .. id, 2
+          local new = base
+          while used[new] do new = base .. "-" .. n; n = n + 1 end
+          used[new] = true
+          map[id] = new
+        end
+      end))
+      rename[path] = map
+    end
+  end
+
   local function anchor(target, fragment)
     if fragment == nil or fragment == "" then return "#" .. prefix[target] end
     if target == entry then return "#" .. fragment end
-    return "#" .. prefix[target] .. "--" .. fragment
+    return "#" .. (rename[target][fragment] or (prefix[target] .. "--" .. fragment))
   end
 
   local blocks = pandoc.Blocks({})
@@ -419,8 +440,8 @@ local function combine_documents(archive, entry, read_doc, ext, collection)
       end,
     })
     if path ~= entry then
-      local pre = prefix[path] .. "--"
-      d = d:walk(each_identifier(function(el) el.identifier = pre .. el.identifier; return el end))
+      local map = rename[path]
+      d = d:walk(each_identifier(function(el) el.identifier = map[el.identifier]; return el end))
     end
     if i > 1 and ext:includes("pagebreaks") then
       for _, pb in ipairs(PAGEBREAK) do blocks:insert(pandoc.RawBlock(pb[1], pb[2])) end

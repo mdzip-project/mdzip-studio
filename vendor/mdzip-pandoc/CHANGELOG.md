@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.9.1] - 2026-12-08
+
+- Reading with `+combine`: identifiers stay unique when a document's prefixed name is already taken. A heading `## Notes` in `part.md` became `part--notes` even when the entry point had its own `{#part--notes}`, so the output had two headings with that identifier and links to the child's went to the entry point's. The child's is now numbered (`part--notes-2`), and links to it follow. Reported by chcbz in jgm/pandoc discussions/12084.
+
 ## [0.9.0] - 2026-12-01
 
 - `mermaid.lua`, a filter that draws Mermaid diagrams as pictures with the Mermaid CLI (`mmdc`), so Word, EPUB, OpenDocument, PowerPoint and HTML output show the diagram instead of its source. What became of them goes in the metadata field `Mermaid diagrams`, a custom document property in Word, OpenDocument and PowerPoint. When `mmdc`'s own browser isn't installed (its download is blocked on some company networks), it draws with the Chrome or Edge on the computer. A program that draws the diagrams itself can hand over the pictures (`MDZ_MERMAID_PICTURES`), and `mmdc` isn't needed.

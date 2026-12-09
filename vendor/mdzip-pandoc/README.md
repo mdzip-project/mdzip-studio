@@ -14,7 +14,7 @@ It's one Lua file, `mdz.lua`, used as a Pandoc [custom reader and writer](https:
 ## Setup
 
 1. Download `mdzip-pandoc-<version>.zip` from the [latest release](https://github.com/mdzip-project/mdzip-pandoc/releases/latest) and unzip it. It holds `mdz.lua`, the two filters and a copy of mdzip-core-lua, so there's nothing else to install.
-2. Pass the path of `mdz.lua` to `-f` or `-t`, for example `pandoc -f mdzip-pandoc-0.9.0/mdz.lua guide.mdz -o guide.docx`. Keep the `mdzip-core-lua` folder next to `mdz.lua`.
+2. Pass the path of `mdz.lua` to `-f` or `-t`, for example `pandoc -f mdzip-pandoc-0.9.1/mdz.lua guide.mdz -o guide.docx`. Keep the `mdzip-core-lua` folder next to `mdz.lua`.
 
 To use your own copy of mdzip-core-lua instead (a git checkout, or one installed with `luarocks install mdzip-core-lua`), set `MDZIP_LUA_PATH` to its `src` folder, or put the `mdzip-core-lua` folder next to `mdz.lua` or next to the folder `mdz.lua` is in.
 

@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `.mdz` files use the MIME type `application/vnd.mdzip+zip` from MDZip specification 1.2.2. The old name, `application/vnd.mdzip`, is still recognized. On Linux, the `.deb` and AppImage register the new name, and Studio opens files labelled with either. On macOS, the `org.mdzip.mdz` type lists both names. The web version labels downloaded archives with the new name.
 
+### Fixed
+
+- Exporting a project as one document (its linked documents combined) could give two headings the same identifier when a heading in another document got a name the main document already used, so links went to the wrong heading. The second one is now numbered and links follow it (mdzip-pandoc 0.9.1).
+
 ## [1.9.1] - 2026-12-01
 
 ### Added
