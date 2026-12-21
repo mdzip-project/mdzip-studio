@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- An `.rpm` package for Fedora, openSUSE and other distros that use RPM. It installs MDZip Studio with an app-menu entry and the `.mdz` file type, and updates itself like the `.deb`.
+
 ### Changed
 
-- `.mdz` files use the MIME type `application/vnd.mdzip+zip` from MDZip specification 1.2.2. The old name, `application/vnd.mdzip`, is still recognized. On Linux, the `.deb` and AppImage register the new name, and Studio opens files labelled with either. On macOS, the `org.mdzip.mdz` type lists both names. The web version labels downloaded archives with the new name.
+- `.mdz` files use the MIME type `application/vnd.mdzip+zip` from MDZip specification 1.2.2. The old name, `application/vnd.mdzip`, is still recognized. On Linux, the `.deb`, `.rpm` and AppImage register the new name, and Studio opens files labelled with either. On macOS, the `org.mdzip.mdz` type lists both names. The web version labels downloaded archives with the new name.
 
 ### Fixed
 

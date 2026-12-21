@@ -6,7 +6,7 @@ const assets = [
   'MDZip-Studio-1.9.1-portable.exe', 'MDZip-Studio-1.9.1-portable.zip',
   'MDZip-Studio-1.9.1-universal.dmg', 'MDZip-Studio-1.9.1-universal.dmg.blockmap',
   'MDZip-Studio-1.9.1-universal.zip', 'MDZip-Studio-1.9.1-universal.zip.blockmap',
-  'MDZip-Studio-1.9.1.AppImage', 'MDZip-Studio-1.9.1.deb',
+  'MDZip-Studio-1.9.1.AppImage', 'MDZip-Studio-1.9.1.deb', 'MDZip-Studio-1.9.1.rpm',
   'MDZip-Studio-Setup-1.9.1.exe', 'MDZip-Studio-Setup-1.9.1.exe.blockmap', 'SHA256SUMS.txt',
 ];
 
@@ -17,7 +17,7 @@ describe('release downloads table', () => {
     expect(files).toEqual([
       'MDZip-Studio-Setup-1.9.1.exe', 'MDZip-Studio-1.9.1-portable.exe', 'MDZip-Studio-1.9.1-portable.zip',
       'MDZip-Studio-1.9.1-universal.dmg', 'MDZip-Studio-1.9.1-universal.zip',
-      'MDZip-Studio-1.9.1.AppImage', 'MDZip-Studio-1.9.1.deb', 'SHA256SUMS.txt',
+      'MDZip-Studio-1.9.1.AppImage', 'MDZip-Studio-1.9.1.deb', 'MDZip-Studio-1.9.1.rpm', 'SHA256SUMS.txt',
     ]);
     expect(table).toContain('(https://github.com/mdzip-project/mdzip-studio/releases/download/v1.9.1/MDZip-Studio-Setup-1.9.1.exe)');
     expect(table).toMatch(/\.yml` files \| \| Used by automatic updates/);

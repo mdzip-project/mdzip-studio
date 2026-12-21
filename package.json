@@ -105,6 +105,7 @@
       ],
       "target": [
         "deb",
+        "rpm",
         "AppImage"
       ],
       "artifactName": "MDZip-Studio-${version}.${ext}",
@@ -122,6 +123,20 @@
           "mimeType": "application/vnd.mdzip+zip",
           "icon": "file-icons/mdz.png"
         }
+      ]
+    },
+    "rpm": {
+      "depends": [
+        "libgtk-3.so.0()(64bit)",
+        "libnss3.so()(64bit)",
+        "libnotify.so.4()(64bit)",
+        "libXtst.so.6()(64bit)",
+        "libatk-bridge-2.0.so.0()(64bit)",
+        "libuuid.so.1()(64bit)",
+        "libsecret-1.so.0()(64bit)",
+        "libgbm.so.1()(64bit)",
+        "libasound.so.2()(64bit)",
+        "xdg-utils"
       ]
     },
     "nsis": {
