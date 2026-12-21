@@ -16,6 +16,11 @@ contextBridge.exposeInMainWorld('mdzipStudio', {
   viewSettings: ipcRenderer.sendSync('mdzip:get-view-settings'),
   setViewSetting: (key, value) => ipcRenderer.send('mdzip:set-view-setting', { key, value }),
   openDocument: () => ipcRenderer.invoke('mdzip:open-document'),
+  // File > Download Web Images…: one image, { url } -> { ok, bytes } or
+  // { ok: false, reason, status? }; cancel stops all of this window's downloads.
+  fetchWebImage: (url) => ipcRenderer.invoke('mdzip:fetch-web-image', { url }),
+  cancelWebImageDownloads: () => ipcRenderer.invoke('mdzip:cancel-web-images'),
+  remoteImagesOn: () => ipcRenderer.sendSync('mdzip:get-remote-images'),
   openDocumentByPath: (filePath) => ipcRenderer.invoke('mdzip:open-document-path', { filePath }),
   // Open in a new window instead of this one — used when this window already
   // has a document open, so Open Document / Open Recent don't clobber it.

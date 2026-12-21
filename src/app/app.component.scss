@@ -468,6 +468,66 @@ p {
   grid-template-columns: 1fr;
 }
 
+// Images from the web (studio#45): the Convert dialog's line, the offer and the
+// result. Greyscale, like the rest of Studio's own UI.
+.web-images-choice {
+  display: grid;
+  gap: 8px;
+}
+
+.web-images-choice p,
+.web-images-result p {
+  margin: 0;
+}
+
+.dialog-form .web-images-choice label.check,
+.web-images-choice label.check,
+.dialog-form.web-images-choice label.check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+  color: inherit;
+}
+
+.web-images-choice label.check input,
+.dialog-form.web-images-choice label.check input {
+  width: auto;
+  margin: 0;
+  padding: 0;
+}
+
+.web-images-choice label.indent {
+  padding-left: 24px;
+}
+
+.web-images-hint {
+  font-size: 12px;
+  color: #68717d;
+}
+
+.web-images-progress {
+  width: 100%;
+}
+
+.web-images-failures {
+  margin: 0;
+  padding-left: 18px;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.web-images-failures code {
+  overflow-wrap: anywhere;
+}
+
+.web-images-reason {
+  color: #4c5663;
+}
+
 // Insert Word Template's notice when Pandoc couldn't make it.
 .dialog-error {
   color: #b42318;
@@ -1440,6 +1500,9 @@ p-button {
   .dialog-error {
     color: #f97066;
   }
+
+  .web-images-hint { color: #8c8c8c; }
+  .web-images-reason { color: #b0b0b0; }
 
   .app-shell { background: #1e1e1e; color: #d4d4d4; }
 

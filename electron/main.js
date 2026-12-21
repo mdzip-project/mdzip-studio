@@ -84,6 +84,7 @@ const {
 const { portableDirFor } = require('./lib/portable');
 const { buildMenuTemplate, buildPreviewMenuTemplate, buildDockMenuTemplate } = require('./lib/menu');
 const { allowImageRequest, isValidViewSetting, loadSettings, saveSettings, viewSettingsOf } = require('./lib/remote-images');
+const { fetchWebImage } = require('./lib/web-image-fetch');
 
 // The portable version (the .exe, or the .zip unzipped; see lib/portable.js)
 // keeps its data (settings, recent files, window state) in a
@@ -701,6 +702,11 @@ app.on('ready', () => {
 // they're next opened.
 ipcMain.on('mdzip:get-view-settings', (event) => {
   event.returnValue = viewSettingsOf(getSettings());
+});
+// View > Load Remote Images, now: the Convert dialog unticks Download web
+// images when it's off.
+ipcMain.on('mdzip:get-remote-images', (event) => {
+  event.returnValue = getSettings().remoteImages === true;
 });
 // Whether this is the Windows portable version (Help > About says so).
 ipcMain.on('mdzip:is-portable', (event) => {
@@ -2627,6 +2633,37 @@ function runConversion(state, file, args, { env, cwd }) {
   });
 }
 
+// File > Download Web Images… (studio#45): one image per call, only after the
+// user agreed in the dialog. The rules (https only, no local addresses, limits,
+// no cookies) are in lib/web-image-fetch.js. Cancel stops every download this
+// window has in flight.
+const webImageDownloads = new Map(); // webContents id -> Set<AbortController>
+ipcMain.handle('mdzip:fetch-web-image', async (event, payload) => {
+  const url = typeof payload?.url === 'string' ? payload.url : '';
+  const id = event.sender.id;
+  const controller = new AbortController();
+  if (!webImageDownloads.has(id)) webImageDownloads.set(id, new Set());
+  webImageDownloads.get(id).add(controller);
+  try {
+    // Development only: slow each download so Cancel can be tried by hand.
+    const testDelay = app.isPackaged ? 0 : Number(process.env.MDZIP_WEB_IMAGE_DELAY_MS) || 0;
+    if (testDelay > 0) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, testDelay);
+        controller.signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+      });
+    }
+    const result = await fetchWebImage(url, { signal: controller.signal, userAgent: `MDZip-Studio/${app.getVersion()}` });
+    return result.ok ? { ok: true, bytes: Buffer.from(result.bytes) } : result;
+  } finally {
+    webImageDownloads.get(id)?.delete(controller);
+  }
+});
+ipcMain.handle('mdzip:cancel-web-images', (event) => {
+  for (const controller of webImageDownloads.get(event.sender.id) ?? []) controller.abort();
+  return { ok: true };
+});
+
 // The dialog's Cancel: stop this window's conversion. On Windows the whole
 // process tree, since markitdown-mdz's launcher runs Python as a child.
 ipcMain.handle('mdzip:convert-cancel', (event) => {
@@ -3241,6 +3278,7 @@ function menuHandlersFor(win) {
     insertAgentsGuide: () => dispatchAppEvent(win, 'mdzip-studio:insert-agents'),
     insertReadme: () => dispatchAppEvent(win, 'mdzip-studio:insert-readme'),
     insertWordTemplate: () => dispatchAppEvent(win, 'mdzip-studio:insert-word-template'),
+    downloadWebImages: () => dispatchAppEvent(win, 'mdzip-studio:download-web-images'),
     closeDocument: () => dispatchAppEvent(win, 'mdzip-studio:close-archive'),
     quit: () => app.quit(),
     reload: () => dispatchAppEvent(win, 'mdzip-studio:reload-document'),

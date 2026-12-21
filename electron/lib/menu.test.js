@@ -2,7 +2,7 @@ const { buildMenuTemplate, buildPreviewMenuTemplate, buildDockMenuTemplate, rece
 
 const HANDLER_NAMES = [
   'newDocument', 'newWindow', 'openDocument', 'openRecentPath', 'importDocument', 'packFolder', 'unpackMdz',
-  'save', 'saveAs', 'exportDocument', 'print', 'showInFolder', 'insertAgentsGuide', 'insertReadme', 'insertWordTemplate', 'closeDocument', 'quit',
+  'save', 'saveAs', 'exportDocument', 'print', 'showInFolder', 'insertAgentsGuide', 'insertReadme', 'insertWordTemplate', 'downloadWebImages', 'closeDocument', 'quit',
   'reload', 'openReadingView', 'toggleLineNumbers', 'toggleRemoteImages', 'toggleTrustFolder', 'toggleOutlineSide', 'toggleDocumentStyles', 'toggleDevTools',
   'showHelp', 'showSystemIntegration', 'showKnownIssues', 'showChangelog', 'checkForUpdates', 'showAbout',
   'exportDraft',
@@ -48,6 +48,7 @@ describe('buildMenuTemplate', () => {
     expect(fileLabels).toContain('Copy Folder Path');
     expect(fileLabels).toContain('Insert AGENTS.md');
     expect(fileLabels).toContain('Insert README.md');
+    expect(fileLabels).toContain('Download Web Images...');
     expect(fileLabels).toContain('Close Document');
     // Exit always stays last.
     expect(fileLabels.at(-1)).toBe('Exit');
