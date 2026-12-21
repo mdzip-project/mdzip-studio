@@ -25,7 +25,7 @@ changes limited to this repository.
 ## Platforms and releases
 
 MDZip Studio ships for **Windows** (NSIS installer + portable), **Linux**
-(`.deb` + AppImage) and **macOS** (universal `.dmg` + `.zip`). Tag pushes
+(`.deb`, `.rpm` + AppImage) and **macOS** (universal `.dmg` + `.zip`). Tag pushes
 (`v*`) run `.github/workflows/release.yml`, which builds each platform on its
 own runner into one draft GitHub release; see `RELEASE_CHECKLIST.md`.
 

@@ -45,7 +45,7 @@ workflow fails the build if the tag and `package.json` version disagree.
   signature is valid (`codesign --verify --deep --strict`).
 - All three jobs run `electron-builder --publish always`, whose GitHub publisher
   defaults to a **draft** release, so the two jobs converge on one draft (the jobs are chained with `needs:` so they never race to create it).
-- Last, the **checksums** job (`checksums.yml`) downloads the seven installers from the draft and attaches `SHA256SUMS.txt`, which the Studio page on mdzip.org tells people to check downloads against. If it fails, or you replace an installer on the draft by hand, rerun it: `gh workflow run checksums.yml -f tag=v<version>`.
+- Last, the **checksums** job (`checksums.yml`) downloads the eight installers from the draft and attaches `SHA256SUMS.txt`, which the Studio page on mdzip.org tells people to check downloads against. If it fails, or you replace an installer on the draft by hand, rerun it: `gh workflow run checksums.yml -f tag=v<version>`.
 - After it, the **downloads** job (`release-downloads.yml`) adds a **Which file do I need?** table to the end of the notes, just above the assets: what each file is, with a link to it. With no notes yet, it starts them with the version's `CHANGELOG.md` section. It rewrites only the part between its `<!-- downloads -->` markers; if editing the notes loses it, rerun it: `gh workflow run release-downloads.yml -f tag=v<version>`.
 - To test the Mac build without a release, run the **Mac build (test)** workflow (`mac-build.yml`; also runs on pushes to the `macOS` branch). It builds, verifies and uploads the `.dmg`/`.zip` as run artifacts, with no publishing.
   Worth doing before tagging when a release adds code that handles file paths:
@@ -91,11 +91,12 @@ these — do not add or rename any by hand):
   **MDZip Studio Data** folder beside itself), and
   `MDZip-Studio-<version>-portable.zip` (the same, unzipped once; smoke-test
   it the same way after unzipping it)
-- **(Linux)** `MDZip-Studio-<version>.deb`, `MDZip-Studio-<version>.AppImage`,
-  `latest-linux.yml` (the AppImage's blockmap is embedded — no separate file)
+- **(Linux)** `MDZip-Studio-<version>.deb`, `MDZip-Studio-<version>.rpm`,
+  `MDZip-Studio-<version>.AppImage`, `latest-linux.yml` (the AppImage's
+  blockmap is embedded — no separate file)
 - **(macOS)** `MDZip-Studio-<version>-universal.dmg`,
   `MDZip-Studio-<version>-universal.zip` (+ `.blockmap` files) and `latest-mac.yml`
-- **(all)** `SHA256SUMS.txt`, from the checksums job, listing the seven installers
+- **(all)** `SHA256SUMS.txt`, from the checksums job, listing the eight installers
 
 ## 4. Smoke test (MANDATORY — do not skip)
 
@@ -116,7 +117,9 @@ on each platform you can reach:
     — it must open in Studio (verifies the `application/vnd.mdzip+zip` association).
     `sudo apt remove mdzip-studio` should leave no dangling associations. Also
     `chmod +x` the AppImage and run it directly, ideally once on a non-Debian
-    distro.
+    distro. On Fedora, `sudo dnf install ./MDZip-Studio-<version>.rpm` (on
+    openSUSE, `sudo zypper install --allow-unsigned-rpm ./MDZip-Studio-<version>.rpm`),
+    then the same menu-entry and double-click checks, and `sudo dnf remove mdzip-studio`.
   - **(macOS)** open the `.dmg`, drag the app to Applications, and follow the
     first-launch steps in the README (Done → Privacy & Security → Open
     Anyway). Check Apple Silicon and, if you can, an Intel Mac or Rosetta.
@@ -184,13 +187,17 @@ releases, so:
 - `latest.yml` / `latest-linux.yml` / `latest-mac.yml` and the Windows blockmap are **required**
   every release — they are what the installed app reads to detect and
   differentially download an update.
-- **(Linux)** Both artifact types self-update:
+- **(Linux)** All three package types self-update:
   - **AppImage** — `AppImageUpdater` downloads the new `.AppImage` and swaps it
     in place on restart. The smooth path.
   - **`.deb`** — `DebUpdater` downloads the new `.deb` and, on restart, runs
     `pkexec dpkg -i <file>` (a graphical polkit password prompt every update),
     falling back to `apt-get install -f` for missing deps. Works, but newer /
     less battle-tested than the AppImage path.
+  - **`.rpm`** — `RpmUpdater` downloads the new `.rpm` and, on restart, installs
+    it with zypper, dnf or yum (or plain `rpm`) through a polkit password
+    prompt. The package isn't signed, so it passes `--nogpgcheck` (dnf, yum)
+    or `--allow-unsigned-rpm` (zypper).
 - **(macOS)** The app is ad-hoc signed and not notarized, so it cannot swap
   itself in place (Squirrel.Mac needs a real signature). Check for Updates
   finds the new version and downloads the `.dmg` instead; the user installs

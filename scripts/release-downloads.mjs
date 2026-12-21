@@ -34,6 +34,8 @@ const KINDS = [
     'Runs on most Linux systems without installing: make it executable and run it.'],
   [(n) => /\.deb$/.test(n), 'Linux',
     'Installs on Debian, Ubuntu, Linux Mint and the like.'],
+  [(n) => /\.rpm$/.test(n), 'Linux',
+    'Installs on Fedora, openSUSE and the like.'],
   [(n) => n === 'SHA256SUMS.txt', 'Any',
     'Checksums, to check that a download arrived intact.'],
 ];
