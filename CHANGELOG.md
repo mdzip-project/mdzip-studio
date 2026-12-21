@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Images from the web can go inside the file. When a document uses images from the web, Convert to MDZip offers to download them into the file, and so do Save As `.mdz`, Pack Folder and Import. **File → Download Web Images…** does it for any open document. Studio says which images it couldn't get and why, and those keep their links. Nothing is downloaded unless you say so.
+
 ### Changed
 
 - `.mdz` files use the MIME type `application/vnd.mdzip+zip` from MDZip specification 1.2.2. The old name, `application/vnd.mdzip`, is still recognized. On Linux, the `.deb` and AppImage register the new name, and Studio opens files labelled with either. On macOS, the `org.mdzip.mdz` type lists both names. The web version labels downloaded archives with the new name.
