@@ -109,7 +109,7 @@
         "AppImage"
       ],
       "artifactName": "MDZip-Studio-${version}.${ext}",
-      "icon": "icon.png",
+      "icon": "icons",
       "category": "Office",
       "packageCategory": "editors",
       "synopsis": "Create, edit, and validate MDZip (.mdz) archives",
