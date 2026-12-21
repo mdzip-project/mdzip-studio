@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-20
+
 ### Added
 
 - Images from the web can go inside the file. When a document uses images from the web, Convert to MDZip offers to download them into the file, and so do Save As `.mdz`, Pack Folder and Import. **File → Download Web Images…** does it for any open document. Studio says which images it couldn't get and why, and those keep their links. Nothing is downloaded unless you say so.
@@ -519,7 +521,8 @@ release-pipeline work that was tagged as 1.3.22 and 1.3.23 but never published.
 - First public release: create, view, edit, and validate MDZip archives, with
   Markdown editor/preview, asset browser, and manifest editing.
 
-[Unreleased]: https://github.com/mdzip-project/mdzip-studio/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/mdzip-project/mdzip-studio/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/mdzip-project/mdzip-studio/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.7.0...v1.8.0
