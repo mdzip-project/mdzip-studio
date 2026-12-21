@@ -82,6 +82,8 @@ function buildMenuTemplate({ documentOpen, isDev, platform, handlers, updateAvai
       { label: 'Insert README.md', click: handlers.insertReadme },
       // Word styles for Export, from Pandoc (see mdzip:word-template).
       { label: 'Insert Word Template', click: handlers.insertWordTemplate },
+      // Copies the document's images from the web into it (studio#45); asks first.
+      { label: 'Download Web Images...', click: handlers.downloadWebImages },
       { type: 'separator' },
       { label: 'Close Document', accelerator: 'CmdOrCtrl+W', click: handlers.closeDocument },
     );

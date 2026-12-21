@@ -39,7 +39,20 @@ import {
   MdzipWorkspaceChange,
   MdzipWorkspaceSave,
   MdzipWorkspaceSnapshot,
+  findImageSources,
+  scanArchiveWebImages,
+  scanMarkdownWebImages,
+  type MdzipWebImageDownloadResult,
 } from '@mdzip/editor';
+import {
+  imageCount,
+  shortImageUrl,
+  startWebImageDownload,
+  webImageFailureText,
+  webImageResultSummary,
+  type WebImageBridge,
+  type WebImageRun,
+} from './core/web-images';
 import { mdzipMermaidExtension, type MdzipMermaidApi } from '@mdzip/editor/mermaid';
 import { drawMermaidPictures, type MermaidPicture } from './core/services/mermaid-pictures';
 import { MdzipWorkspaceComponent } from '@mdzip/editor-ng';
@@ -358,6 +371,10 @@ interface ElectronBridge {
     selection: { files: string[]; folders: string[] };
   }) => Promise<{ canceled: boolean; targetPath?: string; fileCount?: number }>;
   onPackFolderProgress?: (callback: (data: PackFolderProgress) => void) => () => void;
+  fetchWebImage?: WebImageBridge['fetchWebImage'];
+  cancelWebImageDownloads?: WebImageBridge['cancelWebImageDownloads'];
+  // View > Load Remote Images, as it is now.
+  remoteImagesOn?: () => boolean;
   takePendingOpenDocument?: () => Promise<ElectronDocumentOpenResult>;
   onOpenDocumentRequested?: (callback: () => void) => () => void;
   takeStartupAction?: () => Promise<
@@ -560,6 +577,7 @@ interface ArchiveTreeData {
                   <li role="none"><button class="menu-item" type="button" role="menuitem" [disabled]="!canInsertTemplateFile()" (click)="insertReadme(); closeMenu()"><ng-icon name="lucideFileText" size="13" /><span>Insert README.md</span></button></li>
                   @if (isDesktopShell()) {
                     <li role="none"><button class="menu-item" type="button" role="menuitem" [disabled]="!canInsertTemplateFile()" (click)="insertWordTemplate(); closeMenu()"><ng-icon name="lucidePalette" size="13" /><span>Insert Word Template</span></button></li>
+                    <li role="none"><button class="menu-item" type="button" role="menuitem" [disabled]="!currentArchive() || readOnly()" (click)="downloadWebImages(); closeMenu()"><ng-icon name="lucideImage" size="13" /><span>Download Web Images...</span></button></li>
                   }
                   <li class="menu-sep" role="separator"></li>
                   <li role="none"><button class="menu-item" type="button" role="menuitem" [disabled]="!currentArchive()" (click)="closeDocument(); closeMenu()"><ng-icon name="lucideX" size="13" /><span>Close Document</span><kbd>{{ shortcut('W') }}</kbd></button></li>
@@ -932,10 +950,71 @@ interface ArchiveTreeData {
     <p-dialog header="Convert to MDZip" [visible]="convertDialogOpen()" (visibleChange)="onConvertDialogVisibleChange($event)" [modal]="true" [style]="{ width: 'min(92vw, 460px)' }">
       <div class="dialog-form">
         <p>Convert this Markdown document into an MDZip archive? Its relative images are embedded so the archive is self-contained.</p>
+        @if (convertWebImageCount() > 0) {
+          <div class="web-images-choice">
+            <p>This document uses {{ imageCount(convertWebImageCount()) }} from the web.</p>
+            <label class="check"><input type="checkbox" [checked]="convertDownloadWebImages()" (change)="convertDownloadWebImages.set($any($event.target).checked)" /> Download them into the file</label>
+            <label class="check indent"><input type="checkbox" [disabled]="!convertDownloadWebImages()" [checked]="webImagesRecordSources()" (change)="webImagesRecordSources.set($any($event.target).checked)" /> Note where each one came from</label>
+            <p class="web-images-hint">Downloading contacts those websites. Only copy images you're allowed to share.</p>
+          </div>
+        }
       </div>
       <ng-template pTemplate="footer">
         <p-button label="Cancel" severity="secondary" [text]="true" (onClick)="cancelConvertToMdz()" />
         <p-button label="Convert" (onClick)="confirmConvertToMdz()" />
+      </ng-template>
+    </p-dialog>
+
+    <p-dialog header="Images from the web" [visible]="webImagesOffer() !== null" (visibleChange)="!$event && webImagesOffer.set(null)" [modal]="true" [style]="{ width: 'min(92vw, 480px)' }">
+      @if (webImagesOffer(); as offer) {
+        <div class="dialog-form web-images-choice">
+          <p>This document uses {{ imageCount(offer.count) }} from the web. They still load from their websites, so the file isn't self-contained. Download them into the file?</p>
+          @if (offer.badges > 0) {
+            <p class="web-images-hint">{{ offer.badges === 1 ? '1 status badge stays a link' : offer.badges + ' status badges stay links' }}, since it's meant to show the latest status.</p>
+          }
+          <label class="check"><input type="checkbox" [checked]="webImagesRecordSources()" (change)="webImagesRecordSources.set($any($event.target).checked)" /> Note where each one came from</label>
+          <p class="web-images-hint">Downloading contacts those websites. Only copy images you're allowed to share.</p>
+        </div>
+      }
+      <ng-template pTemplate="footer">
+        <p-button label="Not now" severity="secondary" [text]="true" (onClick)="webImagesOffer.set(null)" />
+        <p-button label="Download" (onClick)="confirmWebImagesOffer()" />
+      </ng-template>
+    </p-dialog>
+
+    <p-dialog header="Downloading images" [visible]="webImagesProgress() !== null" [modal]="true" [closable]="false" [style]="{ width: 'min(92vw, 420px)' }">
+      @if (webImagesProgress(); as progress) {
+        <div class="dialog-form">
+          <p>Downloading {{ progress.done < progress.total ? progress.done + 1 : progress.total }} of {{ progress.total }}…</p>
+          <progress class="web-images-progress" [value]="progress.done" [max]="progress.total || 1"></progress>
+        </div>
+      }
+      <ng-template pTemplate="footer">
+        <p-button label="Cancel" severity="secondary" [text]="true" (onClick)="cancelWebImageDownload()" />
+      </ng-template>
+    </p-dialog>
+
+    <p-dialog header="Images from the web" [visible]="webImagesResult() !== null" (visibleChange)="!$event && closeWebImagesResult()" [modal]="true" [style]="{ width: 'min(92vw, 520px)' }">
+      @if (webImagesResult(); as result) {
+        <div class="dialog-form web-images-result">
+          <p>{{ result.summary }}</p>
+          @if (result.failed.length) {
+            <ul class="web-images-failures">
+              @for (item of result.failed; track item.url) {
+                <li><code [title]="item.url">{{ item.short }}</code> — <span class="web-images-reason">{{ item.reason }}</span></li>
+              }
+            </ul>
+          }
+          @if (result.added > 0) {
+            <p class="web-images-hint">The document isn't saved yet.</p>
+          }
+        </div>
+      }
+      <ng-template pTemplate="footer">
+        @if (webImagesResult()?.canUndo) {
+          <p-button label="Undo" severity="secondary" [text]="true" (onClick)="undoWebImageDownload()" />
+        }
+        <p-button label="OK" (onClick)="closeWebImagesResult()" />
       </ng-template>
     </p-dialog>
 
@@ -1508,6 +1587,25 @@ export class AppComponent implements OnDestroy {
   // Confirmation before converting a Markdown doc to .mdz (nav-button path).
   // A deliberate seam for a future options dialog (title, subfolder, mode…).
   readonly convertDialogOpen = signal(false);
+  // Images from the web (studio#45). The Convert dialog's count and choice; the
+  // offer after Save As/Pack/Import or File > Download Web Images…; progress;
+  // the result. Opt-in: nothing is fetched until the user says so.
+  readonly convertWebImageCount = signal(0);
+  readonly convertDownloadWebImages = signal(true);
+  readonly webImagesRecordSources = signal(true);
+  readonly webImagesOffer = signal<{ count: number; badges: number } | null>(null);
+  readonly webImagesProgress = signal<{ done: number; total: number } | null>(null);
+  readonly webImagesResult = signal<{
+    summary: string;
+    added: number;
+    failed: { url: string; short: string; reason: string }[];
+    canUndo: boolean;
+  } | null>(null);
+  readonly imageCount = imageCount;
+  private webImageRun: WebImageRun | null = null;
+  private webImagesUndo: { bytes: Uint8Array; name: string; path?: string; dirty: boolean; navigation: boolean } | null = null;
+  private convertFromMenuForWebImages = false;
+  private convertWebImageScan = 0;
   readonly imageSubfolder = signal('images');
   // Available whenever any document is open, .md included: inserting into a
   // plain .md routes through the "Convert to MDZip" prompt first rather than
@@ -1589,7 +1687,7 @@ export class AppComponent implements OnDestroy {
       // home for title/subfolder/mode options) instead of the editor's built-in
       // dialog, which can't reach the document's loose image files.
       this.pendingConversionAction = null;
-      this.convertDialogOpen.set(true);
+      this.openConvertDialog();
       return true;
     }
     this.pendingConversionAction = action;
@@ -1929,6 +2027,7 @@ export class AppComponent implements OnDestroy {
   private readonly handleInsertAgentsCommand = () => this.insertAgentsGuide();
   private readonly handleInsertReadmeCommand = () => this.insertReadme();
   private readonly handleInsertWordTemplateCommand = () => this.ngZone.run(() => this.insertWordTemplate());
+  private readonly handleDownloadWebImagesCommand = () => this.ngZone.run(() => void this.downloadWebImages());
   private readonly handleUnpackMdzCommand = () => void this.unpackMdzToFolder();
   private readonly handleShowInFolderCommand = () => void this.showInFileManager();
   private readonly handleCopyPathCommand = () => void this.runPathAction('copy-path');
@@ -2034,6 +2133,7 @@ export class AppComponent implements OnDestroy {
     window.addEventListener('mdzip-studio:insert-agents', this.handleInsertAgentsCommand);
     window.addEventListener('mdzip-studio:insert-readme', this.handleInsertReadmeCommand);
     window.addEventListener('mdzip-studio:insert-word-template', this.handleInsertWordTemplateCommand);
+    window.addEventListener('mdzip-studio:download-web-images', this.handleDownloadWebImagesCommand);
     window.addEventListener('mdzip-studio:unpack-mdz', this.handleUnpackMdzCommand);
     window.addEventListener('mdzip-studio:show-in-folder', this.handleShowInFolderCommand);
     window.addEventListener('mdzip-studio:copy-path', this.handleCopyPathCommand);
@@ -2142,6 +2242,7 @@ export class AppComponent implements OnDestroy {
     window.removeEventListener('mdzip-studio:insert-agents', this.handleInsertAgentsCommand);
     window.removeEventListener('mdzip-studio:insert-readme', this.handleInsertReadmeCommand);
     window.removeEventListener('mdzip-studio:insert-word-template', this.handleInsertWordTemplateCommand);
+    window.removeEventListener('mdzip-studio:download-web-images', this.handleDownloadWebImagesCommand);
     window.removeEventListener('mdzip-studio:unpack-mdz', this.handleUnpackMdzCommand);
     window.removeEventListener('mdzip-studio:show-in-folder', this.handleShowInFolderCommand);
     window.removeEventListener('mdzip-studio:copy-path', this.handleCopyPathCommand);
@@ -2329,6 +2430,7 @@ export class AppComponent implements OnDestroy {
     this.statusMessage.set(`Imported ${imported.fileName} (unsaved)`
       + (added.length ? ` with ${added.join(' and ')}` : '')
       + (warnings ? `, ${warnings} warning${warnings === 1 ? '' : 's'}` : ''));
+    void this.offerWebImages(bytes, true);
   }
 
   // File > Export...: the dialog, for the document open here and the page
@@ -3082,6 +3184,7 @@ export class AppComponent implements OnDestroy {
           await this.yieldForPaint();
           await this.openDocumentBytes(bytes, result.name ?? defaultName, result.filePath, false, true, true);
           this.statusMessage.set(`Packed ${folderName} → ${result.name ?? defaultName}`);
+          void this.offerWebImages(bytes, true);
           return;
         }
         // Browser: "save" is a download; then open the packed bytes in memory.
@@ -3098,6 +3201,7 @@ export class AppComponent implements OnDestroy {
       await this.yieldForPaint();
       await this.openDocumentBytes(bytes, defaultName, undefined, false, false, true);
       this.statusMessage.set(`Packed ${folderName} (unsaved)`);
+      void this.offerWebImages(bytes, true);
     } catch (error) {
       this.isLoading.set(false);
       this.statusMessage.set(error instanceof Error ? error.message : 'Could not pack folder');
@@ -3742,6 +3846,8 @@ export class AppComponent implements OnDestroy {
           this.workspaceBytes.set(bytes);
         }
         this.statusMessage.set(`Saved ${result.filePath ?? result.name ?? archive.name}`);
+        // Now an .mdz: its web images could go inside it too.
+        if (result.format === 'mdz' && mdzBytes) void this.offerWebImages(mdzBytes, true);
         return;
       }
 
@@ -4048,21 +4154,10 @@ export class AppComponent implements OnDestroy {
   // self-contained .mdz we read those siblings and pack them at archive paths
   // that match the existing relative links (so no link rewriting is needed).
 
-  // Extract image references (Markdown `![](path)` and HTML `<img src>`) from text.
+  // Image references in text: `![](path)` (brackets in the alt text too),
+  // HTML `<img src>` and reference-style `![alt][label]`, outside code.
   private extractMarkdownImageRefs(markdown: string): string[] {
-    const refs: string[] = [];
-    const inline = /!\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)/g;
-    const html = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
-    let match: RegExpExecArray | null;
-    while ((match = inline.exec(markdown))) {
-      let ref = match[1];
-      if (ref.startsWith('<') && ref.endsWith('>')) ref = ref.slice(1, -1);
-      refs.push(ref);
-    }
-    while ((match = html.exec(markdown))) {
-      refs.push(match[1] ?? match[2] ?? match[3] ?? '');
-    }
-    return refs;
+    return findImageSources(markdown).map((image) => image.src);
   }
 
   // Normalize a relative reference to an archive-relative path, or null if it is
@@ -4425,7 +4520,7 @@ export class AppComponent implements OnDestroy {
       // No archive to add a second file into yet — offer the fix instead of a
       // dead end. confirmConvertToMdz()/cancelConvertToMdz() pick this back up.
       this.pendingInsertTemplateAfterConvert = kind;
-      this.convertDialogOpen.set(true);
+      this.openConvertDialog();
       return;
     }
 
@@ -4497,13 +4592,14 @@ export class AppComponent implements OnDestroy {
     }
   }
 
-  private async convertThenInsertTemplate(kind: TemplateFileKind): Promise<void> {
+  private async convertThenInsertTemplate(kind: TemplateFileKind, downloadWebImages = false): Promise<void> {
     if (!await this.convertMarkdownToMdzInMemory()) return;
     const bytes = this.latestWorkspaceBytes() ?? this.workspaceBytes();
     if (!bytes) return;
     // A document that was just converted from Markdown can't already contain
     // AGENTS.md/README.md, so no need to re-check and possibly prompt again.
     await this.performInsertTemplate(kind, bytes, false, true);
+    if (downloadWebImages) await this.runWebImageDownload();
   }
 
   private async performInsertTemplate(
@@ -4605,18 +4701,32 @@ export class AppComponent implements OnDestroy {
     // visibleChange would otherwise clear it).
     const insertAfterConvert = this.pendingInsertTemplateAfterConvert;
     this.pendingInsertTemplateAfterConvert = null;
+    const fromMenu = this.convertFromMenuForWebImages;
+    this.convertFromMenuForWebImages = false;
+    const downloadWebImages = this.convertWebImageCount() > 0 && this.convertDownloadWebImages();
     if (insertAfterConvert) {
-      void this.convertThenInsertTemplate(insertAfterConvert);
+      void this.convertThenInsertTemplate(insertAfterConvert, downloadWebImages);
       this.convertDialogOpen.set(false);
       return;
     }
-    void this.convertPendingMarkdownToMdz(true);
+    if (fromMenu) {
+      // File > Download Web Images… on a .md: convert, then download.
+      this.convertDialogOpen.set(false);
+      void (async () => {
+        if (!await this.convertMarkdownToMdzInMemory()) return;
+        this.statusMessage.set('Converted to MDZip · not saved yet');
+        if (downloadWebImages) await this.runWebImageDownload(this.latestWorkspaceBytes() ?? undefined);
+      })();
+      return;
+    }
+    void this.convertPendingMarkdownToMdz(true, downloadWebImages);
     this.convertDialogOpen.set(false);
   }
 
   cancelConvertToMdz(): void {
     this.convertDialogOpen.set(false);
     this.pendingInsertTemplateAfterConvert = null;
+    this.convertFromMenuForWebImages = false;
     this.clearPendingMarkdownImage();
   }
 
@@ -4625,8 +4735,157 @@ export class AppComponent implements OnDestroy {
     // Dismissed (X / Esc) without confirming — drop the pending conversion.
     if (!visible) {
       this.pendingInsertTemplateAfterConvert = null;
+      this.convertFromMenuForWebImages = false;
       this.clearPendingMarkdownImage();
     }
+  }
+
+  // The Convert dialog, with a line for the document's web images when it has
+  // any (counted from its text; nothing is fetched).
+  private openConvertDialog(): void {
+    this.convertWebImageCount.set(0);
+    this.convertDownloadWebImages.set(window.mdzipStudio?.remoteImagesOn?.() ?? true);
+    this.convertDialogOpen.set(true);
+    if (!window.mdzipStudio?.fetchWebImage) return;
+    const scan = ++this.convertWebImageScan;
+    void (async () => {
+      const snapshot = await this.workspaceEditor?.flush();
+      const bytes = snapshot ? new Uint8Array(await snapshot.bytes.arrayBuffer()) : (this.latestWorkspaceBytes() ?? this.workspaceBytes());
+      if (scan !== this.convertWebImageScan || !bytes) return;
+      this.convertWebImageCount.set(scanMarkdownWebImages(new TextDecoder().decode(bytes)).urls.length);
+    })();
+  }
+
+  // ── Images from the web (studio#45) ────────────────────────────────────────
+  // File > Download Web Images…: an .mdz gets the offer; a .md gets the Convert
+  // dialog with the download ticked, since its images need an archive to go in.
+  async downloadWebImages(): Promise<void> {
+    const archive = this.currentArchive();
+    if (!archive || this.readOnly() || this.readerView()) return;
+    if (!window.mdzipStudio?.fetchWebImage) {
+      this.statusMessage.set('Downloading images needs the desktop app');
+      return;
+    }
+    if (this.sourceFormat() !== 'mdz') {
+      await this.flushWorkspaceEdits();
+      const bytes = this.latestWorkspaceBytes() ?? this.workspaceBytes();
+      const scan = scanMarkdownWebImages(bytes ? new TextDecoder().decode(bytes) : '');
+      if (!scan.urls.length) {
+        this.statusMessage.set(this.noWebImagesMessage(scan.badges.length));
+        return;
+      }
+      this.convertFromMenuForWebImages = true;
+      this.openConvertDialog();
+      this.convertDownloadWebImages.set(true);
+      return;
+    }
+    await this.offerWebImages();
+  }
+
+  private noWebImagesMessage(badges: number): string {
+    return badges
+      ? 'This document has no images from the web to download (status badges stay links)'
+      : 'This document has no images from the web';
+  }
+
+  // Asks whether to download the document's web images, if it has any. `quiet`:
+  // say nothing when it has none (after Save As, Pack Folder and Import).
+  private async offerWebImages(bytes?: Uint8Array, quiet = false): Promise<void> {
+    const archive = this.currentArchive();
+    if (!archive || !window.mdzipStudio?.fetchWebImage || this.readOnly()) return;
+    try {
+      if (!bytes) {
+        await this.flushWorkspaceEdits();
+        bytes = await this.buildDocumentBytes(archive);
+      }
+      const scan = await scanArchiveWebImages(bytes);
+      if (!scan.urls.length) {
+        if (!quiet) this.statusMessage.set(this.noWebImagesMessage(scan.badges.length));
+        return;
+      }
+      this.webImagesOffer.set({ count: scan.urls.length, badges: scan.badges.length });
+    } catch (error) {
+      if (!quiet) this.statusMessage.set(`Could not read the document: ${error instanceof Error ? error.message : 'unknown error'}`);
+    }
+  }
+
+  confirmWebImagesOffer(): void {
+    this.webImagesOffer.set(null);
+    void this.runWebImageDownload();
+  }
+
+  cancelWebImageDownload(): void {
+    this.webImageRun?.cancel();
+  }
+
+  // Downloads the web images of `source` (default: the open .mdz as it is now)
+  // into it, then reopens the result, unsaved. Undo in the result dialog goes
+  // back to `source`.
+  private async runWebImageDownload(source?: Uint8Array): Promise<void> {
+    const archive = this.currentArchive();
+    const bridge = window.mdzipStudio;
+    if (!archive || !bridge?.fetchWebImage || this.webImageRun) return;
+    let bytes = source;
+    let result: MdzipWebImageDownloadResult;
+    try {
+      if (!bytes) {
+        await this.flushWorkspaceEdits();
+        bytes = await this.buildDocumentBytes(archive);
+      }
+      this.webImagesProgress.set({ done: 0, total: 0 });
+      this.webImageRun = startWebImageDownload(bytes, bridge, {
+        recordSources: this.webImagesRecordSources(),
+        onProgress: (progress) => this.ngZone.run(() => this.webImagesProgress.set(progress)),
+      });
+      result = await this.webImageRun.result;
+    } catch (error) {
+      this.statusMessage.set(`Could not download the images: ${error instanceof Error ? error.message : 'unknown error'}`);
+      return;
+    } finally {
+      this.webImageRun = null;
+      this.webImagesProgress.set(null);
+    }
+    if (result.canceled) {
+      this.statusMessage.set("Download canceled · the document wasn't changed");
+      return;
+    }
+    const name = archive.path ? this.recentFileName(archive.path) : `${this.toSafeFilename(archive.name)}.mdz`;
+    const added = result.added.length;
+    if (added) {
+      this.webImagesUndo = { bytes, name, path: archive.path, dirty: this.isDirty(), navigation: this.navigationActive() };
+      this.isLoading.set(true);
+      await this.yieldForPaint();
+      await this.openDocumentBytes(result.bytes, name, archive.path, false, false, this.navigationActive());
+      this.markUnsavedAfterReload();
+      this.statusMessage.set(`Added ${imageCount(added)} from the web · not saved yet`);
+    }
+    this.webImagesResult.set({
+      summary: webImageResultSummary(result),
+      added,
+      failed: result.failed.map((item) => ({
+        url: item.url,
+        short: shortImageUrl(item.url),
+        reason: webImageFailureText(item.reason, item.status),
+      })),
+      canUndo: added > 0,
+    });
+  }
+
+  async undoWebImageDownload(): Promise<void> {
+    const undo = this.webImagesUndo;
+    this.closeWebImagesResult();
+    if (!undo) return;
+    this.isLoading.set(true);
+    await this.yieldForPaint();
+    await this.openDocumentBytes(undo.bytes, undo.name, undo.path, false, false, undo.navigation);
+    if (undo.dirty) this.markUnsavedAfterReload();
+    else this.markClean();
+    this.statusMessage.set('Undid the image download');
+  }
+
+  closeWebImagesResult(): void {
+    this.webImagesResult.set(null);
+    this.webImagesUndo = null;
   }
 
   chooseMarkdownImageDestination(destination: 'same' | 'subfolder'): void {
@@ -4723,9 +4982,10 @@ export class AppComponent implements OnDestroy {
     return await this.pendingConversionContext?.insertMarkdown(text) ?? false;
   }
 
-  private async convertPendingMarkdownToMdz(revealNav = false): Promise<void> {
+  private async convertPendingMarkdownToMdz(revealNav = false, downloadWebImages = false): Promise<void> {
     const context = this.pendingConversionContext;
     const editor = this.workspaceEditor;
+    let convertedBytes: Uint8Array | null = null;
     try {
       // Capture the current Markdown first so we can embed its loose relative
       // images as archive assets once it becomes an .mdz.
@@ -4752,6 +5012,7 @@ export class AppComponent implements OnDestroy {
       const snapshot = await editor.flush();
       if (snapshot) {
         const bytes = new Uint8Array(await snapshot.bytes.arrayBuffer());
+        convertedBytes = bytes;
         this.archiveService.currentArchive.update((archive) =>
           archive ? { ...archive, path: undefined } : archive
         );
@@ -4778,6 +5039,7 @@ export class AppComponent implements OnDestroy {
     } finally {
       this.clearPendingMarkdownImage();
     }
+    if (downloadWebImages && convertedBytes) await this.runWebImageDownload(convertedBytes);
   }
 
   private markdownImageAlt(fileName: string): string {
