@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Studio opens every common Markdown extension: `.markdown`, `.mdown`, `.mkdn`, `.mkd`, `.mdwn`, `.mdtxt` and `.mdtext` as well as `.md`. On Windows, Studio appears under **Open with** for each, and you can make it the default app for any of them in **Settings → Default apps**. Saving keeps the file's own extension.
+
 ### Fixed
 
 - File Explorer previews `.mdz` files whichever app opens them. Installing another app that opens `.mdz` (SoloMD, for one) could turn Studio's preview off. The installer now also registers the preview where Windows looks for every `.mdz` file, unless another program's preview is already there.

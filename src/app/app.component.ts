@@ -106,6 +106,7 @@ import { documentStylePath, PREVIEW_SCOPE, scopeDocumentStyle } from './core/doc
 import { addImportedWordFiles } from './modules/convert/imported-word';
 import { addConversionNotes } from './modules/convert/conversion-notes';
 import { ConvertTool, ExportChoice, ExportOptions, ExportResult, ImportPick, ImportResult } from './modules/convert/convert-types';
+import { MARKDOWN_DOT_EXTENSIONS, isMarkdownFileName, markdownExtensionOf, withoutDocumentExtension } from './markdown-extensions';
 
 type AssetViewMode = 'tiles' | 'list';
 // A document sent to a reader window: its bytes and name, the title its
@@ -651,7 +652,7 @@ interface ArchiveTreeData {
             <button class="tb-btn" type="button" [title]="needsSave() ? 'Download — you have unsaved changes (' + shortcut('S') + ')' : 'Saved (' + shortcut('S') + ')'" [disabled]="!currentArchive() || !needsSave()" (click)="saveArchive()"><ng-icon name="lucideDownload" size="15" />@if (needsSave()) {<span class="tb-dot"></span>}</button>
           }
         </div>
-        <input #fileInput class="file-input" type="file" accept=".md,.mdz,.json,text/markdown,application/json" (change)="openArchive($event)" />
+        <input #fileInput class="file-input" type="file" accept=".md,.markdown,.mdown,.mkdn,.mkd,.mdwn,.mdtxt,.mdtext,.mdz,.json,text/markdown,application/json" (change)="openArchive($event)" />
         <input #assetInput class="file-input" type="file" multiple accept="image/*,video/*,audio/*,application/pdf,.svg" (change)="onAssetFileSelected($event)" />
         <input #markdownImageInput class="file-input" type="file" accept="image/*,.svg" (change)="onMarkdownImageSelected($event)" />
         <input #folderInput class="file-input" type="file" webkitdirectory (change)="onFolderInputSelected($event)" />
@@ -2944,7 +2945,7 @@ export class AppComponent implements OnDestroy {
     try {
       const [handle] = await (window as any).showOpenFilePicker({
         types: [
-          { description: 'MDZip Documents', accept: { 'application/zip': ['.mdz'], 'text/markdown': ['.md'], 'application/json': ['.json'] } },
+          { description: 'MDZip Documents', accept: { 'application/zip': ['.mdz'], 'text/markdown': [...MARKDOWN_DOT_EXTENSIONS], 'application/json': ['.json'] } },
         ],
         multiple: false,
         excludeAcceptAllOption: false,
@@ -3607,9 +3608,9 @@ export class AppComponent implements OnDestroy {
         // title; only cache a real manifest title (one that differs from it).
         const fallbackName = name.replace(/\.mdz$/i, '');
         if (archive.name && archive.name !== fallbackName) recentTitle = archive.name;
-      } else if (lowerName.endsWith('.md')) {
+      } else if (isMarkdownFileName(lowerName)) {
         const rawContent = new TextDecoder().decode(bytes);
-        const archiveName = name.replace(/\.md$/i, '');
+        const archiveName = withoutDocumentExtension(name);
         // Empty file with a real name → seed a heading from the file name so the
         // user doesn't open onto a blank page (issue #18). The heading is not on
         // disk yet, so headingAutoInserted marks the document as needing a save.
@@ -3710,7 +3711,7 @@ export class AppComponent implements OnDestroy {
         ? {
             ...archive,
             path: filePath ?? archive.path,
-            name: fileName ? fileName.replace(/\.(?:mdz|md)$/i, '') : archive.name,
+            name: fileName ? withoutDocumentExtension(fileName) : archive.name,
           }
         : archive
     );
@@ -3773,7 +3774,8 @@ export class AppComponent implements OnDestroy {
       const bytes = this.latestWorkspaceBytes()
         ?? this.workspaceBytes()
         ?? new TextEncoder().encode(archive.documents[0]?.content ?? '');
-      const defaultName = `${this.toSafeFilename(archive.name)}.md`;
+      // Keep the file's own extension (.mkd stays .mkd); .md for a new one.
+      const defaultName = `${this.toSafeFilename(archive.name)}.${markdownExtensionOf(archive.path)}`;
 
       if (window.mdzipStudio?.saveDocument) {
         const markdownContent = new TextDecoder().decode(bytes);
@@ -3855,7 +3857,7 @@ export class AppComponent implements OnDestroy {
       this.workspaceEditor?.markPersisted();
       this.markClean();
       this.headingAutoInserted.set(false);
-      this.statusMessage.set(`Saved ${archive.name}.md`);
+      this.statusMessage.set(`Saved ${defaultName}`);
       return;
     }
 

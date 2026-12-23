@@ -10,6 +10,7 @@ const { createHash, randomUUID } = require('crypto');
 const { pathToFileURL } = require('url');
 const { documentPathFromArgs } = require('./lib/document-path');
 const { saveDialogFilters } = require('./lib/save-dialog');
+const { MARKDOWN_EXTENSIONS, isMarkdownFile, withoutDocumentExtension } = require('./lib/markdown-extensions');
 const { AI_TOOLS, NODE_URL, aiToolStatus, claudeCodeCommand, nodeStatus, setToolConnected } = require('./lib/ai-tools');
 const { resolveInsidePackFolder } = require('./lib/pack-folder');
 const { planExtract, resolveInsideFolder, existingTargets, writeFilesInto } = require('./lib/extract-files');
@@ -1280,8 +1281,8 @@ ipcMain.handle('mdzip:open-document', async (event) => {
     title: 'Open Document',
     properties: ['openFile'],
     filters: [
-      { name: 'MDZip Documents', extensions: ['mdz', 'md'] },
-      { name: 'Markdown Files', extensions: ['md'] },
+      { name: 'MDZip Documents', extensions: ['mdz', ...MARKDOWN_EXTENSIONS] },
+      { name: 'Markdown Files', extensions: [...MARKDOWN_EXTENSIONS] },
       { name: 'Studio JSON Drafts', extensions: ['json'] },
       { name: 'All Files', extensions: ['*'] },
     ],
@@ -1468,7 +1469,7 @@ ipcMain.handle('mdzip:save-document', async (event, payload) => {
 
   if (payload.saveAs || !filePath) {
     const defaultName = payload.mdzBytes
-      ? payload.defaultName.replace(/\.md$/i, '')
+      ? withoutDocumentExtension(payload.defaultName)
       : payload.defaultName;
     const defaultDirectory = typeof payload.defaultDirectory === 'string' && payload.defaultDirectory
       ? payload.defaultDirectory
@@ -3189,7 +3190,7 @@ ipcMain.handle('mdzip:write-markdown-image', async (event, payload) => {
   if (!state?.documentPath || documentPath !== state.documentPath) {
     throw new Error('The Markdown document path is no longer current.');
   }
-  if (!/\.md$/i.test(documentPath)) {
+  if (!isMarkdownFile(documentPath)) {
     throw new Error('Save the Markdown document before adding a linked image.');
   }
   if (!fileName || fileName === '.' || fileName === '..') {

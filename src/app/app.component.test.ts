@@ -419,6 +419,18 @@ describe('AppComponent', () => {
     expect(component.headingAutoInserted()).toBe(false);
   });
 
+  it('opens every Markdown extension as Markdown, named without its extension', async () => {
+    const app = component as unknown as {
+      openDocumentBytes(bytes: Uint8Array, name: string, filePath?: string, readOnly?: boolean, recordRecent?: boolean): Promise<void>;
+    };
+    for (const fileName of ['plan.markdown', 'plan.mdown', 'plan.mkdn', 'Plan.MKD', 'plan.mdwn', 'plan.mdtxt', 'plan.mdtext']) {
+      await app.openDocumentBytes(new TextEncoder().encode('# Plan\n'), fileName, `C:/docs/${fileName}`, false, false);
+      expect(component.sourceFormat()).toBe('markdown');
+      expect(component.documents()[0]?.content).toBe('# Plan\n');
+      expect(component.currentArchive()?.name.toLowerCase()).toBe('plan');
+    }
+  });
+
   // ── Auto heading from file name for .mdz (issue #19) ─────────────────────
 
   const buildMdz = async (entryText: string, title = 'Draft', mode: 'document' | 'project' = 'document') => {

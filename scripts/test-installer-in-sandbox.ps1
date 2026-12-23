@@ -51,6 +51,8 @@ function CheckInstall {
   Check '.NET 10 Desktop Runtime installed' (Test-Path "$runtimeDir\10.*\WindowsBase.dll")
   Check 'Explorer preview registered' ($null -ne (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\PreviewHandlers' -ErrorAction SilentlyContinue).$clsid)
   Check 'Explorer preview whatever app opens .mdz' ((Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\SystemFileAssociations\.mdz\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}' -ErrorAction SilentlyContinue).'(default)' -eq $clsid)
+  Check 'Open with offers Studio for .mkd' ($null -ne (Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\.mkd\OpenWithProgids' -ErrorAction SilentlyContinue).'MDZip.Studio.Markdown')
+  Check 'Default apps lists Studio for .mdtext' ((Get-ItemProperty -LiteralPath 'HKLM:\Software\MDZip Studio\Capabilities\FileAssociations' -ErrorAction SilentlyContinue).'.mdtext' -eq 'MDZip.Studio.Markdown')
 }
 $script:baseline = @{}
 $script:running = @{}
@@ -118,6 +120,7 @@ Start-Process $rt -ArgumentList '/uninstall /quiet /norestart' -Wait
 Check 'Studio removed' (-not (Test-Path $exe))
 Check 'SystemFileAssociations preview removed' (-not (Test-Path -LiteralPath 'HKLM:\Software\Classes\SystemFileAssociations\.mdz\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}'))
 Check 'runtime removed' (-not (Test-Path "$runtimeDir\10.*\WindowsBase.dll"))
+Check 'Open with no longer offers Studio for .mkd' ($null -eq (Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\.mkd\OpenWithProgids' -ErrorAction SilentlyContinue).'MDZip.Studio.Markdown')
 
 # Run 2: silent, while another runtime install holds Windows Installer.
 Say '== Run 2: silent (/S /allusers /mdzipExplorerIntegration) while Windows Installer is busy for 75 s'

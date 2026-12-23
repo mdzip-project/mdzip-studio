@@ -10,6 +10,32 @@
 !define MDZIP_CAPABILITIES "Software\MDZip Studio\Capabilities"
 !define MDZIP_RUNTIME_URL "https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe"
 
+; The Markdown extensions Studio opens: the ones Windows' Markdown previewers
+; handle. Same list as electron/lib/markdown-extensions.js (a test checks).
+!macro ForEachMarkdownExtension MACRO
+  !insertmacro ${MACRO} ".md"
+  !insertmacro ${MACRO} ".markdown"
+  !insertmacro ${MACRO} ".mdown"
+  !insertmacro ${MACRO} ".mkdn"
+  !insertmacro ${MACRO} ".mkd"
+  !insertmacro ${MACRO} ".mdwn"
+  !insertmacro ${MACRO} ".mdtxt"
+  !insertmacro ${MACRO} ".mdtext"
+!macroend
+
+; List Studio as a candidate for a Markdown extension (no default hijack): it
+; appears under "Open with" and can be chosen in Settings > Default apps.
+!macro AddMarkdownOpenWith EXT
+  WriteRegStr HKLM "Software\Classes\${EXT}\OpenWithProgids" "${MDZIP_MD_PROGID}" ""
+  WriteRegStr HKLM "${MDZIP_CAPABILITIES}\FileAssociations" "${EXT}" "${MDZIP_MD_PROGID}"
+!macroend
+
+; The Capabilities values go with their key; only the OpenWithProgids value
+; is left to remove. The keys stay: other apps may have values in them.
+!macro RemoveMarkdownOpenWith EXT
+  DeleteRegValue HKLM "Software\Classes\${EXT}\OpenWithProgids" "${MDZIP_MD_PROGID}"
+!macroend
+
 !ifndef BUILD_UNINSTALLER
 Var ExplorerIntegrationCheckbox
 Var InstallExplorerIntegration
@@ -266,15 +292,12 @@ FunctionEnd
     WriteRegStr HKLM "Software\Classes\${MDZIP_MD_PROGID}\shell\open\command" "" \
       '$\"$INSTDIR\${APP_EXECUTABLE_FILENAME}$\" $\"%1$\"'
 
-    ; List Studio as a candidate for .md (no default hijack): it appears under
-    ; "Open with" and can be chosen as the default via Settings > Default apps.
-    WriteRegStr HKLM "Software\Classes\.md\OpenWithProgids" "${MDZIP_MD_PROGID}" ""
+    !insertmacro ForEachMarkdownExtension AddMarkdownOpenWith
 
     WriteRegStr HKLM "${MDZIP_CAPABILITIES}" "ApplicationName" "MDZip Studio"
     WriteRegStr HKLM "${MDZIP_CAPABILITIES}" "ApplicationDescription" \
       "Create, edit, validate, and preview MDZip documents."
     WriteRegStr HKLM "${MDZIP_CAPABILITIES}\FileAssociations" ".mdz" "${MDZIP_PROGID}"
-    WriteRegStr HKLM "${MDZIP_CAPABILITIES}\FileAssociations" ".md" "${MDZIP_MD_PROGID}"
     WriteRegStr HKLM "Software\RegisteredApplications" "MDZip Studio" "${MDZIP_CAPABILITIES}"
 
     ${If} $MakeMdDefault == "1"
@@ -304,7 +327,7 @@ FunctionEnd
     DeleteRegKey /ifempty HKLM "Software\Classes\SystemFileAssociations\.mdz"
   ${EndIf}
   DeleteRegValue HKLM "Software\Classes\.mdz\OpenWithProgids" "${MDZIP_PROGID}"
-  DeleteRegValue HKLM "Software\Classes\.md\OpenWithProgids" "${MDZIP_MD_PROGID}"
+  !insertmacro ForEachMarkdownExtension RemoveMarkdownOpenWith
 
   ; Drop the .mdz fallback default only if it still points at Studio.
   ReadRegStr $0 HKLM "Software\Classes\.mdz" ""

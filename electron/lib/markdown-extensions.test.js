@@ -1,0 +1,54 @@
+const fs = require('fs');
+const path = require('path');
+const {
+  MARKDOWN_EXTENSIONS,
+  isMarkdownFile,
+  isDocumentFile,
+  withoutDocumentExtension,
+  markdownExtensionOf,
+} = require('./markdown-extensions');
+
+const root = path.join(__dirname, '..', '..');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+
+describe('markdown extensions', () => {
+  it("are the ones Windows' Markdown previewers handle", () => {
+    expect(MARKDOWN_EXTENSIONS).toEqual(['md', 'markdown', 'mdown', 'mkdn', 'mkd', 'mdwn', 'mdtxt', 'mdtext']);
+  });
+
+  it('are the same in the renderer', () => {
+    const list = /MARKDOWN_EXTENSIONS: readonly string\[\] = \[([^\]]*)\]/.exec(read('src/app/markdown-extensions.ts'))[1];
+    expect(list.split(',').map((item) => item.trim().replace(/'/g, ''))).toEqual(MARKDOWN_EXTENSIONS);
+  });
+
+  it("are the same in the renderer's file input", () => {
+    const accept = /accept="([^"]*)"[^>]*\(change\)="openArchive/.exec(read('src/app/app.component.ts'))[1].split(',');
+    for (const extension of MARKDOWN_EXTENSIONS) expect(accept).toContain(`.${extension}`);
+  });
+
+  it('are the same in the installer', () => {
+    const block = /!macro ForEachMarkdownExtension MACRO([\s\S]*?)!macroend/.exec(read('build/installer.nsh'))[1];
+    const listed = [...block.matchAll(/"\.([a-z]+)"/g)].map((match) => match[1]);
+    expect(listed).toEqual(MARKDOWN_EXTENSIONS);
+  });
+
+  it('tell Markdown from .mdz and other files, whatever the case', () => {
+    expect(isMarkdownFile('C:\\notes\\plan.MKD')).toBe(true);
+    expect(isMarkdownFile('readme.mdtext')).toBe(true);
+    expect(isMarkdownFile('guide.mdz')).toBe(false);
+    expect(isMarkdownFile('notes.txt')).toBe(false);
+    expect(isMarkdownFile('archive.md.zip')).toBe(false);
+    expect(isMarkdownFile(undefined)).toBe(false);
+    expect(isDocumentFile('guide.mdz')).toBe(true);
+    expect(isDocumentFile('notes.mdown')).toBe(true);
+    expect(isDocumentFile('notes.txt')).toBe(false);
+  });
+
+  it('strip and name the extension', () => {
+    expect(withoutDocumentExtension('plan.mkdn')).toBe('plan');
+    expect(withoutDocumentExtension('guide.mdz')).toBe('guide');
+    expect(withoutDocumentExtension('notes.txt')).toBe('notes.txt');
+    expect(markdownExtensionOf('Plan.MKD')).toBe('mkd');
+    expect(markdownExtensionOf('guide.mdz')).toBeNull();
+  });
+});
