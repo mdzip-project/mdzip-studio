@@ -224,7 +224,7 @@ FunctionEnd
     Pop $MarkdownPreviewCheckbox
 
     ${NSD_CreateLabel} 28u 59u 88% 24u \
-      "If another program previews them, such as PowerToys, its preview is the one File Explorer shows."
+      "If another program already previews them, or PowerToys' Markdown preview is on, File Explorer shows that one."
     Pop $0
 
     ; Explorer integration is the recommended default for all-users installs.
