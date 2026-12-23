@@ -33,6 +33,7 @@ An MDZip (`.mdz`) file is a standard ZIP archive with a defined structure: your 
 ## Package parameters
 
 - `/NoExplorerIntegration` - install the app only: no `.mdz` double-click, no File Explorer preview, and no .NET Desktop Runtime needed at run time.
+- `/NoMarkdownPreview` - File Explorer previews `.mdz` files but not Markdown (`.md` and the like).
 - `/MakeMdDefault` - also make MDZip Studio the default app for `.md` files. Windows keeps an existing `.md` default, so this only applies when there is none.
 
 Example: `choco install mdzip-studio --params "/NoExplorerIntegration"`

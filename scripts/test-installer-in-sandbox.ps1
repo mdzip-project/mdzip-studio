@@ -18,6 +18,8 @@
 #      1618) and then succeed.
 # 3. Silent again, as an upgrade, after Studio's switch turned the preview
 #    off: the preview stays off; then a real uninstall forgets that.
+# 4. Silent with /mdzipNoMarkdownPreview, then an upgrade without it: no
+#    Markdown preview either time; a real uninstall forgets that.
 # Both runs log when each process the installer starts begins and ends, so
 # slow steps show up.
 # Results land in result.txt in the work folder this script prints; close the
@@ -45,6 +47,9 @@ function Say($text) { Add-Content -Path $log -Value ("{0:HH:mm:ss} {1}" -f (Get-
 function Check($label, $ok) { Say ($(if ($ok) { 'PASS ' } else { 'FAIL ' }) + $label) }
 $exe = 'C:\Program Files\MDZip Studio\MDZip Studio.exe'
 $clsid = '{CA7A244F-7A83-4B5E-9D7A-9F13EF5E8B3A}'
+$mdClsid = '{5B4B0C7E-2B53-4E43-9C3E-3F7C1A6D2E91}'
+$other = '{6F3A5A7E-9B2C-4D1E-8F0A-2B3C4D5E6F7A}'
+function MdPreview($ext) { (Get-ItemProperty -LiteralPath "HKLM:\Software\Classes\$ext\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}" -ErrorAction SilentlyContinue).'(default)' }
 $runtimeDir = 'C:\Program Files\dotnet\shared\Microsoft.WindowsDesktop.App'
 function CheckInstall {
   Check 'Studio installed for all users' (Test-Path $exe)
@@ -53,6 +58,8 @@ function CheckInstall {
   Check 'Explorer preview whatever app opens .mdz' ((Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\SystemFileAssociations\.mdz\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}' -ErrorAction SilentlyContinue).'(default)' -eq $clsid)
   Check 'Open with offers Studio for .mkd' ($null -ne (Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\.mkd\OpenWithProgids' -ErrorAction SilentlyContinue).'MDZip.Studio.Markdown')
   Check 'Default apps lists Studio for .mdtext' ((Get-ItemProperty -LiteralPath 'HKLM:\Software\MDZip Studio\Capabilities\FileAssociations' -ErrorAction SilentlyContinue).'.mdtext' -eq 'MDZip.Studio.Markdown')
+  Check 'Markdown preview registered' ($null -ne (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\PreviewHandlers' -ErrorAction SilentlyContinue).$mdClsid)
+  Check 'Markdown preview for .md and .mkd' ((MdPreview '.md') -eq $mdClsid -and (MdPreview '.mkd') -eq $mdClsid)
 }
 $script:baseline = @{}
 $script:running = @{}
@@ -121,6 +128,10 @@ Check 'Studio removed' (-not (Test-Path $exe))
 Check 'SystemFileAssociations preview removed' (-not (Test-Path -LiteralPath 'HKLM:\Software\Classes\SystemFileAssociations\.mdz\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}'))
 Check 'runtime removed' (-not (Test-Path "$runtimeDir\10.*\WindowsBase.dll"))
 Check 'Open with no longer offers Studio for .mkd' ($null -eq (Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\.mkd\OpenWithProgids' -ErrorAction SilentlyContinue).'MDZip.Studio.Markdown')
+Check 'Markdown preview removed' ($null -eq (MdPreview '.mkd') -and -not (Test-Path "HKLM:\Software\Classes\CLSID\$mdClsid"))
+# Another program's Markdown preview, for Run 2 to leave alone.
+New-Item -Path "HKLM:\Software\Classes\.markdown\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}" -Force | Out-Null
+Set-Item -LiteralPath "HKLM:\Software\Classes\.markdown\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}" -Value $other
 
 # Run 2: silent, while another runtime install holds Windows Installer.
 Say '== Run 2: silent (/S /allusers /mdzipExplorerIntegration) while Windows Installer is busy for 75 s'
@@ -143,6 +154,7 @@ TrackTick
 Say ("exit code {0}, {1:N0} s; lock holder finished: {2}" -f $p.ExitCode, ((Get-Date) - $start).TotalSeconds, $holder.HasExited)
 Say "runtime installs started by Studio's installer: $($seen.Count) (more than 1 means it waited and retried)"
 CheckInstall
+Check "another program's .markdown preview left alone" ((MdPreview '.markdown') -eq $other)
 
 # Run 3: Studio's switch turned the preview off; an upgrade keeps it off.
 Say '== Run 3: preview turned off in Studio, then an upgrade (silent)'
@@ -161,6 +173,20 @@ Check 'preview handler still registered' (Test-Path "HKLM:\Software\Classes\CLSI
 $un = Get-ChildItem 'C:\Program Files\MDZip Studio' -Filter 'Uninstall*.exe' | Select-Object -First 1
 if ($un) { Start-Process $un.FullName -ArgumentList '/S /allusers' -Wait; Start-Sleep -Seconds 10 }
 Check 'uninstall forgets the off setting' ($null -eq (Get-ItemProperty 'HKLM:\Software\MDZip\Studio' -ErrorAction SilentlyContinue).ExplorerPreview)
+Check "uninstall leaves another program's .markdown preview" ((MdPreview '.markdown') -eq $other)
+
+# Run 4: Markdown previews left out; an upgrade without the switch keeps them out.
+Say '== Run 4: /mdzipNoMarkdownPreview, then an upgrade without it (silent)'
+$p = Start-Process 'C:\pkg\setup.exe' -ArgumentList '/S /allusers /mdzipExplorerIntegration /mdzipNoMarkdownPreview' -PassThru -Wait
+Say "exit code $($p.ExitCode)"
+Check 'no Markdown preview' ($null -eq (MdPreview '.md') -and -not (Test-Path "HKLM:\Software\Classes\CLSID\$mdClsid"))
+Check '.mdz preview still there' ((Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\SystemFileAssociations\.mdz\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}' -ErrorAction SilentlyContinue).'(default)' -eq $clsid)
+$p = Start-Process 'C:\pkg\setup.exe' -ArgumentList '/S /allusers /mdzipExplorerIntegration' -PassThru -Wait
+Check 'still no Markdown preview after the upgrade' ($null -eq (MdPreview '.md'))
+Check 'Markdown off setting kept' ((Get-ItemProperty 'HKLM:\Software\MDZip\Studio' -ErrorAction SilentlyContinue).MarkdownPreview -eq 'off')
+$un = Get-ChildItem 'C:\Program Files\MDZip Studio' -Filter 'Uninstall*.exe' | Select-Object -First 1
+if ($un) { Start-Process $un.FullName -ArgumentList '/S /allusers' -Wait; Start-Sleep -Seconds 10 }
+Check 'uninstall forgets the Markdown off setting' ($null -eq (Get-ItemProperty 'HKLM:\Software\MDZip\Studio' -ErrorAction SilentlyContinue).MarkdownPreview)
 Say 'done'
 '@ | Set-Content (Join-Path $work 'run.ps1') -Encoding utf8
 

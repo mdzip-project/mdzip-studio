@@ -3,6 +3,9 @@
 !include "x64.nsh"
 
 !define MDZIP_CLSID "{CA7A244F-7A83-4B5E-9D7A-9F13EF5E8B3A}"
+; The preview handler's class for plain Markdown files: a class of its own, so
+; Markdown never gets .mdz behaviour.
+!define MDZIP_MD_CLSID "{5B4B0C7E-2B53-4E43-9C3E-3F7C1A6D2E91}"
 !define MDZIP_PREVIEW_IID "{8895b1c6-b41f-4c1c-a562-0D564250836F}"
 !define MDZIP_PROGID "MDZip.Studio.Document"
 ; Separate ProgID for .md so plain Markdown does NOT inherit the .mdz preview handler.
@@ -36,11 +39,32 @@
   DeleteRegValue HKLM "Software\Classes\${EXT}\OpenWithProgids" "${MDZIP_MD_PROGID}"
 !macroend
 
+; Studio's Markdown preview for an extension, unless another program's
+; preview is already registered for it machine-wide. (A per-user one, such
+; as PowerToys', wins over this anyway.)
+!macro AddMarkdownPreview EXT
+  ReadRegStr $0 HKLM "Software\Classes\${EXT}\ShellEx\${MDZIP_PREVIEW_IID}" ""
+  ${If} $0 == ""
+  ${OrIf} $0 == "${MDZIP_MD_CLSID}"
+    WriteRegStr HKLM "Software\Classes\${EXT}\ShellEx\${MDZIP_PREVIEW_IID}" "" "${MDZIP_MD_CLSID}"
+  ${EndIf}
+!macroend
+
+!macro RemoveMarkdownPreview EXT
+  ReadRegStr $0 HKLM "Software\Classes\${EXT}\ShellEx\${MDZIP_PREVIEW_IID}" ""
+  ${If} $0 == "${MDZIP_MD_CLSID}"
+    DeleteRegKey HKLM "Software\Classes\${EXT}\ShellEx\${MDZIP_PREVIEW_IID}"
+    DeleteRegKey /ifempty HKLM "Software\Classes\${EXT}\ShellEx"
+  ${EndIf}
+!macroend
+
 !ifndef BUILD_UNINSTALLER
 Var ExplorerIntegrationCheckbox
 Var InstallExplorerIntegration
 Var MakeMdDefaultCheckbox
 Var MakeMdDefault
+Var MarkdownPreviewCheckbox
+Var MarkdownPreview
 
 Function CustomizeInstallScopePage
   FindWindow $0 "#32770" "" $HWNDPARENT
@@ -149,6 +173,15 @@ FunctionEnd
 !macro customInit
   StrCpy $InstallExplorerIntegration "0"
   StrCpy $MakeMdDefault "0"
+  ; Markdown previews come with Explorer integration unless turned off, here
+  ; (/mdzipNoMarkdownPreview) or by unchecking them in an earlier install.
+  StrCpy $MarkdownPreview "1"
+  SetRegView 64
+  ReadRegStr $R1 HKLM "Software\MDZip\Studio" "MarkdownPreview"
+  ${If} $R1 == "off"
+    StrCpy $MarkdownPreview "0"
+  ${EndIf}
+  SetRegView lastused
   ${GetParameters} $R0
   ${GetOptions} $R0 "/mdzipExplorerIntegration" $R1
   ${IfNot} ${Errors}
@@ -157,6 +190,10 @@ FunctionEnd
   ${GetOptions} $R0 "/mdzipMakeMdDefault" $R1
   ${IfNot} ${Errors}
     StrCpy $MakeMdDefault "1"
+  ${EndIf}
+  ${GetOptions} $R0 "/mdzipNoMarkdownPreview" $R1
+  ${IfNot} ${Errors}
+    StrCpy $MarkdownPreview "0"
   ${EndIf}
 !macroend
 
@@ -177,16 +214,21 @@ FunctionEnd
       Abort
     ${EndIf}
 
-    ${NSD_CreateLabel} 0 0 100% 28u \
-      "Choose whether MDZip Studio should integrate with Windows Explorer."
-    Pop $0
-
-    ${NSD_CreateCheckbox} 0 38u 100% 14u \
+    ${NSD_CreateCheckbox} 0 0 100% 14u \
       "Install Windows Explorer integration"
     Pop $ExplorerIntegrationCheckbox
+    ${NSD_OnClick} $ExplorerIntegrationCheckbox ExplorerIntegrationClicked
 
-    ${NSD_CreateLabel} 14u 58u 94% 24u \
-      "Adds .mdz and .md file registration and Explorer previews. Installs the Microsoft .NET 10 Desktop Runtime if needed."
+    ${NSD_CreateLabel} 14u 15u 94% 24u \
+      "Adds .mdz and Markdown file registration and previews of .mdz files. Installs the Microsoft .NET 10 Desktop Runtime if needed."
+    Pop $0
+
+    ${NSD_CreateCheckbox} 14u 44u 94% 14u \
+      "Preview Markdown files too (.md, .markdown and the like)"
+    Pop $MarkdownPreviewCheckbox
+
+    ${NSD_CreateLabel} 28u 59u 88% 24u \
+      "If another program previews them, such as PowerToys, its preview is the one File Explorer shows."
     Pop $0
 
     ${NSD_CreateCheckbox} 0 88u 100% 14u \
@@ -204,7 +246,22 @@ FunctionEnd
     ; Changing the .md default is opt-in (left unchecked by default).
     StrCpy $MakeMdDefault "0"
 
+    ${If} $MarkdownPreview == "1"
+      ${NSD_Check} $MarkdownPreviewCheckbox
+    ${EndIf}
+
     nsDialogs::Show
+  FunctionEnd
+
+  ; Markdown previews are part of Explorer integration.
+  Function ExplorerIntegrationClicked
+    Pop $0
+    ${NSD_GetState} $ExplorerIntegrationCheckbox $0
+    ${If} $0 == ${BST_CHECKED}
+      EnableWindow $MarkdownPreviewCheckbox 1
+    ${Else}
+      EnableWindow $MarkdownPreviewCheckbox 0
+    ${EndIf}
   FunctionEnd
 
   Function ExplorerIntegrationPageLeave
@@ -220,6 +277,13 @@ FunctionEnd
       StrCpy $MakeMdDefault "1"
     ${Else}
       StrCpy $MakeMdDefault "0"
+    ${EndIf}
+
+    ${NSD_GetState} $MarkdownPreviewCheckbox $0
+    ${If} $0 == ${BST_CHECKED}
+      StrCpy $MarkdownPreview "1"
+    ${Else}
+      StrCpy $MarkdownPreview "0"
     ${EndIf}
   FunctionEnd
 
@@ -254,6 +318,26 @@ FunctionEnd
 
     WriteRegStr HKLM "Software\Classes\AppID\${MDZIP_CLSID}" "" "MDZip Preview Handler"
     WriteRegStr HKLM "Software\Classes\AppID\${MDZIP_CLSID}" "DllSurrogate" "Prevhost.exe"
+
+    ; Markdown previews: the same DLL, its own class and AppID (one preview
+    ; host process per class). Remembered when turned off, so an upgrade,
+    ; silent or not, keeps them off; a real uninstall forgets it.
+    ${If} $MarkdownPreview == "1"
+      DeleteRegValue HKLM "Software\MDZip\Studio" "MarkdownPreview"
+      WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_MD_CLSID}" "" "MDZip Markdown Preview Handler"
+      WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_MD_CLSID}" "AppID" "${MDZIP_MD_CLSID}"
+      WriteRegDWORD HKLM "Software\Classes\CLSID\${MDZIP_MD_CLSID}" "DisableLowILProcessIsolation" 1
+      WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_MD_CLSID}\InprocServer32" "" \
+        "$INSTDIR\resources\preview-handler\mdz.WinPrev.comhost.dll"
+      WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_MD_CLSID}\InprocServer32" "ThreadingModel" "Apartment"
+      WriteRegStr HKLM "Software\Classes\AppID\${MDZIP_MD_CLSID}" "" "MDZip Markdown Preview Handler"
+      WriteRegStr HKLM "Software\Classes\AppID\${MDZIP_MD_CLSID}" "DllSurrogate" "Prevhost.exe"
+      WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\PreviewHandlers" \
+        "${MDZIP_MD_CLSID}" "MDZip Markdown Preview Handler"
+      !insertmacro ForEachMarkdownExtension AddMarkdownPreview
+    ${Else}
+      WriteRegStr HKLM "Software\MDZip\Studio" "MarkdownPreview" "off"
+    ${EndIf}
 
     ; Studio's Help > System Integration can turn the preview off for
     ; everyone; it records that here, and an upgrade keeps it off (the
@@ -369,6 +453,17 @@ FunctionEnd
     DeleteRegKey HKLM "Software\Classes\CLSID\${MDZIP_CLSID}"
     DeleteRegKey HKLM "Software\Classes\AppID\${MDZIP_CLSID}"
   ${EndIf}
+
+  !insertmacro ForEachMarkdownExtension RemoveMarkdownPreview
+  ReadRegStr $0 HKLM "Software\Microsoft\Windows\CurrentVersion\PreviewHandlers" "${MDZIP_MD_CLSID}"
+  ${If} $0 == "MDZip Markdown Preview Handler"
+    DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\PreviewHandlers" "${MDZIP_MD_CLSID}"
+  ${EndIf}
+  ReadRegStr $0 HKLM "Software\Classes\CLSID\${MDZIP_MD_CLSID}\InprocServer32" ""
+  ${If} $0 == "$INSTDIR\resources\preview-handler\mdz.WinPrev.comhost.dll"
+    DeleteRegKey HKLM "Software\Classes\CLSID\${MDZIP_MD_CLSID}"
+    DeleteRegKey HKLM "Software\Classes\AppID\${MDZIP_MD_CLSID}"
+  ${EndIf}
 !macroend
 
 !macro customUnInstall
@@ -378,6 +473,7 @@ FunctionEnd
   ; A real uninstall forgets the preview's on/off setting; an upgrade keeps it.
   ${IfNot} ${isUpdated}
     DeleteRegValue HKLM "Software\MDZip\Studio" "ExplorerPreview"
+    DeleteRegValue HKLM "Software\MDZip\Studio" "MarkdownPreview"
     DeleteRegKey /ifempty HKLM "Software\MDZip\Studio"
     DeleteRegKey /ifempty HKLM "Software\MDZip"
   ${EndIf}
