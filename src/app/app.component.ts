@@ -1172,7 +1172,7 @@ interface ArchiveTreeData {
 
     <p-dialog header="Default Markdown editor" [visible]="mdDefaultPromptOpen()" (visibleChange)="mdDefaultPromptOpen.set($event)" [modal]="true" [closable]="!mdDefaultBusy()" [style]="{ width: 'min(92vw, 460px)' }">
       <div class="dialog-form">
-        <p>Make MDZip Studio the default app for opening <strong>.md</strong> files? Windows will ask you to confirm the choice.</p>
+        <p>Make MDZip Studio the default app for Markdown files: <strong>.md</strong>, <strong>.markdown</strong> and the like? Windows only lets you choose that yourself, so <strong>Set as Default</strong> opens the place to do it.</p>
       </div>
       <ng-template pTemplate="footer">
         <p-button label="Not now" severity="secondary" [text]="true" [disabled]="mdDefaultBusy()" (onClick)="dismissMarkdownDefaultPrompt()" />
@@ -2556,7 +2556,7 @@ export class AppComponent implements OnDestroy {
         status.isDefault
           ? 'MDZip Studio is now the default for .md files'
           : status.openedSettings
-            ? 'In Settings, click .md and choose MDZip Studio'
+            ? 'In Settings, click each Markdown file type (.md, .markdown and so on) and choose MDZip Studio'
             : 'You can set the default anytime from Help'
       );
     } catch {

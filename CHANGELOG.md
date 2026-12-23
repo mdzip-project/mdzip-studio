@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Studio opens every common Markdown extension: `.markdown`, `.mdown`, `.mkdn`, `.mkd`, `.mdwn`, `.mdtxt` and `.mdtext` as well as `.md`. On Windows, Studio appears under **Open with** for each, and you can make it the default app for any of them in **Settings → Default apps**. Saving keeps the file's own extension.
 - File Explorer previews Markdown files as well as `.mdz`: `.md` and the other extensions above, with the pictures beside them. It's the installer's new **Preview Markdown files too** option, on by default with Windows Explorer integration (`/mdzipNoMarkdownPreview` for a silent install, `/NoMarkdownPreview` with Chocolatey). Where another program's Markdown preview is set up for everyone, Studio leaves it in place. PowerToys' Markdown preview, while it's on, is the one File Explorer shows.
 
+### Removed
+
+- The installer's **Make MDZip Studio the default editor for .md files** option. Windows doesn't let an installer choose the default app, so it almost never did anything; Studio already offers, the first time it starts, to open the place where you choose it. `/mdzipMakeMdDefault` (Chocolatey: `/MakeMdDefault`) is still accepted, and does nothing.
+
 ### Fixed
 
 - File Explorer previews `.mdz` files whichever app opens them. Installing another app that opens `.mdz` (SoloMD, for one) could turn Studio's preview off. The installer now also registers the preview where Windows looks for every `.mdz` file, unless another program's preview is already there.

@@ -3,7 +3,6 @@ $ErrorActionPreference = 'Stop'
 $pp = Get-PackageParameters
 $silentArgs = '/S /allusers'
 if (-not $pp['NoExplorerIntegration']) { $silentArgs += ' /mdzipExplorerIntegration' }
-if ($pp['MakeMdDefault']) { $silentArgs += ' /mdzipMakeMdDefault' }
 if ($pp['NoMarkdownPreview']) { $silentArgs += ' /mdzipNoMarkdownPreview' }
 
 $packageArgs = @{

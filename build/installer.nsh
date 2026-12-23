@@ -61,8 +61,6 @@
 !ifndef BUILD_UNINSTALLER
 Var ExplorerIntegrationCheckbox
 Var InstallExplorerIntegration
-Var MakeMdDefaultCheckbox
-Var MakeMdDefault
 Var MarkdownPreviewCheckbox
 Var MarkdownPreview
 
@@ -172,7 +170,6 @@ FunctionEnd
 
 !macro customInit
   StrCpy $InstallExplorerIntegration "0"
-  StrCpy $MakeMdDefault "0"
   ; Markdown previews come with Explorer integration unless turned off, here
   ; (/mdzipNoMarkdownPreview) or by unchecking them in an earlier install.
   StrCpy $MarkdownPreview "1"
@@ -187,10 +184,9 @@ FunctionEnd
   ${IfNot} ${Errors}
     StrCpy $InstallExplorerIntegration "1"
   ${EndIf}
-  ${GetOptions} $R0 "/mdzipMakeMdDefault" $R1
-  ${IfNot} ${Errors}
-    StrCpy $MakeMdDefault "1"
-  ${EndIf}
+  ; /mdzipMakeMdDefault, from older scripts, is accepted and ignored: Windows
+  ; doesn't let an installer choose the default app. Studio offers to open
+  ; the place to choose it on first run.
   ${GetOptions} $R0 "/mdzipNoMarkdownPreview" $R1
   ${IfNot} ${Errors}
     StrCpy $MarkdownPreview "0"
@@ -231,20 +227,9 @@ FunctionEnd
       "If another program previews them, such as PowerToys, its preview is the one File Explorer shows."
     Pop $0
 
-    ${NSD_CreateCheckbox} 0 88u 100% 14u \
-      "Make MDZip Studio the default editor for .md files"
-    Pop $MakeMdDefaultCheckbox
-
-    ${NSD_CreateLabel} 14u 104u 94% 28u \
-      "Optional. Windows protects an existing .md default, so this applies only when .md has no current default; otherwise confirm via Open with > Always or Settings > Default apps."
-    Pop $0
-
     ; Explorer integration is the recommended default for all-users installs.
     StrCpy $InstallExplorerIntegration "1"
     ${NSD_Check} $ExplorerIntegrationCheckbox
-
-    ; Changing the .md default is opt-in (left unchecked by default).
-    StrCpy $MakeMdDefault "0"
 
     ${If} $MarkdownPreview == "1"
       ${NSD_Check} $MarkdownPreviewCheckbox
@@ -270,13 +255,6 @@ FunctionEnd
       StrCpy $InstallExplorerIntegration "1"
     ${Else}
       StrCpy $InstallExplorerIntegration "0"
-    ${EndIf}
-
-    ${NSD_GetState} $MakeMdDefaultCheckbox $0
-    ${If} $0 == ${BST_CHECKED}
-      StrCpy $MakeMdDefault "1"
-    ${Else}
-      StrCpy $MakeMdDefault "0"
     ${EndIf}
 
     ${NSD_GetState} $MarkdownPreviewCheckbox $0
@@ -384,14 +362,6 @@ FunctionEnd
     WriteRegStr HKLM "${MDZIP_CAPABILITIES}\FileAssociations" ".mdz" "${MDZIP_PROGID}"
     WriteRegStr HKLM "Software\RegisteredApplications" "MDZip Studio" "${MDZIP_CAPABILITIES}"
 
-    ${If} $MakeMdDefault == "1"
-      ; Best-effort per-user default. Windows 10/11 protects an existing .md
-      ; UserChoice, so this only takes effect when .md has no current default.
-      ; In all-users (elevated) installs HKCU is the setup account's hive, so
-      ; the end user may still need to confirm via Open with > Always.
-      WriteRegStr HKCU "Software\Classes\.md" "" "${MDZIP_MD_PROGID}"
-    ${EndIf}
-
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\PreviewHandlers" \
       "${MDZIP_CLSID}" "MDZip Preview Handler"
   ${EndIf}
@@ -419,8 +389,8 @@ FunctionEnd
     DeleteRegValue HKLM "Software\Classes\.mdz" ""
   ${EndIf}
 
-  ; Drop the .md default only if it still points at Studio (don't clobber a
-  ; choice the user later made for another editor). The Capabilities key, and
+  ; Earlier versions could set this .md default; drop it only if it still
+  ; points at Studio (don't clobber a choice made later for another editor). The Capabilities key, and
   ; its .md/.mdz FileAssociations values, are removed with the key below.
   ReadRegStr $0 HKCU "Software\Classes\.md" ""
   ${If} $0 == "${MDZIP_MD_PROGID}"
