@@ -41,7 +41,7 @@ const {
   choosePython,
   usesPip,
   setOutlookAllowed,
-  setPreviewForUser,
+  setPreviewForEveryone,
   STUDIO_PACKAGES,
   studioInstallPaths,
   studioInstallStatus,
@@ -2251,11 +2251,14 @@ ipcMain.handle('mdzip:system-integration-action', async (event, payload) => {
         return { ok: true };
       case 'preview-off':
       case 'preview-on':
-        // Per user only: HKCU overrides hide the machine-wide handler for this
-        // account. Turning it off for everyone is the installer's option.
+        // For everyone on the computer: File Explorer ignores per-user preview
+        // entries, so this changes the machine-wide ones, as an administrator.
         if (process.platform !== 'win32') return { ok: false, error: 'Windows only.' };
-        await setPreviewForUser(createRegistry((file, args) => runProcess(file, args)), action === 'preview-on');
-        return { ok: true };
+        return await setPreviewForEveryone({
+          reg: createRegistry((file, args) => runProcess(file, args)),
+          run: (file, args) => runProcess(file, args, { timeout: 5 * 60 * 1000 }),
+          tmpdir: os.tmpdir(),
+        }, action === 'preview-on');
       case 'install-helper': {
         const helper = HELPER_PROGRAMS.find((candidate) => candidate.id === payload?.id);
         // Picked from the Install menu: that package manager, if this helper

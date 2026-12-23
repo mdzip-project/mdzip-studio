@@ -229,15 +229,21 @@ FunctionEnd
     WriteRegStr HKLM "Software\Classes\AppID\${MDZIP_CLSID}" "" "MDZip Preview Handler"
     WriteRegStr HKLM "Software\Classes\AppID\${MDZIP_CLSID}" "DllSurrogate" "Prevhost.exe"
 
-    WriteRegStr HKLM "Software\Classes\.mdz\ShellEx\${MDZIP_PREVIEW_IID}" "" "${MDZIP_CLSID}"
-    ; Also where Windows looks whichever app is the default for .mdz: another
-    ; app that takes over .mdz can replace the .mdz key, ShellEx and all, and
-    ; Studio's file type is only consulted while Studio is the default. Left
-    ; alone if another program's preview is already there.
-    ReadRegStr $0 HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx\${MDZIP_PREVIEW_IID}" ""
-    ${If} $0 == ""
-    ${OrIf} $0 == "${MDZIP_CLSID}"
-      WriteRegStr HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx\${MDZIP_PREVIEW_IID}" "" "${MDZIP_CLSID}"
+    ; Studio's Help > System Integration can turn the preview off for
+    ; everyone; it records that here, and an upgrade keeps it off (the
+    ; entries themselves are removed by the old version's uninstaller).
+    ReadRegStr $1 HKLM "Software\MDZip\Studio" "ExplorerPreview"
+    ${If} $1 != "off"
+      WriteRegStr HKLM "Software\Classes\.mdz\ShellEx\${MDZIP_PREVIEW_IID}" "" "${MDZIP_CLSID}"
+      ; Also where Windows looks whichever app is the default for .mdz: another
+      ; app that takes over .mdz can replace the .mdz key, ShellEx and all, and
+      ; Studio's file type is only consulted while Studio is the default. Left
+      ; alone if another program's preview is already there.
+      ReadRegStr $0 HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx\${MDZIP_PREVIEW_IID}" ""
+      ${If} $0 == ""
+      ${OrIf} $0 == "${MDZIP_CLSID}"
+        WriteRegStr HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx\${MDZIP_PREVIEW_IID}" "" "${MDZIP_CLSID}"
+      ${EndIf}
     ${EndIf}
     WriteRegStr HKLM "Software\Classes\.mdz\OpenWithProgids" "${MDZIP_PROGID}" ""
     ; System fallback default for .mdz (our own extension, no incumbent to
@@ -247,7 +253,9 @@ FunctionEnd
     WriteRegStr HKLM "Software\Classes\${MDZIP_PROGID}" "" "MDZip Document"
     WriteRegStr HKLM "Software\Classes\${MDZIP_PROGID}\DefaultIcon" "" \
       "$INSTDIR\resources\file-icons\mdz.ico"
-    WriteRegStr HKLM "Software\Classes\${MDZIP_PROGID}\ShellEx\${MDZIP_PREVIEW_IID}" "" "${MDZIP_CLSID}"
+    ${If} $1 != "off"
+      WriteRegStr HKLM "Software\Classes\${MDZIP_PROGID}\ShellEx\${MDZIP_PREVIEW_IID}" "" "${MDZIP_CLSID}"
+    ${EndIf}
     WriteRegStr HKLM "Software\Classes\${MDZIP_PROGID}\shell\open\command" "" \
       '$\"$INSTDIR\${APP_EXECUTABLE_FILENAME}$\" $\"%1$\"'
 
@@ -344,6 +352,12 @@ FunctionEnd
   SetRegView 64
   nsExec::ExecToLog 'taskkill /F /IM prevhost.exe'
   !insertmacro RemoveExplorerIntegration
+  ; A real uninstall forgets the preview's on/off setting; an upgrade keeps it.
+  ${IfNot} ${isUpdated}
+    DeleteRegValue HKLM "Software\MDZip\Studio" "ExplorerPreview"
+    DeleteRegKey /ifempty HKLM "Software\MDZip\Studio"
+    DeleteRegKey /ifempty HKLM "Software\MDZip"
+  ${EndIf}
 
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend

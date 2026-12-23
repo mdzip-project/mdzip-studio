@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - File Explorer previews `.mdz` files whichever app opens them. Installing another app that opens `.mdz` (SoloMD, for one) could turn Studio's preview off. The installer now also registers the preview where Windows looks for every `.mdz` file, unless another program's preview is already there.
+- Turning off File Explorer previews in **Help → System Integration** works again. It only hid them for you, and current Windows 11 ignores that, so it now turns them off (or back on) for everyone on the computer, after Windows asks for an administrator's permission. Upgrading Studio keeps them off.
 
 ## [1.10.0] - 2026-12-20
 

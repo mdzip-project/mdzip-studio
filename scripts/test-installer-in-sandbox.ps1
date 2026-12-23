@@ -16,6 +16,8 @@
 #      for 75 seconds, as a running install does). That is the "killed
 #      installer left msiexec behind" case: the installer must wait (error
 #      1618) and then succeed.
+# 3. Silent again, as an upgrade, after Studio's switch turned the preview
+#    off: the preview stays off; then a real uninstall forgets that.
 # Both runs log when each process the installer starts begins and ends, so
 # slow steps show up.
 # Results land in result.txt in the work folder this script prints; close the
@@ -138,6 +140,24 @@ TrackTick
 Say ("exit code {0}, {1:N0} s; lock holder finished: {2}" -f $p.ExitCode, ((Get-Date) - $start).TotalSeconds, $holder.HasExited)
 Say "runtime installs started by Studio's installer: $($seen.Count) (more than 1 means it waited and retried)"
 CheckInstall
+
+# Run 3: Studio's switch turned the preview off; an upgrade keeps it off.
+Say '== Run 3: preview turned off in Studio, then an upgrade (silent)'
+$iid = '{8895b1c6-b41f-4c1c-a562-0d564250836f}'
+$previewKeys = @(".mdz\ShellEx\$iid", "MDZip.Studio.Document\ShellEx\$iid", "SystemFileAssociations\.mdz\ShellEx\$iid") |
+  ForEach-Object { "HKLM:\Software\Classes\$_" }
+foreach ($key in $previewKeys) { Remove-Item -LiteralPath $key -Force -ErrorAction SilentlyContinue }
+New-Item -Path 'HKLM:\Software\MDZip\Studio' -Force | Out-Null
+Set-ItemProperty -Path 'HKLM:\Software\MDZip\Studio' -Name ExplorerPreview -Value off
+$p = Start-Process 'C:\pkg\setup.exe' -ArgumentList '/S /allusers /mdzipExplorerIntegration' -PassThru -Wait
+Say "exit code $($p.ExitCode)"
+Check 'Studio installed for all users' (Test-Path $exe)
+Check 'preview still off after the upgrade' (-not ($previewKeys | Where-Object { Test-Path -LiteralPath $_ }))
+Check 'off setting kept' ((Get-ItemProperty 'HKLM:\Software\MDZip\Studio' -ErrorAction SilentlyContinue).ExplorerPreview -eq 'off')
+Check 'preview handler still registered' (Test-Path "HKLM:\Software\Classes\CLSID\$clsid\InprocServer32")
+$un = Get-ChildItem 'C:\Program Files\MDZip Studio' -Filter 'Uninstall*.exe' | Select-Object -First 1
+if ($un) { Start-Process $un.FullName -ArgumentList '/S /allusers' -Wait; Start-Sleep -Seconds 10 }
+Check 'uninstall forgets the off setting' ($null -eq (Get-ItemProperty 'HKLM:\Software\MDZip\Studio' -ErrorAction SilentlyContinue).ExplorerPreview)
 Say 'done'
 '@ | Set-Content (Join-Path $work 'run.ps1') -Encoding utf8
 

@@ -1,3 +1,5 @@
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const {
   HELPER_PROGRAMS,
@@ -37,9 +39,11 @@ const {
   parseRegValues,
   parseVersion,
   previewHandlerStatus,
-  previewOverrideKeys,
+  previewMachineChanges,
+  setPreviewForEveryone,
+  clearUserPreviewOverrides,
+  regFileFor,
   setOutlookAllowed,
-  setPreviewForUser,
   STUDIO_PACKAGES,
   studioInstallPaths,
   studioInstallStatus,
@@ -205,30 +209,18 @@ describe('previewHandlerStatus', () => {
     expect(await base(reg)).toEqual({ state: 'installed', other: null });
   });
 
-  it('turns off for this user only, and back on without a trace', async () => {
-    const reg = fakeRegistry({
-      [handlerKey]: { '': MDZ_PREVIEW_CLSID },
-      [serverKey]: { '': dll },
-      // A per-user setting that was already there and must survive.
-      'HKCU\\Software\\Classes\\.mdz\\OpenWithProgids': { 'MDZip.Studio.Document': '' },
-    });
-    expect((await base(reg)).state).toBe('installed');
-
-    await setPreviewForUser(reg, false);
-    expect(await base(reg)).toEqual({ state: 'off-for-user', other: null });
-    for (const key of previewOverrideKeys()) expect(await reg.read(key, null)).toBe('');
-    // The machine-wide registration is untouched.
-    expect(await reg.read(handlerKey, null)).toBe(MDZ_PREVIEW_CLSID);
-
-    await setPreviewForUser(reg, true);
-    expect((await base(reg)).state).toBe('installed');
-    expect(await reg.keyExists('HKCU\\Software\\Classes\\MDZip.Studio.Document')).toBe(false);
-    expect(await reg.keyExists('HKCU\\Software\\Classes\\.mdz\\ShellEx')).toBe(false);
-    expect(await reg.read('HKCU\\Software\\Classes\\.mdz\\OpenWithProgids', 'MDZip.Studio.Document')).toBe('');
-  });
-
   const systemKey = `HKLM\\Software\\Classes\\SystemFileAssociations\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`;
-  const userSystemKey = `HKCU\\Software\\Classes\\SystemFileAssociations\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`;
+  const progIdKey = `HKLM\\Software\\Classes\\MDZip.Studio.Document\\ShellEx\\${PREVIEW_HANDLER_IID}`;
+  const OTHER = '{6F3A5A7E-9B2C-4D1E-8F0A-2B3C4D5E6F7A}';
+  // What `reg import` of the changes does, on the fake registry.
+  const apply = async (reg, changes) => {
+    for (const { key, name, value } of changes) {
+      if (value === null && name) await reg.deleteValue(key, name);
+      else if (value === null) await reg.deleteKey(key);
+      else await reg.writeString(key, name ?? null, value);
+    }
+  };
+  const setting = { key: 'HKLM\\Software\\MDZip\\Studio', name: 'ExplorerPreview' };
 
   it('is installed from SystemFileAssociations when another app replaced the .mdz key', async () => {
     const reg = fakeRegistry({ [systemKey]: { '': MDZ_PREVIEW_CLSID }, [serverKey]: { '': dll } });
@@ -237,38 +229,128 @@ describe('previewHandlerStatus', () => {
 
   it("is another program's when the .mdz key names it, whatever SystemFileAssociations says", async () => {
     const reg = fakeRegistry({
-      [handlerKey]: { '': '{6F3A5A7E-9B2C-4D1E-8F0A-2B3C4D5E6F7A}' },
+      [handlerKey]: { '': OTHER },
       [systemKey]: { '': MDZ_PREVIEW_CLSID },
       [serverKey]: { '': dll },
     });
-    expect(await base(reg)).toEqual({ state: 'other', handler: '{6F3A5A7E-9B2C-4D1E-8F0A-2B3C4D5E6F7A}' });
+    expect(await base(reg)).toEqual({ state: 'other', handler: OTHER });
   });
 
-  it("turns Studio's SystemFileAssociations entry off for this user too, and back on", async () => {
+  it('turns off for everyone by removing its entries, and back on', async () => {
     const reg = fakeRegistry({
       [handlerKey]: { '': MDZ_PREVIEW_CLSID },
+      [progIdKey]: { '': MDZ_PREVIEW_CLSID },
       [systemKey]: { '': MDZ_PREVIEW_CLSID },
       [serverKey]: { '': dll },
+      'HKLM\\Software\\Classes\\MDZip.Studio.Document': { '': 'MDZip Document' },
     });
-    await setPreviewForUser(reg, false);
-    expect(await base(reg)).toEqual({ state: 'off-for-user', other: null });
-    expect(await reg.read(userSystemKey, null)).toBe('');
-    expect(await reg.read(systemKey, null)).toBe(MDZ_PREVIEW_CLSID);
+    const off = await previewMachineChanges(reg, false);
+    expect(off).toEqual([
+      { key: handlerKey, value: null },
+      { key: progIdKey, value: null },
+      { key: systemKey, value: null },
+      { ...setting, value: 'off' },
+    ]);
+    await apply(reg, off);
+    // Still registered, so it reads as off, not as missing.
+    expect(await base(reg)).toEqual({ state: 'off', other: null });
+    expect(await previewMachineChanges(reg, false)).toEqual([]);
 
-    await setPreviewForUser(reg, true);
-    expect((await base(reg)).state).toBe('installed');
-    expect(await reg.keyExists('HKCU\\Software\\Classes\\SystemFileAssociations\\.mdz')).toBe(false);
+    const on = await previewMachineChanges(reg, true);
+    expect(on.map((change) => change.value)).toEqual([MDZ_PREVIEW_CLSID, MDZ_PREVIEW_CLSID, MDZ_PREVIEW_CLSID, null]);
+    expect(on[3]).toEqual({ ...setting, value: null });
+    await apply(reg, on);
+    expect(await base(reg)).toEqual({ state: 'installed', other: null });
+    expect(await previewMachineChanges(reg, true)).toEqual([]);
   });
 
-  it("leaves another program's SystemFileAssociations preview alone when turning Studio's off", async () => {
+  it("leaves another program's SystemFileAssociations preview alone, and names it while Studio's is off", async () => {
     const reg = fakeRegistry({
       [handlerKey]: { '': MDZ_PREVIEW_CLSID },
       [serverKey]: { '': dll },
-      [systemKey]: { '': '{6F3A5A7E-9B2C-4D1E-8F0A-2B3C4D5E6F7A}' },
+      [systemKey]: { '': OTHER },
+      [`HKLM\\Software\\Classes\\CLSID\\${OTHER}`]: { '': 'MarkdownZip Preview Handler' },
     });
-    await setPreviewForUser(reg, false);
-    expect(await reg.keyExists(userSystemKey)).toBe(false);
-    expect((await base(reg)).state).toBe('off-for-user');
+    const off = await previewMachineChanges(reg, false);
+    expect(off).toEqual([{ key: handlerKey, value: null }, { ...setting, value: 'off' }]);
+    await apply(reg, off);
+    expect(await base(reg)).toEqual({ state: 'off', other: { clsid: OTHER, name: 'MarkdownZip Preview Handler' } });
+    // On again: back on the extension only; Studio's file type isn't there.
+    expect(await previewMachineChanges(reg, true)).toEqual([{ key: handlerKey, value: MDZ_PREVIEW_CLSID }, { ...setting, value: null }]);
+  });
+
+  it('is on when only Studio\'s file type names it (Studio is the default app)', async () => {
+    const reg = fakeRegistry({ [progIdKey]: { '': MDZ_PREVIEW_CLSID }, [serverKey]: { '': dll } });
+    expect((await base(reg)).state).toBe('not-installed');
+  });
+
+  it('writes the changes as a .reg file for reg import', () => {
+    const text = regFileFor([
+      { key: handlerKey, value: null },
+      { key: systemKey, value: MDZ_PREVIEW_CLSID },
+      { key: 'HKLM\\Software\\MDZip\\Studio', name: 'ExplorerPreview', value: 'off' },
+      { key: 'HKLM\\Software\\MDZip\\Studio', name: 'Other', value: null },
+    ]).toString('utf16le');
+    expect(text).toBe([
+      '\ufeffWindows Registry Editor Version 5.00',
+      '',
+      `[-HKEY_LOCAL_MACHINE\\Software\\Classes\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}]`,
+      '',
+      `[HKEY_LOCAL_MACHINE\\Software\\Classes\\SystemFileAssociations\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}]`,
+      `@="${MDZ_PREVIEW_CLSID}"`,
+      '',
+      '[HKEY_LOCAL_MACHINE\\Software\\MDZip\\Studio]',
+      '"ExplorerPreview"="off"',
+      '',
+      '[HKEY_LOCAL_MACHINE\\Software\\MDZip\\Studio]',
+      '"Other"=-',
+      '',
+      '',
+    ].join('\r\n'));
+  });
+
+  it('applies the changes with one elevated reg import, and reports a refused prompt', async () => {
+    const tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdzip-preview-test-'));
+    const reg = fakeRegistry({ [handlerKey]: { '': MDZ_PREVIEW_CLSID }, [serverKey]: { '': dll } });
+    let seen = null;
+    const run = vi.fn(async (file, args) => {
+      const script = Buffer.from(args[args.indexOf('-EncodedCommand') + 1], 'base64').toString('utf16le');
+      const regFile = /\$file = '(.*)'/.exec(script)[1];
+      seen = { file, script, reg: fs.readFileSync(regFile).toString('utf16le') };
+      return { code: 0 };
+    });
+    expect(await setPreviewForEveryone({ reg, run, tmpdir }, false)).toEqual({ ok: true });
+    expect(seen.file).toBe('powershell.exe');
+    expect(seen.script).toMatch(/Start-Process reg\.exe .* -Verb RunAs/);
+    expect(seen.reg).toContain(`[-HKEY_LOCAL_MACHINE\\Software\\Classes\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}]`);
+    // The .reg file is removed afterwards.
+    expect(fs.readdirSync(tmpdir)).toEqual([]);
+
+    run.mockResolvedValueOnce({ code: 1223 });
+    expect(await setPreviewForEveryone({ reg, run, tmpdir }, false)).toEqual({ ok: false, error: expect.stringMatching(/administrator/) });
+    // Nothing to change: no prompt at all.
+    const off = fakeRegistry({ [serverKey]: { '': dll }, 'HKLM\\Software\\MDZip\\Studio': { ExplorerPreview: 'off' } });
+    run.mockClear();
+    expect(await setPreviewForEveryone({ reg: off, run, tmpdir }, false)).toEqual({ ok: true });
+    expect(run).not.toHaveBeenCalled();
+    fs.rmSync(tmpdir, { recursive: true, force: true });
+  });
+
+  it('removes blank per-user entries left by the old per-user switch, keeping other settings', async () => {
+    const userKey = `HKCU\\Software\\Classes\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`;
+    const userProgIdKey = `HKCU\\Software\\Classes\\MDZip.Studio.Document\\ShellEx\\${PREVIEW_HANDLER_IID}`;
+    const reg = fakeRegistry({
+      [userKey]: { '': '' },
+      [userProgIdKey]: { '': '' },
+      'HKCU\\Software\\Classes\\.mdz\\OpenWithProgids': { 'MDZip.Studio.Document': '' },
+      [`HKCU\\Software\\Classes\\SystemFileAssociations\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`]: { '': OTHER },
+    });
+    await clearUserPreviewOverrides(reg);
+    expect(await reg.keyExists('HKCU\\Software\\Classes\\.mdz\\ShellEx')).toBe(false);
+    expect(await reg.keyExists('HKCU\\Software\\Classes\\MDZip.Studio.Document')).toBe(false);
+    expect(await reg.read('HKCU\\Software\\Classes\\.mdz\\OpenWithProgids', 'MDZip.Studio.Document')).toBe('');
+    // A per-user entry naming a handler is another program's, not the switch's.
+    expect(await reg.read(`HKCU\\Software\\Classes\\SystemFileAssociations\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`, null)).toBe(OTHER);
   });
 
   it("names another program's .mdz preview, which shows when Studio's is off", async () => {
