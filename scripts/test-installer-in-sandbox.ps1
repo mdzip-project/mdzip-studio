@@ -48,6 +48,7 @@ function CheckInstall {
   Check 'Studio installed for all users' (Test-Path $exe)
   Check '.NET 10 Desktop Runtime installed' (Test-Path "$runtimeDir\10.*\WindowsBase.dll")
   Check 'Explorer preview registered' ($null -ne (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\PreviewHandlers' -ErrorAction SilentlyContinue).$clsid)
+  Check 'Explorer preview whatever app opens .mdz' ((Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\SystemFileAssociations\.mdz\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}' -ErrorAction SilentlyContinue).'(default)' -eq $clsid)
 }
 $script:baseline = @{}
 $script:running = @{}

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- File Explorer previews `.mdz` files whichever app opens them. Installing another app that opens `.mdz` (SoloMD, for one) could turn Studio's preview off. The installer now also registers the preview where Windows looks for every `.mdz` file, unless another program's preview is already there.
+
 ## [1.10.0] - 2026-12-20
 
 ### Added

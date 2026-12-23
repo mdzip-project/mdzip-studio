@@ -86,11 +86,13 @@ $exe = 'C:\Program Files\MDZip Studio\MDZip Studio.exe'
 Check 'Studio installed for all users' (Test-Path $exe)
 Check '.mdz opens with Studio' ((Get-ItemProperty 'HKLM:\Software\Classes\.mdz' -ErrorAction SilentlyContinue).'(default)' -eq 'MDZip.Studio.Document')
 Check 'Explorer preview registered' ($null -ne (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\PreviewHandlers' -ErrorAction SilentlyContinue).'{CA7A244F-7A83-4B5E-9D7A-9F13EF5E8B3A}')
+Check 'Explorer preview whatever app opens .mdz' ((Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\SystemFileAssociations\.mdz\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}' -ErrorAction SilentlyContinue).'(default)' -eq '{CA7A244F-7A83-4B5E-9D7A-9F13EF5E8B3A}')
 Check '.NET 10 Desktop Runtime installed' (Test-Path 'C:\Program Files\dotnet\shared\Microsoft.WindowsDesktop.App\10.*')
 
 Run 'choco uninstall mdzip-studio' { & $choco uninstall mdzip-studio -y --no-progress }
 Check 'Studio removed' (-not (Test-Path $exe))
 Check 'Explorer preview removed' ($null -eq (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\PreviewHandlers' -ErrorAction SilentlyContinue).'{CA7A244F-7A83-4B5E-9D7A-9F13EF5E8B3A}')
+Check 'SystemFileAssociations preview removed' (-not (Test-Path -LiteralPath 'HKLM:\Software\Classes\SystemFileAssociations\.mdz\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}'))
 Say 'done'
 '@) | Set-Content (Join-Path $work 'run.ps1') -Encoding utf8
 

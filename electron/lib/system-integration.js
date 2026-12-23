@@ -163,10 +163,15 @@ async function setOutlookAllowed(reg, allow) {
 // or the portable .exe can't. `fileExists(path)` and `listDir(path)` are sync.
 async function previewHandlerStatus({ reg, isPortable, fileExists, listDir, programFiles }) {
   if (isPortable) return { state: 'portable' };
+  // The extension's entry outranks SystemFileAssociations', so another
+  // program's there wins; with none there, Studio's in either place works
+  // (the .mdz key's can be lost when another app takes over .mdz).
   const handler = await reg.read(`HKLM\\Software\\Classes\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`, null);
-  if (!handler) return { state: 'not-installed' };
-  if (handler.trim().toUpperCase() !== MDZ_PREVIEW_CLSID.toUpperCase()) {
+  if (handler && handler.trim() && !isStudioHandler(handler)) {
     return { state: 'other', handler: handler.trim() };
+  }
+  if (!isStudioHandler(handler) && !isStudioHandler(await reg.read(SYSTEM_PREVIEW_KEY, null))) {
+    return { state: 'not-installed' };
   }
   const other = await otherPreviewHandler(reg);
   if (await previewOffForUser(reg)) return { state: 'off-for-user', other };
@@ -186,6 +191,12 @@ async function previewHandlerStatus({ reg, isPortable, fileExists, listDir, prog
 }
 
 const isClsid = (value) => /^\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}$/i.test(String(value ?? '').trim());
+const isStudioHandler = (value) => String(value ?? '').trim().toUpperCase() === MDZ_PREVIEW_CLSID.toUpperCase();
+
+// Where the installer also registers the preview, for whichever app is the
+// default for .mdz, unless another program's preview is already there.
+const SYSTEM_PREVIEW_KEY = `HKLM\\Software\\Classes\\SystemFileAssociations\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`;
+const USER_SYSTEM_PREVIEW_KEY = `HKCU\\Software\\Classes\\SystemFileAssociations\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`;
 
 // Turning the preview off for one user: a blank per-user entry for the
 // extension and for Studio's file type hides the machine-wide handler from
@@ -201,14 +212,25 @@ function previewOverrideKeys() {
 // Off when a per-user entry is there and names no handler. (A per-user entry
 // naming a handler is another program's, not this switch.)
 async function previewOffForUser(reg) {
-  for (const key of previewOverrideKeys()) {
+  for (const key of [...previewOverrideKeys(), USER_SYSTEM_PREVIEW_KEY]) {
     if ((await reg.keyExists(key)) && !isClsid(await reg.read(key, null))) return true;
   }
   return false;
 }
 
+// The SystemFileAssociations entry is blanked too, but only while it is
+// Studio's: blanking another program's would hide the preview that is meant
+// to show when Studio's is off. Turning back on removes only a blank entry.
 async function setPreviewForUser(reg, on) {
-  for (const key of previewOverrideKeys()) {
+  const keys = [...previewOverrideKeys()];
+  if (on) {
+    if ((await reg.keyExists(USER_SYSTEM_PREVIEW_KEY)) && !isClsid(await reg.read(USER_SYSTEM_PREVIEW_KEY, null))) {
+      keys.push(USER_SYSTEM_PREVIEW_KEY);
+    }
+  } else if (isStudioHandler(await reg.read(SYSTEM_PREVIEW_KEY, null))) {
+    keys.push(USER_SYSTEM_PREVIEW_KEY);
+  }
+  for (const key of keys) {
     if (on) {
       await reg.deleteKey(key);
       // Remove the ShellEx and extension/file-type keys too when this left

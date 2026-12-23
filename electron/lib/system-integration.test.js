@@ -227,6 +227,50 @@ describe('previewHandlerStatus', () => {
     expect(await reg.read('HKCU\\Software\\Classes\\.mdz\\OpenWithProgids', 'MDZip.Studio.Document')).toBe('');
   });
 
+  const systemKey = `HKLM\\Software\\Classes\\SystemFileAssociations\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`;
+  const userSystemKey = `HKCU\\Software\\Classes\\SystemFileAssociations\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`;
+
+  it('is installed from SystemFileAssociations when another app replaced the .mdz key', async () => {
+    const reg = fakeRegistry({ [systemKey]: { '': MDZ_PREVIEW_CLSID }, [serverKey]: { '': dll } });
+    expect(await base(reg)).toEqual({ state: 'installed', other: null });
+  });
+
+  it("is another program's when the .mdz key names it, whatever SystemFileAssociations says", async () => {
+    const reg = fakeRegistry({
+      [handlerKey]: { '': '{6F3A5A7E-9B2C-4D1E-8F0A-2B3C4D5E6F7A}' },
+      [systemKey]: { '': MDZ_PREVIEW_CLSID },
+      [serverKey]: { '': dll },
+    });
+    expect(await base(reg)).toEqual({ state: 'other', handler: '{6F3A5A7E-9B2C-4D1E-8F0A-2B3C4D5E6F7A}' });
+  });
+
+  it("turns Studio's SystemFileAssociations entry off for this user too, and back on", async () => {
+    const reg = fakeRegistry({
+      [handlerKey]: { '': MDZ_PREVIEW_CLSID },
+      [systemKey]: { '': MDZ_PREVIEW_CLSID },
+      [serverKey]: { '': dll },
+    });
+    await setPreviewForUser(reg, false);
+    expect(await base(reg)).toEqual({ state: 'off-for-user', other: null });
+    expect(await reg.read(userSystemKey, null)).toBe('');
+    expect(await reg.read(systemKey, null)).toBe(MDZ_PREVIEW_CLSID);
+
+    await setPreviewForUser(reg, true);
+    expect((await base(reg)).state).toBe('installed');
+    expect(await reg.keyExists('HKCU\\Software\\Classes\\SystemFileAssociations\\.mdz')).toBe(false);
+  });
+
+  it("leaves another program's SystemFileAssociations preview alone when turning Studio's off", async () => {
+    const reg = fakeRegistry({
+      [handlerKey]: { '': MDZ_PREVIEW_CLSID },
+      [serverKey]: { '': dll },
+      [systemKey]: { '': '{6F3A5A7E-9B2C-4D1E-8F0A-2B3C4D5E6F7A}' },
+    });
+    await setPreviewForUser(reg, false);
+    expect(await reg.keyExists(userSystemKey)).toBe(false);
+    expect((await base(reg)).state).toBe('off-for-user');
+  });
+
   it("names another program's .mdz preview, which shows when Studio's is off", async () => {
     const reg = fakeRegistry({
       [handlerKey]: { '': MDZ_PREVIEW_CLSID },

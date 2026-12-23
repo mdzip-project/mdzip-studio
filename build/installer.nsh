@@ -230,6 +230,15 @@ FunctionEnd
     WriteRegStr HKLM "Software\Classes\AppID\${MDZIP_CLSID}" "DllSurrogate" "Prevhost.exe"
 
     WriteRegStr HKLM "Software\Classes\.mdz\ShellEx\${MDZIP_PREVIEW_IID}" "" "${MDZIP_CLSID}"
+    ; Also where Windows looks whichever app is the default for .mdz: another
+    ; app that takes over .mdz can replace the .mdz key, ShellEx and all, and
+    ; Studio's file type is only consulted while Studio is the default. Left
+    ; alone if another program's preview is already there.
+    ReadRegStr $0 HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx\${MDZIP_PREVIEW_IID}" ""
+    ${If} $0 == ""
+    ${OrIf} $0 == "${MDZIP_CLSID}"
+      WriteRegStr HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx\${MDZIP_PREVIEW_IID}" "" "${MDZIP_CLSID}"
+    ${EndIf}
     WriteRegStr HKLM "Software\Classes\.mdz\OpenWithProgids" "${MDZIP_PROGID}" ""
     ; System fallback default for .mdz (our own extension, no incumbent to
     ; respect). A per-user UserChoice still overrides this when present.
@@ -279,6 +288,12 @@ FunctionEnd
   ReadRegStr $0 HKLM "Software\Classes\.mdz\ShellEx\${MDZIP_PREVIEW_IID}" ""
   ${If} $0 == "${MDZIP_CLSID}"
     DeleteRegKey HKLM "Software\Classes\.mdz\ShellEx\${MDZIP_PREVIEW_IID}"
+  ${EndIf}
+  ReadRegStr $0 HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx\${MDZIP_PREVIEW_IID}" ""
+  ${If} $0 == "${MDZIP_CLSID}"
+    DeleteRegKey HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx\${MDZIP_PREVIEW_IID}"
+    DeleteRegKey /ifempty HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx"
+    DeleteRegKey /ifempty HKLM "Software\Classes\SystemFileAssociations\.mdz"
   ${EndIf}
   DeleteRegValue HKLM "Software\Classes\.mdz\OpenWithProgids" "${MDZIP_PROGID}"
   DeleteRegValue HKLM "Software\Classes\.md\OpenWithProgids" "${MDZIP_MD_PROGID}"
