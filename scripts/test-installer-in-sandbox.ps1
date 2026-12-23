@@ -114,6 +114,7 @@ $rt = 'C:\pkg\windowsdesktop-runtime.exe'
 Invoke-WebRequest -UseBasicParsing 'https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe' -OutFile $rt
 Start-Process $rt -ArgumentList '/uninstall /quiet /norestart' -Wait
 Check 'Studio removed' (-not (Test-Path $exe))
+Check 'SystemFileAssociations preview removed' (-not (Test-Path -LiteralPath 'HKLM:\Software\Classes\SystemFileAssociations\.mdz\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}'))
 Check 'runtime removed' (-not (Test-Path "$runtimeDir\10.*\WindowsBase.dll"))
 
 # Run 2: silent, while another runtime install holds Windows Installer.
