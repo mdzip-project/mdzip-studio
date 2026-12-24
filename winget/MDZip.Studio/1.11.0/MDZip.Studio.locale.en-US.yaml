@@ -1,0 +1,53 @@
+# Hand-made, from the last hand-made version: no .NET dependency (the
+# preview no longer needs it). Fill in InstallerSha256 and ReleaseDate after
+# publishing; winget validate refuses the placeholders.
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+
+PackageIdentifier: MDZip.Studio
+PackageVersion: 1.11.0
+PackageLocale: en-US
+Publisher: MDZip Project
+PublisherUrl: https://github.com/mdzip-project
+PublisherSupportUrl: https://github.com/mdzip-project/mdzip-studio/issues
+Author: MDZip Project
+PackageName: MDZip Studio
+PackageUrl: https://mdzip.org/
+License: Apache-2.0
+LicenseUrl: https://github.com/mdzip-project/mdzip-studio/blob/main/LICENSE
+Copyright: Copyright (c) MDZip Project
+ShortDescription: Desktop app for viewing and editing .mdz (MDZip) files, with Windows Explorer preview integration.
+Description: |-
+  MDZip Studio is the reference desktop application for the MDZip ecosystem: an
+  editor and validator for .mdz archives (Markdown plus images and metadata in a
+  single portable file). It provides a CommonMark/GFM Markdown editor and preview,
+  an asset browser, and manifest editing.
+
+  Installed per machine (winget install MDZip.Studio --scope machine), it also
+  registers Windows Explorer preview handlers for .mdz and Markdown files. The default
+  per-user install is the application only.
+Moniker: mdzip-studio
+Tags:
+- editor
+- markdown
+- mdz
+- mdzip
+- viewer
+ReleaseNotes: |-
+  Added
+  - Studio opens every common Markdown extension: .markdown, .mdown, .mkdn, .mkd, .mdwn, .mdtxt and .mdtext as well as .md. On Windows, Studio appears under Open with for each, and you can make it the default app for any of them in Settings → Default apps. Saving keeps the file's own extension.
+  - File Explorer previews Markdown files as well as .mdz: .md and the other extensions above, with the pictures beside them. It's the installer's new Preview Markdown files too option, on by default with Windows Explorer integration (/mdzipNoMarkdownPreview for a silent install, /NoMarkdownPreview with Chocolatey). Where another program's Markdown preview is set up for everyone, Studio leaves it in place. PowerToys' Markdown preview, while it's on, is the one File Explorer shows.
+
+  Changed
+  - File Explorer previews no longer need .NET, so installing Studio for all users with Windows Explorer integration no longer downloads and installs the .NET 10 Desktop Runtime. On a PC without it, that took 10 to 15 minutes; now the whole install takes about 20 seconds. The preview is a single native file, and it shows documents with the same reading view as Studio. Updating keeps your previews and moves them to the new one. The .NET 10 Desktop Runtime stays installed if you have it; Studio no longer uses it, so you can remove it in Settings → Apps if nothing else needs it.
+  - The installer shows MDZip's own picture beside its first and last pages.
+
+  Removed
+  - The installer's Make MDZip Studio the default editor for .md files option. Windows doesn't let an installer choose the default app, so it almost never did anything; Studio already offers, the first time it starts, to open the place where you choose it. /mdzipMakeMdDefault (Chocolatey: /MakeMdDefault) is still accepted, and does nothing.
+
+  Fixed
+  - File Explorer previews .mdz files whichever app opens them. Installing another app that opens .mdz (SoloMD, for one) could turn Studio's preview off. The installer now also registers the preview where Windows looks for every .mdz file, unless another program's preview is already there.
+  - A silent upgrade without /mdzipExplorerIntegration keeps Windows Explorer integration that an earlier install put in. It used to lose the File Explorer preview.
+  - Turning off File Explorer previews in Help → System Integration works again. It only hid them for you, and current Windows 11 ignores that, so it now turns them off (or back on) for everyone on the computer, after Windows asks for an administrator's permission. Upgrading Studio keeps them off.
+ReleaseNotesUrl: https://github.com/mdzip-project/mdzip-studio/releases/tag/v1.11.0
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0
