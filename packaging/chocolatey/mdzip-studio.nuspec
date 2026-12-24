@@ -32,16 +32,12 @@ An MDZip (`.mdz`) file is a standard ZIP archive with a defined structure: your 
 
 ## Package parameters
 
-- `/NoExplorerIntegration` - install the app only: no `.mdz` double-click, no File Explorer preview, and no .NET Desktop Runtime needed at run time.
+- `/NoExplorerIntegration` - install the app only: no `.mdz` double-click and no File Explorer preview.
 - `/NoMarkdownPreview` - File Explorer previews `.mdz` files but not Markdown (`.md` and the like).
 
 Example: `choco install mdzip-studio --params "/NoExplorerIntegration"`
 
-The package installs for all users.
-
-## .NET Desktop Runtime
-
-The File Explorer preview needs the Microsoft .NET 10 Desktop Runtime. If it isn't installed, MDZip Studio's installer downloads it from Microsoft (about 60 MB) and installs it, so the first install can sit at "Installing mdzip-studio..." for several minutes. With `/NoExplorerIntegration` the runtime isn't needed and isn't installed.
+The package installs for all users. It needs nothing else: the File Explorer preview uses the WebView2 runtime that comes with Windows.
 ]]></description>
   </metadata>
   <files>
