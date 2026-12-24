@@ -141,6 +141,8 @@
     },
     "nsis": {
       "include": "build/installer.nsh",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/installerSidebar.bmp",
       "oneClick": false,
       "perMachine": false,
       "allowElevation": true,
