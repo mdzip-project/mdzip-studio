@@ -219,7 +219,7 @@ describe('SystemIntegrationDialogComponent', () => {
     for (const previewHandler of [
       { state: 'not-installed' as const },
       { state: 'portable' as const },
-      { state: 'broken' as const, reason: 'runtime' as const },
+      { state: 'broken' as const, reason: 'files' as const },
     ]) {
       const { dialog, action } = await open(windowsStatus({ previewHandler }));
       const row = dialog.windowsRows().find((entry) => entry.id === 'preview')!;

@@ -194,17 +194,15 @@ describe('Outlook', () => {
 describe('previewHandlerStatus', () => {
   const handlerKey = `HKLM\\Software\\Classes\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`;
   const serverKey = `HKLM\\Software\\Classes\\CLSID\\${MDZ_PREVIEW_CLSID}\\InprocServer32`;
-  const dll = 'C:\\Program Files\\MDZip Studio\\resources\\preview-handler\\mdz.WinPrev.comhost.dll';
+  const dll = 'C:\\Program Files\\MDZip Studio\\resources\\preview-handler\\mdz_win_prev.dll';
   const base = (reg, overrides = {}) => previewHandlerStatus({
     reg,
     isPortable: false,
     fileExists: (file) => file === dll,
-    listDir: () => ['8.0.11', '10.0.2'],
-    programFiles: 'C:\\Program Files',
     ...overrides,
   });
 
-  it('is installed when registered, present and its runtime is there', async () => {
+  it('is installed when registered and present', async () => {
     const reg = fakeRegistry({ [handlerKey]: { '': MDZ_PREVIEW_CLSID.toLowerCase() }, [serverKey]: { '': dll } });
     expect(await base(reg)).toEqual({ state: 'installed', other: null });
   });
@@ -372,9 +370,6 @@ describe('previewHandlerStatus', () => {
     expect(await base(fakeRegistry({ [handlerKey]: { '': '{OTHER}' } }))).toEqual({ state: 'other', handler: '{OTHER}' });
     const registered = fakeRegistry({ [handlerKey]: { '': MDZ_PREVIEW_CLSID }, [serverKey]: { '': 'C:\\gone.dll' } });
     expect(await base(registered)).toEqual({ state: 'broken', reason: 'files' });
-    const noRuntime = fakeRegistry({ [handlerKey]: { '': MDZ_PREVIEW_CLSID }, [serverKey]: { '': dll } });
-    expect(await base(noRuntime, { listDir: () => ['8.0.11'] })).toEqual({ state: 'broken', reason: 'runtime' });
-    expect(await base(noRuntime, { listDir: () => { throw new Error('ENOENT'); } })).toEqual({ state: 'broken', reason: 'runtime' });
   });
 });
 

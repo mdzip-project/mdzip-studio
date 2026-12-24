@@ -92,10 +92,7 @@
         }
       ],
       "signExts": [
-        "mdz.WinPrev.comhost.dll",
-        "mdz.WinPrev.dll",
-        "mdzip.core.dll",
-        "Markdig.dll"
+        "mdz_win_prev.dll"
       ],
       "artifactName": "MDZip-Studio-${version}-portable.${ext}"
     },

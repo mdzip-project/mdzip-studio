@@ -1967,8 +1967,6 @@ async function systemIntegrationCheck(id) {
         reg,
         isPortable,
         fileExists: (file) => existsSync(file),
-        listDir: (dir) => readdirSync(dir),
-        programFiles: process.env.ProgramW6432 || process.env.ProgramFiles,
       });
     }
     if (id === 'outlook') return outlookStatus(reg);

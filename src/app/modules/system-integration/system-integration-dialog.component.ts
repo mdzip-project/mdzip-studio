@@ -150,7 +150,7 @@ export interface SystemIntegrationStatus {
     // Explorer shows while Studio's is off.
     | { state: 'installed' | 'off'; other?: { clsid: string; name: string | null } | null }
     | { state: 'other'; handler: string }
-    | { state: 'broken'; reason: 'files' | 'runtime' }
+    | { state: 'broken'; reason: 'files' }
     | null;
   outlook:
     | { state: 'not-found' }
@@ -1145,9 +1145,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       case 'broken':
         return {
           id: 'preview', title, tone: 'warn', status: 'Not working',
-          detail: preview.reason === 'runtime'
-            ? 'The preview needs the Microsoft .NET 10 Desktop Runtime. Reinstalling MDZip Studio for all users installs it.'
-            : 'The preview’s files are missing. Reinstall MDZip Studio for all users.',
+          detail: 'The preview’s files are missing. Reinstall MDZip Studio for all users.',
           action: getInstaller,
         };
     }

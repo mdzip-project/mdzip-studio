@@ -11,7 +11,6 @@
 ; Separate ProgID for .md so plain Markdown does NOT inherit the .mdz preview handler.
 !define MDZIP_MD_PROGID "MDZip.Studio.Markdown"
 !define MDZIP_CAPABILITIES "Software\MDZip Studio\Capabilities"
-!define MDZIP_RUNTIME_URL "https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe"
 
 ; The Markdown extensions Studio opens: the ones Windows' Markdown previewers
 ; handle. Same list as electron/lib/markdown-extensions.js (a test checks).
@@ -96,77 +95,6 @@ FunctionEnd
   Pop $R0
 !macroend
 
-; File Explorer previews need the .NET 10 Desktop Runtime (a COM component
-; can't bundle its own runtime). The download (~60 MB) and install can take
-; minutes, so say so, show progress, and recover instead of hanging (#21):
-; mdzip-get-runtime.ps1 retries a stalled download, a busy Windows Installer
-; (1618, e.g. left over from a killed attempt) is waited out, and failures
-; offer Retry. /SD IDCANCEL keeps a silent install from waiting on a dialog.
-Function EnsureDotNetDesktopRuntime
-  Push $0
-  Push $1
-
-  ; Already installed? IfFileExists takes a wildcard only in the last part of
-  ; a path ("10.*\WindowsBase.dll" never matched, so every install downloaded
-  ; the runtime), so look in each 10.x folder.
-  FindFirst $0 $1 "$PROGRAMFILES64\dotnet\shared\Microsoft.WindowsDesktop.App\10.*"
-runtime_find:
-  StrCmp $1 "" runtime_missing
-  IfFileExists "$PROGRAMFILES64\dotnet\shared\Microsoft.WindowsDesktop.App\$1\WindowsBase.dll" runtime_found
-  FindNext $0 $1
-  Goto runtime_find
-runtime_found:
-  FindClose $0
-  DetailPrint "The Microsoft .NET 10 Desktop Runtime is already installed ($1)."
-  Goto runtime_ready
-runtime_missing:
-  FindClose $0
-
-  SetDetailsView show
-  File "/oname=$PLUGINSDIR\mdzip-get-runtime.ps1" "${BUILD_RESOURCES_DIR}\mdzip-get-runtime.ps1"
-
-runtime_download:
-  ; The header is always visible; the details list may not be scrolled down.
-  !insertmacro MdzipHeaderText "Downloading the .NET 10 Desktop Runtime"     "File Explorer previews need it. The download is about 60 MB."
-  DetailPrint "Downloading the Microsoft .NET 10 Desktop Runtime for File Explorer previews (about 60 MB)..."
-  nsExec::ExecToLog \
-    '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\mdzip-get-runtime.ps1" -Uri "${MDZIP_RUNTIME_URL}" -OutFile "$PLUGINSDIR\windowsdesktop-runtime.exe"'
-  Pop $0
-  ${If} $0 != 0
-    MessageBox MB_ICONEXCLAMATION|MB_RETRYCANCEL \
-      "MDZip Studio couldn't download the Microsoft .NET 10 Desktop Runtime, which File Explorer previews need.$\r$\n$\r$\nCheck your internet connection, then choose Retry. Cancel stops the installation." \
-      /SD IDCANCEL IDRETRY runtime_download
-    Abort
-  ${EndIf}
-
-  StrCpy $1 0
-runtime_install:
-  !insertmacro MdzipHeaderText "Installing the .NET 10 Desktop Runtime"     "This can take several minutes. Please don't close Setup."
-  DetailPrint "Installing the Microsoft .NET 10 Desktop Runtime. This can take several minutes..."
-  ExecWait '"$PLUGINSDIR\windowsdesktop-runtime.exe" /install /quiet /norestart' $0
-  ; 1618: another installation is running. Wait up to 5 minutes for it.
-  ${If} $0 == 1618
-  ${AndIf} $1 < 10
-    IntOp $1 $1 + 1
-    !insertmacro MdzipHeaderText "Waiting for another installation"       "Another installation is still running. Trying again in 30 seconds ($1 of 10)..."
-    DetailPrint "Another installation is in progress. Trying again in 30 seconds ($1 of 10)..."
-    Sleep 30000
-    Goto runtime_install
-  ${EndIf}
-  ${If} $0 != 0
-  ${AndIf} $0 != 3010
-    MessageBox MB_ICONEXCLAMATION|MB_RETRYCANCEL \
-      "The Microsoft .NET 10 Desktop Runtime installer stopped with error $0.$\r$\n$\r$\nIf another installation or Windows Update is running, wait for it to finish, then choose Retry. Cancel stops the installation." \
-      /SD IDCANCEL IDRETRY runtime_install
-    Abort
-  ${EndIf}
-  DetailPrint "The Microsoft .NET 10 Desktop Runtime is installed."
-  !insertmacro MdzipHeaderText "$(MUI_TEXT_INSTALLING_TITLE)" "$(MUI_TEXT_INSTALLING_SUBTITLE)"
-
-runtime_ready:
-  Pop $1
-  Pop $0
-FunctionEnd
 
 !macro customInit
   StrCpy $InstallExplorerIntegration "0"
@@ -216,7 +144,7 @@ FunctionEnd
     ${NSD_OnClick} $ExplorerIntegrationCheckbox ExplorerIntegrationClicked
 
     ${NSD_CreateLabel} 14u 15u 94% 24u \
-      "Adds .mdz and Markdown file registration and previews of .mdz files. Installs the Microsoft .NET 10 Desktop Runtime if needed."
+      "Adds .mdz and Markdown file registration and previews of .mdz files."
     Pop $0
 
     ${NSD_CreateCheckbox} 14u 44u 94% 14u \
@@ -282,8 +210,6 @@ FunctionEnd
 
   ${If} $InstallExplorerIntegration == "1"
   ${AndIf} $installMode == "all"
-    Call EnsureDotNetDesktopRuntime
-
     ; Release any loaded preview-handler binaries before an upgrade replaces them.
     nsExec::ExecToLog 'taskkill /F /IM prevhost.exe'
 
@@ -291,7 +217,7 @@ FunctionEnd
     WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_CLSID}" "AppID" "${MDZIP_CLSID}"
     WriteRegDWORD HKLM "Software\Classes\CLSID\${MDZIP_CLSID}" "DisableLowILProcessIsolation" 1
     WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_CLSID}\InprocServer32" "" \
-      "$INSTDIR\resources\preview-handler\mdz.WinPrev.comhost.dll"
+      "$INSTDIR\resources\preview-handler\mdz_win_prev.dll"
     WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_CLSID}\InprocServer32" "ThreadingModel" "Apartment"
 
     WriteRegStr HKLM "Software\Classes\AppID\${MDZIP_CLSID}" "" "MDZip Preview Handler"
@@ -306,7 +232,7 @@ FunctionEnd
       WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_MD_CLSID}" "AppID" "${MDZIP_MD_CLSID}"
       WriteRegDWORD HKLM "Software\Classes\CLSID\${MDZIP_MD_CLSID}" "DisableLowILProcessIsolation" 1
       WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_MD_CLSID}\InprocServer32" "" \
-        "$INSTDIR\resources\preview-handler\mdz.WinPrev.comhost.dll"
+        "$INSTDIR\resources\preview-handler\mdz_win_prev.dll"
       WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_MD_CLSID}\InprocServer32" "ThreadingModel" "Apartment"
       WriteRegStr HKLM "Software\Classes\AppID\${MDZIP_MD_CLSID}" "" "MDZip Markdown Preview Handler"
       WriteRegStr HKLM "Software\Classes\AppID\${MDZIP_MD_CLSID}" "DllSurrogate" "Prevhost.exe"
@@ -419,7 +345,9 @@ FunctionEnd
   ${EndIf}
 
   ReadRegStr $0 HKLM "Software\Classes\CLSID\${MDZIP_CLSID}\InprocServer32" ""
-  ${If} $0 == "$INSTDIR\resources\preview-handler\mdz.WinPrev.comhost.dll"
+  ; Before 1.10 the preview was a .NET DLL; remove entries left naming it too.
+  ${If} $0 == "$INSTDIR\resources\preview-handler\mdz_win_prev.dll"
+  ${OrIf} $0 == "$INSTDIR\resources\preview-handler\mdz.WinPrev.comhost.dll"
     DeleteRegKey HKLM "Software\Classes\CLSID\${MDZIP_CLSID}"
     DeleteRegKey HKLM "Software\Classes\AppID\${MDZIP_CLSID}"
   ${EndIf}
@@ -430,7 +358,9 @@ FunctionEnd
     DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\PreviewHandlers" "${MDZIP_MD_CLSID}"
   ${EndIf}
   ReadRegStr $0 HKLM "Software\Classes\CLSID\${MDZIP_MD_CLSID}\InprocServer32" ""
-  ${If} $0 == "$INSTDIR\resources\preview-handler\mdz.WinPrev.comhost.dll"
+  ; Before 1.10 the preview was a .NET DLL; remove entries left naming it too.
+  ${If} $0 == "$INSTDIR\resources\preview-handler\mdz_win_prev.dll"
+  ${OrIf} $0 == "$INSTDIR\resources\preview-handler\mdz.WinPrev.comhost.dll"
     DeleteRegKey HKLM "Software\Classes\CLSID\${MDZIP_MD_CLSID}"
     DeleteRegKey HKLM "Software\Classes\AppID\${MDZIP_MD_CLSID}"
   ${EndIf}

@@ -12,8 +12,6 @@ const MDZ_PREVIEW_CLSID = '{CA7A244F-7A83-4B5E-9D7A-9F13EF5E8B3A}';
 const MDZ_PROGID = 'MDZip.Studio.Document';
 // IPreviewHandler's shell extension key.
 const PREVIEW_HANDLER_IID = '{8895b1c6-b41f-4c1c-a562-0d564250836f}';
-// The .NET runtime the preview handler runs on (installed by Studio's installer).
-const PREVIEW_RUNTIME = { name: 'Microsoft.WindowsDesktop.App', major: 10 };
 // Classic Outlook versions (16.0 covers 2016, 2019, 2021, 2024 and Microsoft 365).
 const OUTLOOK_VERSIONS = Object.freeze(['16.0', '15.0']);
 
@@ -160,8 +158,9 @@ async function setOutlookAllowed(reg, allow) {
 
 // Whether Explorer can preview .mdz with Studio's handler. Only an all-users
 // install registers it (preview handlers live under HKLM); a per-user install
-// or the portable .exe can't. `fileExists(path)` and `listDir(path)` are sync.
-async function previewHandlerStatus({ reg, isPortable, fileExists, listDir, programFiles }) {
+// or the portable .exe can't. `fileExists(path)` is sync. The handler is one
+// native DLL with nothing else to install, so present means working.
+async function previewHandlerStatus({ reg, isPortable, fileExists }) {
   if (isPortable) return { state: 'portable' };
   // The extension's entry outranks SystemFileAssociations', so another
   // program's there wins; with none there, Studio's in either place works
@@ -180,16 +179,6 @@ async function previewHandlerStatus({ reg, isPortable, fileExists, listDir, prog
   }
   const other = await otherPreviewHandler(reg);
   if (!dll || !fileExists(dll.trim())) return { state: 'broken', reason: 'files' };
-  const runtimeDir = path.join(programFiles || 'C:\\Program Files', 'dotnet', 'shared', PREVIEW_RUNTIME.name);
-  let versions = [];
-  try {
-    versions = listDir(runtimeDir);
-  } catch {
-    versions = [];
-  }
-  if (!versions.some((version) => Number.parseInt(version, 10) === PREVIEW_RUNTIME.major)) {
-    return { state: 'broken', reason: 'runtime' };
-  }
   return { state: 'installed', other };
 }
 
@@ -700,8 +689,7 @@ function terminalCommand(command) {
 
 // Installing MDZip Studio from its portable version (Windows). Both package
 // managers install for all users with Windows Explorer integration: winget's
-// machine scope (its manifest adds /allusers /mdzipExplorerIntegration and the
-// .NET 10 Desktop Runtime), and the Chocolatey package by default.
+// machine scope (its manifest adds /allusers /mdzipExplorerIntegration), and the Chocolatey package by default.
 const STUDIO_PACKAGES = Object.freeze({
   winget: {
     shown: 'winget install --id MDZip.Studio --exact --source winget --scope machine',

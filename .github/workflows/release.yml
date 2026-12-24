@@ -20,7 +20,6 @@ permissions:
 
 env:
   NODE_VERSION: '22'
-  DOTNET_VERSION: '10.0.x'
 
 jobs:
   windows:
@@ -38,18 +37,15 @@ jobs:
           fi
 
       # The Windows shell preview handler (bundled into win.extraResources) is
-      # built from the sibling repo via `dotnet publish`; publish-preview-handler.cjs
-      # honours MDZIP_WIN_PREV_DIR.
+      # one native DLL built from the sibling repo's Rust crate (rust/build.ps1,
+      # GNU toolchain from its rust-toolchain.toml; the runner's rustup installs
+      # it); publish-preview-handler.cjs honours MDZIP_WIN_PREV_DIR.
       - name: Check out mdzip-win-prev
         uses: actions/checkout@v5
         with:
           repository: mdzip-project/mdzip-win-prev
           ref: main
           path: mdzip-win-prev
-
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - uses: actions/setup-node@v5
         with:
@@ -97,7 +93,7 @@ jobs:
           npm run build:electron -- --linux --publish always
 
   # Runs after linux (not just windows) so the three jobs never race to create
-  # the draft release. Needs neither dotnet nor mdzip-win-prev: build:preview-handler
+  # the draft release. Needs neither Rust nor mdzip-win-prev: build:preview-handler
   # auto-skips off Windows.
   macos:
     runs-on: macos-15
