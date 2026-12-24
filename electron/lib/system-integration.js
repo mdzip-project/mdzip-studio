@@ -12,8 +12,6 @@ const MDZ_PREVIEW_CLSID = '{CA7A244F-7A83-4B5E-9D7A-9F13EF5E8B3A}';
 const MDZ_PROGID = 'MDZip.Studio.Document';
 // IPreviewHandler's shell extension key.
 const PREVIEW_HANDLER_IID = '{8895b1c6-b41f-4c1c-a562-0d564250836f}';
-// The .NET runtime the preview handler runs on (installed by Studio's installer).
-const PREVIEW_RUNTIME = { name: 'Microsoft.WindowsDesktop.App', major: 10 };
 // Classic Outlook versions (16.0 covers 2016, 2019, 2021, 2024 and Microsoft 365).
 const OUTLOOK_VERSIONS = Object.freeze(['16.0', '15.0']);
 
@@ -160,66 +158,138 @@ async function setOutlookAllowed(reg, allow) {
 
 // Whether Explorer can preview .mdz with Studio's handler. Only an all-users
 // install registers it (preview handlers live under HKLM); a per-user install
-// or the portable .exe can't. `fileExists(path)` and `listDir(path)` are sync.
-async function previewHandlerStatus({ reg, isPortable, fileExists, listDir, programFiles }) {
+// or the portable .exe can't. `fileExists(path)` is sync. The handler is one
+// native DLL with nothing else to install, so present means working.
+async function previewHandlerStatus({ reg, isPortable, fileExists }) {
   if (isPortable) return { state: 'portable' };
-  const handler = await reg.read(`HKLM\\Software\\Classes\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`, null);
-  if (!handler) return { state: 'not-installed' };
-  if (handler.trim().toUpperCase() !== MDZ_PREVIEW_CLSID.toUpperCase()) {
+  // The extension's entry outranks SystemFileAssociations', so another
+  // program's there wins; with none there, Studio's in either place works
+  // (the .mdz key's can be lost when another app takes over .mdz).
+  const handler = await reg.read(EXTENSION_PREVIEW_KEY, null);
+  if (handler && handler.trim() && !isStudioHandler(handler)) {
     return { state: 'other', handler: handler.trim() };
   }
+  const dll = await reg.read(PREVIEW_SERVER_KEY, null);
+  if (!isStudioHandler(handler) && !isStudioHandler(await reg.read(SYSTEM_PREVIEW_KEY, null))) {
+    // Registered, but no file type names it: turned off (for everyone).
+    if (dll && !isStudioHandler(await reg.read(PROGID_PREVIEW_KEY, null))) {
+      return { state: 'off', other: await otherPreviewHandler(reg) };
+    }
+    return { state: 'not-installed' };
+  }
   const other = await otherPreviewHandler(reg);
-  if (await previewOffForUser(reg)) return { state: 'off-for-user', other };
-  const dll = await reg.read(`HKLM\\Software\\Classes\\CLSID\\${MDZ_PREVIEW_CLSID}\\InprocServer32`, null);
   if (!dll || !fileExists(dll.trim())) return { state: 'broken', reason: 'files' };
-  const runtimeDir = path.join(programFiles || 'C:\\Program Files', 'dotnet', 'shared', PREVIEW_RUNTIME.name);
-  let versions = [];
-  try {
-    versions = listDir(runtimeDir);
-  } catch {
-    versions = [];
-  }
-  if (!versions.some((version) => Number.parseInt(version, 10) === PREVIEW_RUNTIME.major)) {
-    return { state: 'broken', reason: 'runtime' };
-  }
   return { state: 'installed', other };
 }
 
 const isClsid = (value) => /^\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}$/i.test(String(value ?? '').trim());
+const isStudioHandler = (value) => String(value ?? '').trim().toUpperCase() === MDZ_PREVIEW_CLSID.toUpperCase();
 
-// Turning the preview off for one user: a blank per-user entry for the
-// extension and for Studio's file type hides the machine-wide handler from
-// that user only (HKCU\Software\Classes outranks HKLM; no admin rights). The
-// file type and open command stay as they are, so .mdz still opens in Studio.
-function previewOverrideKeys() {
-  return [
+// Where the installer registers the preview: on the extension, on Studio's
+// file type (used while Studio is the default), and under
+// SystemFileAssociations, for whichever app is the default for .mdz, unless
+// another program's preview is already there.
+const EXTENSION_PREVIEW_KEY = `HKLM\\Software\\Classes\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`;
+const PROGID_PREVIEW_KEY = `HKLM\\Software\\Classes\\${MDZ_PROGID}\\ShellEx\\${PREVIEW_HANDLER_IID}`;
+const SYSTEM_PREVIEW_KEY = `HKLM\\Software\\Classes\\SystemFileAssociations\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`;
+const PREVIEW_SERVER_KEY = `HKLM\\Software\\Classes\\CLSID\\${MDZ_PREVIEW_CLSID}\\InprocServer32`;
+// Remembers "off" for the installer: an upgrade runs the old version's
+// uninstaller, which removes every preview entry, so the entries alone can't
+// say the preview was turned off. Uninstallers before this didn't know it, so
+// it survives them.
+const PREVIEW_SETTING = { key: 'HKLM\\Software\\MDZip\\Studio', name: 'ExplorerPreview' };
+
+// Turning the preview off or on, for everyone on the computer: File Explorer
+// ignores per-user (HKCU) preview entries, so only the machine-wide ones
+// count. Off removes the entries that name Studio's handler (another
+// program's, under SystemFileAssociations, then shows); on puts them back,
+// leaving any other program's in place. The handler stays registered, so
+// Studio and its installer can tell "off" from "not installed".
+// Returns the changes to make as an administrator: [{ key, name?, value }];
+// with no name it's the key's default value, and value null deletes the key
+// (or, with a name, the value).
+async function previewMachineChanges(reg, on) {
+  const changes = [];
+  for (const key of [EXTENSION_PREVIEW_KEY, PROGID_PREVIEW_KEY, SYSTEM_PREVIEW_KEY]) {
+    const current = await reg.read(key, null);
+    if (!on) {
+      if (isStudioHandler(current)) changes.push({ key, value: null });
+    } else if (!current || !current.trim()) {
+      // Studio's file type only when it's there; another program's entry stays.
+      if (key === PROGID_PREVIEW_KEY && !(await reg.keyExists(`HKLM\\Software\\Classes\\${MDZ_PROGID}`))) continue;
+      changes.push({ key, value: MDZ_PREVIEW_CLSID });
+    }
+  }
+  const setting = await reg.read(PREVIEW_SETTING.key, PREVIEW_SETTING.name);
+  if (!on && setting !== 'off') changes.push({ ...PREVIEW_SETTING, value: 'off' });
+  if (on && setting !== null) changes.push({ ...PREVIEW_SETTING, value: null });
+  return changes;
+}
+
+// The changes as a .reg file for `reg import` (UTF-16 with a BOM).
+function regFileFor(changes) {
+  const lines = ['Windows Registry Editor Version 5.00', ''];
+  const quote = (text) => `"${String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  for (const { key, name, value } of changes) {
+    const full = key.replace(/^HKLM\\/i, 'HKEY_LOCAL_MACHINE\\').replace(/^HKCU\\/i, 'HKEY_CURRENT_USER\\');
+    if (value === null && !name) {
+      lines.push(`[-${full}]`, '');
+    } else {
+      lines.push(`[${full}]`, `${name ? quote(name) : '@'}=${value === null ? '-' : quote(value)}`, '');
+    }
+  }
+  return Buffer.from(`\ufeff${lines.join('\r\n')}\r\n`, 'utf16le');
+}
+
+// Turns Studio's Explorer preview on or off for everyone: one administrator
+// prompt runs `reg import` on the changes, then Explorer is told file
+// associations changed so it picks them up. `run(file, args)` resolves to
+// { code }; it must allow minutes, for the permission prompt.
+// Resolves to { ok: true } or { ok: false, error }.
+async function setPreviewForEveryone({ reg, run, tmpdir }, on) {
+  await clearUserPreviewOverrides(reg);
+  const changes = await previewMachineChanges(reg, on);
+  if (!changes.length) return { ok: true };
+  const file = path.join(tmpdir, `mdzip-preview-${Date.now()}.reg`);
+  fs.writeFileSync(file, regFileFor(changes));
+  const script = [
+    `$file = '${file.replace(/'/g, "''")}'`,
+    'try {',
+    "  $p = Start-Process reg.exe -ArgumentList ('import \"' + $file + '\"') -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop",
+    '  $code = $p.ExitCode',
+    '} catch { $code = 1223 }',
+    "Add-Type -Namespace MDZip -Name Shell -MemberDefinition '[DllImport(\"shell32.dll\")] public static extern void SHChangeNotify(int e, uint f, System.IntPtr a, System.IntPtr b);'",
+    '[MDZip.Shell]::SHChangeNotify(0x08000000, 0, [System.IntPtr]::Zero, [System.IntPtr]::Zero)',
+    'exit $code',
+  ].join('\n');
+  try {
+    const result = await run('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64'),
+    ]);
+    if (result.code === 1223) return { ok: false, error: 'The change needs an administrator’s permission, which wasn’t given.' };
+    if (result.code !== 0) return { ok: false, error: `Windows couldn’t change the setting (reg import exit code ${result.code}).` };
+    return { ok: true };
+  } finally {
+    try { fs.unlinkSync(file); } catch { /* already gone */ }
+  }
+}
+
+// Blank per-user entries left by Studio 1.10 and earlier, whose switch was per
+// user (and which Explorer ignores on current Windows 11). Removed so they
+// can't hide the preview on a Windows that does read them.
+async function clearUserPreviewOverrides(reg) {
+  for (const key of [
     `HKCU\\Software\\Classes\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`,
     `HKCU\\Software\\Classes\\${MDZ_PROGID}\\ShellEx\\${PREVIEW_HANDLER_IID}`,
-  ];
-}
-
-// Off when a per-user entry is there and names no handler. (A per-user entry
-// naming a handler is another program's, not this switch.)
-async function previewOffForUser(reg) {
-  for (const key of previewOverrideKeys()) {
-    if ((await reg.keyExists(key)) && !isClsid(await reg.read(key, null))) return true;
-  }
-  return false;
-}
-
-async function setPreviewForUser(reg, on) {
-  for (const key of previewOverrideKeys()) {
-    if (on) {
-      await reg.deleteKey(key);
-      // Remove the ShellEx and extension/file-type keys too when this left
-      // them empty, so turning it back on leaves no trace.
-      const shellEx = key.slice(0, key.lastIndexOf('\\'));
-      const parent = shellEx.slice(0, shellEx.lastIndexOf('\\'));
-      if (await reg.isEmptyKey(shellEx)) await reg.deleteKey(shellEx);
-      if (await reg.isEmptyKey(parent)) await reg.deleteKey(parent);
-    } else {
-      await reg.writeString(key, null, '');
-    }
+    `HKCU\\Software\\Classes\\SystemFileAssociations\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`,
+  ]) {
+    if (!(await reg.keyExists(key)) || isClsid(await reg.read(key, null))) continue;
+    await reg.deleteKey(key);
+    const shellEx = key.slice(0, key.lastIndexOf('\\'));
+    const parent = shellEx.slice(0, shellEx.lastIndexOf('\\'));
+    if (await reg.isEmptyKey(shellEx)) await reg.deleteKey(shellEx);
+    if (await reg.isEmptyKey(parent)) await reg.deleteKey(parent);
   }
 }
 
@@ -619,8 +689,7 @@ function terminalCommand(command) {
 
 // Installing MDZip Studio from its portable version (Windows). Both package
 // managers install for all users with Windows Explorer integration: winget's
-// machine scope (its manifest adds /allusers /mdzipExplorerIntegration and the
-// .NET 10 Desktop Runtime), and the Chocolatey package by default.
+// machine scope (its manifest adds /allusers /mdzipExplorerIntegration), and the Chocolatey package by default.
 const STUDIO_PACKAGES = Object.freeze({
   winget: {
     shown: 'winget install --id MDZip.Studio --exact --source winget --scope machine',
@@ -971,8 +1040,10 @@ module.exports = {
   parseRegValues,
   parseVersion,
   previewHandlerStatus,
-  previewOverrideKeys,
-  setPreviewForUser,
+  previewMachineChanges,
+  setPreviewForEveryone,
+  clearUserPreviewOverrides,
+  regFileFor,
   setOutlookAllowed,
   STUDIO_PACKAGES,
   studioInstallPaths,

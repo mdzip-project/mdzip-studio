@@ -10,6 +10,7 @@ const { createHash, randomUUID } = require('crypto');
 const { pathToFileURL } = require('url');
 const { documentPathFromArgs } = require('./lib/document-path');
 const { saveDialogFilters } = require('./lib/save-dialog');
+const { MARKDOWN_EXTENSIONS, isMarkdownFile, withoutDocumentExtension } = require('./lib/markdown-extensions');
 const { AI_TOOLS, NODE_URL, aiToolStatus, claudeCodeCommand, nodeStatus, setToolConnected } = require('./lib/ai-tools');
 const { resolveInsidePackFolder } = require('./lib/pack-folder');
 const { planExtract, resolveInsideFolder, existingTargets, writeFilesInto } = require('./lib/extract-files');
@@ -41,7 +42,7 @@ const {
   choosePython,
   usesPip,
   setOutlookAllowed,
-  setPreviewForUser,
+  setPreviewForEveryone,
   STUDIO_PACKAGES,
   studioInstallPaths,
   studioInstallStatus,
@@ -1280,8 +1281,8 @@ ipcMain.handle('mdzip:open-document', async (event) => {
     title: 'Open Document',
     properties: ['openFile'],
     filters: [
-      { name: 'MDZip Documents', extensions: ['mdz', 'md'] },
-      { name: 'Markdown Files', extensions: ['md'] },
+      { name: 'MDZip Documents', extensions: ['mdz', ...MARKDOWN_EXTENSIONS] },
+      { name: 'Markdown Files', extensions: [...MARKDOWN_EXTENSIONS] },
       { name: 'Studio JSON Drafts', extensions: ['json'] },
       { name: 'All Files', extensions: ['*'] },
     ],
@@ -1468,7 +1469,7 @@ ipcMain.handle('mdzip:save-document', async (event, payload) => {
 
   if (payload.saveAs || !filePath) {
     const defaultName = payload.mdzBytes
-      ? payload.defaultName.replace(/\.md$/i, '')
+      ? withoutDocumentExtension(payload.defaultName)
       : payload.defaultName;
     const defaultDirectory = typeof payload.defaultDirectory === 'string' && payload.defaultDirectory
       ? payload.defaultDirectory
@@ -1966,8 +1967,6 @@ async function systemIntegrationCheck(id) {
         reg,
         isPortable,
         fileExists: (file) => existsSync(file),
-        listDir: (dir) => readdirSync(dir),
-        programFiles: process.env.ProgramW6432 || process.env.ProgramFiles,
       });
     }
     if (id === 'outlook') return outlookStatus(reg);
@@ -2251,11 +2250,14 @@ ipcMain.handle('mdzip:system-integration-action', async (event, payload) => {
         return { ok: true };
       case 'preview-off':
       case 'preview-on':
-        // Per user only: HKCU overrides hide the machine-wide handler for this
-        // account. Turning it off for everyone is the installer's option.
+        // For everyone on the computer: File Explorer ignores per-user preview
+        // entries, so this changes the machine-wide ones, as an administrator.
         if (process.platform !== 'win32') return { ok: false, error: 'Windows only.' };
-        await setPreviewForUser(createRegistry((file, args) => runProcess(file, args)), action === 'preview-on');
-        return { ok: true };
+        return await setPreviewForEveryone({
+          reg: createRegistry((file, args) => runProcess(file, args)),
+          run: (file, args) => runProcess(file, args, { timeout: 5 * 60 * 1000 }),
+          tmpdir: os.tmpdir(),
+        }, action === 'preview-on');
       case 'install-helper': {
         const helper = HELPER_PROGRAMS.find((candidate) => candidate.id === payload?.id);
         // Picked from the Install menu: that package manager, if this helper
@@ -3186,7 +3188,7 @@ ipcMain.handle('mdzip:write-markdown-image', async (event, payload) => {
   if (!state?.documentPath || documentPath !== state.documentPath) {
     throw new Error('The Markdown document path is no longer current.');
   }
-  if (!/\.md$/i.test(documentPath)) {
+  if (!isMarkdownFile(documentPath)) {
     throw new Error('Save the Markdown document before adding a linked image.');
   }
   if (!fileName || fileName === '.' || fileName === '..') {

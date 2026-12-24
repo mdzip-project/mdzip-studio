@@ -186,22 +186,23 @@ describe('SystemIntegrationDialogComponent', () => {
     expect(dialog.windowsRows().find((row) => row.id === 'outlook')?.action?.label).toBe('Block Again');
   });
 
-  it('turns Explorer previews off for this user, says what shows instead, and back on', async () => {
+  it('turns Explorer previews off for everyone, says what shows instead, and back on', async () => {
     const { dialog, setStatus, action } = await open(windowsStatus());
     const preview = () => dialog.windowsRows().find((row) => row.id === 'preview')!;
-    expect(preview().action?.label).toBe('Turn Off for Me');
+    expect(preview().action?.label).toBe('Turn Off…');
+    expect(preview().detail).toMatch(/applies to everyone who uses this computer/);
 
     setStatus(windowsStatus({
-      previewHandler: { state: 'off-for-user', other: { clsid: '{6F3A5A7E-9B2C-4D1E-8F0A-2B3C4D5E6F7A}', name: 'MarkdownZip Preview Handler' } },
+      previewHandler: { state: 'off', other: { clsid: '{6F3A5A7E-9B2C-4D1E-8F0A-2B3C4D5E6F7A}', name: 'MarkdownZip Preview Handler' } },
     }));
     preview().action!.run();
-    await vi.waitFor(() => expect(preview().status).toBe('Off for you'));
+    await vi.waitFor(() => expect(preview().status).toBe('Off'));
     expect(action).toHaveBeenCalledWith({ action: 'preview-off', id: undefined });
-    expect(preview().detail).toMatch(/“MarkdownZip Preview Handler” for \.mdz files instead\. Other people who use this computer aren’t affected\.$/);
+    expect(preview().detail).toMatch(/^File Explorer shows “MarkdownZip Preview Handler” for \.mdz files instead\. Turning it on or off applies to everyone who uses this computer/);
     expect(dialog.previewChanged()).toBe(true);
 
     setStatus(windowsStatus());
-    expect(preview().action?.label).toBe('Turn On');
+    expect(preview().action?.label).toBe('Turn On…');
     preview().action!.run();
     await vi.waitFor(() => expect(preview().status).toBe('On'));
     expect(action).toHaveBeenCalledWith({ action: 'preview-on', id: undefined });
@@ -218,7 +219,7 @@ describe('SystemIntegrationDialogComponent', () => {
     for (const previewHandler of [
       { state: 'not-installed' as const },
       { state: 'portable' as const },
-      { state: 'broken' as const, reason: 'runtime' as const },
+      { state: 'broken' as const, reason: 'files' as const },
     ]) {
       const { dialog, action } = await open(windowsStatus({ previewHandler }));
       const row = dialog.windowsRows().find((entry) => entry.id === 'preview')!;

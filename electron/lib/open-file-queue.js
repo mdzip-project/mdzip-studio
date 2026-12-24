@@ -2,7 +2,7 @@ const { documentPathFromArgs } = require('./document-path');
 
 // macOS delivers files through the 'open-file' event, which can fire before the
 // app is ready. This holds those paths until main.js drains them into its
-// open handler; after that, pushes go straight through. Only .md/.mdz paths
+// open handler; after that, pushes go straight through. Only .mdz and Markdown paths
 // are kept (same rule as launch arguments).
 function createOpenFileQueue() {
   let pending = [];

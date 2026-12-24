@@ -16,8 +16,8 @@ GitHub browser sign-in during `wingetcreate submit`).
 ## Prereqs (must be true before submitting)
 - A **published GitHub release** with the `MDZip-Studio-Setup-<ver>.exe` asset
   (winget needs a public URL + the file to hash).
-- .NET 10 migration done and **clean-VM verification passed** (design Phase 5),
-  including the silent install `/S /allusers /mdzipExplorerIntegration`.
+- **Clean-VM verification passed**: `scripts/test-installer-in-sandbox.ps1`,
+  which includes the silent install `/S /allusers /mdzipExplorerIntegration`.
 - `wingetcreate` installed (`winget install Microsoft.WingetCreate`).
 
 ## Author the manifests
@@ -43,9 +43,6 @@ Installers:
   InstallerSwitches:
     Silent: /S /allusers /mdzipExplorerIntegration
   ElevationRequirement: elevatesSelf
-  Dependencies:
-    PackageDependencies:
-    - PackageIdentifier: Microsoft.DotNet.DesktopRuntime.10
 ManifestType: installer
 ManifestVersion: 1.12.0
 ```
@@ -111,15 +108,15 @@ maintainer (`pl4nty`) runs an updater that submitted 1.6.1, 1.7.0 and 1.9.0
 within a day. After a release, check the run's summary for the pull request
 link.
 
-- **Releases that change the installer** (its switches, scopes, the .NET
-  runtime dependency, or what it installs) must not go through the workflow,
+- **Releases that change the installer** (its switches, scopes,
+  dependencies, or what it installs) must not go through the workflow,
   since Komac keeps the previous version's switches and dependency. Before
   publishing one, run `gh variable set WINGET_AUTO --body false`; author and
   submit the manifests by hand as above; then `gh variable delete WINGET_AUTO`.
 - **Rerun or catch up** a release with Actions → Publish to WinGet → Run
   workflow, giving the tag (`v1.9.1`).
 - **`winget/MDZip.Studio/`** in this repo holds the hand-made submissions
-  (through 1.9.0). The workflow doesn't add to it; winget-pkgs is the record.
+  (through 1.9.0, then 1.11.0, the first without .NET). The workflow doesn't add to it; winget-pkgs is the record.
 
 A lagging WinGet version is harmless: installed copies check the published
 GitHub release (`electron-updater`), however they were installed, so it only
@@ -130,9 +127,25 @@ the latest.
 - **Default `winget install MDZip.Studio` is user scope = app only.** The Explorer
   previewer needs `winget install MDZip.Studio --scope machine` (HKLM + elevation) —
   document this in release notes.
-- Declaring `Microsoft.DotNet.DesktopRuntime.10` makes winget install the runtime
-  first, so the installer's bundled download is skipped and sandboxed validation
-  doesn't hit the network (design Phase 6).
+- **No dependencies since 1.11.0.** The File Explorer preview is one native
+  DLL that needs only Windows and the WebView2 runtime. Up to 1.10 the
+  machine-scope installer declared `Microsoft.DotNet.DesktopRuntime.10`, so
+  winget installed .NET first; 1.11.0's manifests drop it, which is why that
+  release goes out by hand.
+
+## 1.11.0, by hand
+
+`winget/MDZip.Studio/1.11.0/` is written, with placeholders for what the
+release decides:
+
+1. Before publishing the release: `gh variable set WINGET_AUTO --body false`.
+2. After publishing: replace `REPLACE-WITH-SHA256-OF-MDZip-Studio-Setup-1.11.0.exe`
+   (both installers) with the published installer's SHA256, and
+   `REPLACE-WITH-RELEASE-DATE` with its date (`yyyy-mm-dd`). If the version
+   isn't 1.11.0, rename the folder and change the version and URLs.
+3. `winget validate --manifest winget/MDZip.Studio/1.11.0`, then
+   `wingetcreate submit --prtitle "MDZip.Studio version 1.11.0" winget/MDZip.Studio/1.11.0`.
+4. `gh variable delete WINGET_AUTO`.
 - The bundled CLI inside Studio is **not** winget-managed — it tracks Studio's
   version; headless users wanting independent CLI updates install `MDZip.Cli`.
 - Unsigned installer → users may see SmartScreen until reputation builds

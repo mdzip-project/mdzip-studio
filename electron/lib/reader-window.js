@@ -1,3 +1,5 @@
+const { isDocumentFile, withoutDocumentExtension } = require('./markdown-extensions');
+
 // Reader windows (View > Reading View): a document from its editing
 // window, as it is at that moment (unsaved edits included), read-only, with
 // the contents dropdown and no menu or toolbar. One per editing window; it
@@ -10,14 +12,14 @@ function readerSnapshot(payload) {
   if (!ArrayBuffer.isView(bytes)) return null;
   const fileName = payload.fileName;
   if (typeof fileName !== 'string' || fileName.length > 255 || /[\\/\0]/.test(fileName)
-    || !/\.(mdz|md|markdown)$/i.test(fileName)) {
+    || !isDocumentFile(fileName)) {
     return null;
   }
   // A new .md document can be empty; an .mdz never is.
   if (bytes.byteLength === 0 && /\.mdz$/i.test(fileName)) return null;
   const title = typeof payload.title === 'string' && payload.title.trim()
     ? payload.title.trim().slice(0, 200)
-    : fileName.replace(/\.(mdz|md|markdown)$/i, '');
+    : withoutDocumentExtension(fileName);
   return { bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), fileName, title };
 }
 

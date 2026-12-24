@@ -10,6 +10,13 @@ describe('documentPathFromArgs', () => {
     expect(documentPathFromArgs(['electron.exe', 'notes.md'])).toBe(path.resolve('notes.md'));
   });
 
+  it('finds every other Markdown extension', () => {
+    for (const name of ['notes.markdown', 'notes.mdown', 'notes.mkdn', 'notes.mkd', 'notes.mdwn', 'notes.mdtxt', 'notes.mdtext']) {
+      expect(documentPathFromArgs(['electron.exe', name])).toBe(path.resolve(name));
+    }
+    expect(documentPathFromArgs(['electron.exe', 'notes.txt'])).toBeNull();
+  });
+
   it('is case-insensitive on the extension', () => {
     expect(documentPathFromArgs(['NOTES.MDZ'])).toBe(path.resolve('NOTES.MDZ'));
   });

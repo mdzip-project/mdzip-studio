@@ -1,4 +1,5 @@
 const path = require('path');
+const { isDocumentFile, isMarkdownFile } = require('./markdown-extensions');
 
 // The Jump List is Windows-only, so paths here are always Windows paths (path.win32).
 // Launch flags the Jump List's tasks pass. Studio is single-process, so a plain
@@ -38,7 +39,7 @@ function startupActionFromArgs(args) {
 }
 
 function jumpListIconFor(filePath, fileIconsDir) {
-  const iconFile = /\.md$/i.test(filePath) ? 'md.ico' : 'mdz.ico';
+  const iconFile = isMarkdownFile(filePath) ? 'md.ico' : 'mdz.ico';
   return { iconPath: path.win32.join(fileIconsDir, iconFile), iconIndex: 0 };
 }
 
@@ -47,8 +48,8 @@ function jumpListIconFor(filePath, fileIconsDir) {
 // handler routes through queueOpenDocument just like a double-click would.
 function buildJumpList(recentPaths, { isPackaged, appPath, execPath, fileIconsDir }) {
   const items = (Array.isArray(recentPaths) ? recentPaths : [])
-    // Only .md/.mdz survive — these are what documentPathFromArgs accepts on relaunch.
-    .filter((p) => typeof p === 'string' && /\.(?:mdz|md)$/i.test(p))
+    // Only .mdz and Markdown survive — these are what documentPathFromArgs accepts on relaunch.
+    .filter(isDocumentFile)
     .slice(0, 10)
     .map((p) => ({
       type: 'task',
@@ -101,10 +102,10 @@ function buildJumpList(recentPaths, { isPackaged, appPath, execPath, fileIconsDi
 
 // macOS: the paths to hand app.addRecentDocument, in call order. The last one
 // added is the most recent and the renderer's list is newest-first, so reverse
-// it. Same .md/.mdz-only, ten-entry rule as the Jump List.
+// it. Same .mdz-and-Markdown-only, ten-entry rule as the Jump List.
 function recentDocumentsForMac(recentPaths) {
   return (Array.isArray(recentPaths) ? recentPaths : [])
-    .filter((p) => typeof p === 'string' && /\.(?:mdz|md)$/i.test(p))
+    .filter(isDocumentFile)
     .slice(0, 10)
     .reverse();
 }

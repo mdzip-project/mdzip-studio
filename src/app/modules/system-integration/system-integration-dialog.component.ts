@@ -145,11 +145,12 @@ export interface SystemIntegrationStatus {
   markdownDefault: { state: 'default' | 'not-default' | 'unregistered' | 'unsupported'; via?: 'settings' | 'dialog' } | null;
   previewHandler:
     | { state: 'not-installed' | 'portable' }
-    // off-for-user: hidden for this Windows account only. other: another
-    // program's .mdz preview, which Explorer shows while Studio's is off.
-    | { state: 'installed' | 'off-for-user'; other?: { clsid: string; name: string | null } | null }
+    // off: turned off for everyone on the computer (File Explorer ignores
+    // per-user settings). other: another program's .mdz preview, which
+    // Explorer shows while Studio's is off.
+    | { state: 'installed' | 'off'; other?: { clsid: string; name: string | null } | null }
     | { state: 'other'; handler: string }
-    | { state: 'broken'; reason: 'files' | 'runtime' }
+    | { state: 'broken'; reason: 'files' }
     | null;
   outlook:
     | { state: 'not-found' }
@@ -1109,18 +1110,18 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       case 'installed':
         return {
           id: 'preview', title, tone: 'good', status: 'On',
-          detail: 'Select an .mdz file in File Explorer to see it in the preview pane. If the pane is hidden, press Alt+P (or View → Show → Preview pane).',
-          action: { label: 'Turn Off for Me', secondary: true, run: () => void this.runAndRefresh('preview-off') },
+          detail: 'Select an .mdz file in File Explorer to see it in the preview pane. If the pane is hidden, press Alt+P (or View → Show → Preview pane). Turning it off applies to everyone who uses this computer, and Windows asks for an administrator’s permission.',
+          action: { label: 'Turn Off…', secondary: true, run: () => void this.runAndRefresh('preview-off') },
         };
-      case 'off-for-user': {
+      case 'off': {
         const other = preview.other;
         return {
-          id: 'preview', title, tone: 'off', status: 'Off for you',
+          id: 'preview', title, tone: 'off', status: 'Off',
           detail: (other
             ? `File Explorer shows ${other.name ? `“${other.name}”` : 'another program’s preview'} for .mdz files instead. `
-            : 'File Explorer doesn’t preview .mdz files for you. ')
-            + 'Other people who use this computer aren’t affected.',
-          action: { label: 'Turn On', run: () => void this.runAndRefresh('preview-on') },
+            : 'File Explorer doesn’t preview .mdz files. ')
+            + 'Turning it on or off applies to everyone who uses this computer, and Windows asks for an administrator’s permission.',
+          action: { label: 'Turn On…', run: () => void this.runAndRefresh('preview-on') },
         };
       }
       case 'portable':
@@ -1144,9 +1145,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       case 'broken':
         return {
           id: 'preview', title, tone: 'warn', status: 'Not working',
-          detail: preview.reason === 'runtime'
-            ? 'The preview needs the Microsoft .NET 10 Desktop Runtime. Reinstalling MDZip Studio for all users installs it.'
-            : 'The preview’s files are missing. Reinstall MDZip Studio for all users.',
+          detail: 'The preview’s files are missing. Reinstall MDZip Studio for all users.',
           action: getInstaller,
         };
     }
