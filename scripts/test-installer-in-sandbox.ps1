@@ -17,6 +17,8 @@
 #      Installer is busy (the test holds its _MSIExecute lock for 75 seconds,
 #      as a running install does). Nothing in the install uses Windows
 #      Installer any more, so it must finish without waiting for the lock.
+#    Then a silent upgrade without /mdzipExplorerIntegration: the
+#    integration already there is kept.
 # 3. Silent again, as an upgrade, after Studio's switch turned the preview
 #    off: the preview stays off; then a real uninstall forgets that, and
 #    also removes a registration left naming the old .NET DLL.
@@ -57,17 +59,15 @@ $dll = 'C:\Program Files\MDZip Studio\resources\preview-handler\mdz_win_prev.dll
 $oldDll = 'C:\Program Files\MDZip Studio\resources\preview-handler\mdz.WinPrev.comhost.dll'
 $handlerLog = Join-Path $env:TEMP 'mdz-win-prev.log'
 function Server($id) { (Get-ItemProperty -LiteralPath "HKLM:\Software\Classes\CLSID\$id\InprocServer32" -ErrorAction SilentlyContinue).'(default)' }
-# Creates each handler in this process, as COM does: the DLL loads, its class
-# factory answers, and the handler writes "constructed" to its log.
+# Creates each handler as COM does, in a PowerShell of its own (so the DLL
+# isn't left loaded, and locked, here): the DLL loads, its class factory
+# answers, and the handler writes "constructed" to its log.
 function CheckHandlerLoads {
   foreach ($pair in @(@($clsid, 'MdzPreviewHandler'), @($mdClsid, 'MarkdownPreviewHandler'))) {
     $before = if (Test-Path $handlerLog) { (Get-Content $handlerLog).Count } else { 0 }
-    $made = $false
-    try {
-      $obj = [Activator]::CreateInstance([Type]::GetTypeFromCLSID([guid]$pair[0]))
-      $made = $null -ne $obj
-      [void][Runtime.InteropServices.Marshal]::ReleaseComObject($obj)
-    } catch { Say "  creating $($pair[1]) failed: $($_.Exception.Message)" }
+    & powershell.exe -NoProfile -Command "[void][Activator]::CreateInstance([Type]::GetTypeFromCLSID([guid]'$($pair[0])'))" 2>&1 |
+      ForEach-Object { Say "  creating $($pair[1]): $_" }
+    $made = $LASTEXITCODE -eq 0
     $lines = if (Test-Path $handlerLog) { Get-Content $handlerLog | Select-Object -Skip $before } else { @() }
     Check "$($pair[1]) loads on a bare Windows" ($made -and ($lines -match "\[rust\] $($pair[1]) constructed"))
   }
@@ -150,6 +150,7 @@ if ($un) { Start-Process $un.FullName -ArgumentList '/S /allusers' -Wait; Start-
 Check 'Studio removed' (-not (Test-Path $exe))
 Check 'SystemFileAssociations preview removed' (-not (Test-Path -LiteralPath 'HKLM:\Software\Classes\SystemFileAssociations\.mdz\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}'))
 Check '.mdz preview handler removed' (-not (Test-Path "HKLM:\Software\Classes\CLSID\$clsid"))
+Check 'preview DLL removed' (-not (Test-Path $dll))
 Check 'Open with no longer offers Studio for .mkd' ($null -eq (Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\.mkd\OpenWithProgids' -ErrorAction SilentlyContinue).'MDZip.Studio.Markdown')
 Check 'Markdown preview removed' ($null -eq (MdPreview '.mkd') -and -not (Test-Path "HKLM:\Software\Classes\CLSID\$mdClsid"))
 # Another program's Markdown preview, for Run 2 to leave alone.
@@ -173,6 +174,10 @@ Say ("exit code {0}, {1:N0} s; lock holder finished: {2}" -f $p.ExitCode, ((Get-
 Check "didn't wait for Windows Installer" ($p.ExitCode -eq 0 -and -not $holder.HasExited)
 CheckInstall
 Check "another program's .markdown preview left alone" ((MdPreview '.markdown') -eq $other)
+Say '== Run 2b: silent upgrade without /mdzipExplorerIntegration (/S /allusers --updated)'
+$p = Start-Process 'C:\pkg\setup.exe' -ArgumentList '/S /allusers --updated' -PassThru -Wait
+Say "exit code $($p.ExitCode)"
+CheckInstall
 
 # Run 3: Studio's switch turned the preview off; an upgrade keeps it off.
 Say '== Run 3: preview turned off in Studio, then an upgrade (silent)'

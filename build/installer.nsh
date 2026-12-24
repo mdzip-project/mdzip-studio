@@ -106,6 +106,15 @@ FunctionEnd
   ${If} $R1 == "off"
     StrCpy $MarkdownPreview "0"
   ${EndIf}
+  ; Keep Explorer integration that an earlier install put in, even when this
+  ; one runs silently without /mdzipExplorerIntegration (an upgrade's old
+  ; uninstaller removes it before this install would put it back). Read
+  ; before that uninstaller runs; the options page, when shown, still decides.
+  ReadRegStr $R1 HKLM "Software\Classes\CLSID\${MDZIP_CLSID}\InprocServer32" ""
+  ${If} $R1 != ""
+  ${AndIf} ${FileExists} "$R1"
+    StrCpy $InstallExplorerIntegration "1"
+  ${EndIf}
   SetRegView lastused
   ${GetParameters} $R0
   ${GetOptions} $R0 "/mdzipExplorerIntegration" $R1
