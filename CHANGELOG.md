@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-23
+
 ### Added
 
 - Studio opens every common Markdown extension: `.markdown`, `.mdown`, `.mkdn`, `.mkd`, `.mdwn`, `.mdtxt` and `.mdtext` as well as `.md`. On Windows, Studio appears under **Open with** for each, and you can make it the default app for any of them in **Settings → Default apps**. Saving keeps the file's own extension.
@@ -541,7 +543,8 @@ release-pipeline work that was tagged as 1.3.22 and 1.3.23 but never published.
 - First public release: create, view, edit, and validate MDZip archives, with
   Markdown editor/preview, asset browser, and manifest editing.
 
-[Unreleased]: https://github.com/mdzip-project/mdzip-studio/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/mdzip-project/mdzip-studio/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/mdzip-project/mdzip-studio/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.8.0...v1.9.0
