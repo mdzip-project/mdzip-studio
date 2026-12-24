@@ -1,7 +1,8 @@
-# Tests the Windows installer's .NET runtime step (#21) in Windows Sandbox:
-# a throwaway copy of Windows without the .NET 10 Desktop Runtime, so the
-# installer has to download and install it. The Studio installed on this
-# machine is untouched.
+# Tests the Windows installer's Explorer integration in Windows Sandbox: a
+# throwaway copy of Windows with no .NET, as on a new PC. The preview handler
+# is one native DLL (mdz_win_prev.dll), so nothing else may be downloaded or
+# installed, and the DLL must load on a bare Windows. The Studio installed on
+# this machine is untouched.
 #
 #   .\scripts\test-installer-in-sandbox.ps1 [-Installer dist\MDZip-Studio-Setup-x.y.z.exe]
 #
@@ -10,14 +11,15 @@
 # Two runs, one after the other:
 #   1. With the installer window, all users + Explorer integration, pressing
 #      Enter through the pages and taking a screenshot every 3 seconds
-#      (shots\), so the runtime step's messages can be checked.
-#   2. Silent, with WinGet's switches, after removing Studio and the runtime,
-#      while Windows Installer is busy (the test holds its _MSIExecute lock
-#      for 75 seconds, as a running install does). That is the "killed
-#      installer left msiexec behind" case: the installer must wait (error
-#      1618) and then succeed.
+#      (shots\), so the pages can be checked. It must take well under a
+#      minute: it used to download and install .NET (#21).
+#   2. Silent, with WinGet's switches, after removing Studio, while Windows
+#      Installer is busy (the test holds its _MSIExecute lock for 75 seconds,
+#      as a running install does). Nothing in the install uses Windows
+#      Installer any more, so it must finish without waiting for the lock.
 # 3. Silent again, as an upgrade, after Studio's switch turned the preview
-#    off: the preview stays off; then a real uninstall forgets that.
+#    off: the preview stays off; then a real uninstall forgets that, and
+#    also removes a registration left naming the old .NET DLL.
 # 4. Silent with /mdzipNoMarkdownPreview, then an upgrade without it: no
 #    Markdown preview either time; a real uninstall forgets that.
 # Both runs log when each process the installer starts begins and ends, so
@@ -50,10 +52,31 @@ $clsid = '{CA7A244F-7A83-4B5E-9D7A-9F13EF5E8B3A}'
 $mdClsid = '{5B4B0C7E-2B53-4E43-9C3E-3F7C1A6D2E91}'
 $other = '{6F3A5A7E-9B2C-4D1E-8F0A-2B3C4D5E6F7A}'
 function MdPreview($ext) { (Get-ItemProperty -LiteralPath "HKLM:\Software\Classes\$ext\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}" -ErrorAction SilentlyContinue).'(default)' }
-$runtimeDir = 'C:\Program Files\dotnet\shared\Microsoft.WindowsDesktop.App'
+$dotnetDir = 'C:\Program Files\dotnet'
+$dll = 'C:\Program Files\MDZip Studio\resources\preview-handler\mdz_win_prev.dll'
+$oldDll = 'C:\Program Files\MDZip Studio\resources\preview-handler\mdz.WinPrev.comhost.dll'
+$handlerLog = Join-Path $env:TEMP 'mdz-win-prev.log'
+function Server($id) { (Get-ItemProperty -LiteralPath "HKLM:\Software\Classes\CLSID\$id\InprocServer32" -ErrorAction SilentlyContinue).'(default)' }
+# Creates each handler in this process, as COM does: the DLL loads, its class
+# factory answers, and the handler writes "constructed" to its log.
+function CheckHandlerLoads {
+  foreach ($pair in @(@($clsid, 'MdzPreviewHandler'), @($mdClsid, 'MarkdownPreviewHandler'))) {
+    $before = if (Test-Path $handlerLog) { (Get-Content $handlerLog).Count } else { 0 }
+    $made = $false
+    try {
+      $obj = [Activator]::CreateInstance([Type]::GetTypeFromCLSID([guid]$pair[0]))
+      $made = $null -ne $obj
+      [void][Runtime.InteropServices.Marshal]::ReleaseComObject($obj)
+    } catch { Say "  creating $($pair[1]) failed: $($_.Exception.Message)" }
+    $lines = if (Test-Path $handlerLog) { Get-Content $handlerLog | Select-Object -Skip $before } else { @() }
+    Check "$($pair[1]) loads on a bare Windows" ($made -and ($lines -match "\[rust\] $($pair[1]) constructed"))
+  }
+}
 function CheckInstall {
   Check 'Studio installed for all users' (Test-Path $exe)
-  Check '.NET 10 Desktop Runtime installed' (Test-Path "$runtimeDir\10.*\WindowsBase.dll")
+  Check 'no .NET installed' (-not (Test-Path "$dotnetDir\shared"))
+  Check 'preview registered to the native DLL' ((Server $clsid) -eq $dll -and (Server $mdClsid) -eq $dll -and (Test-Path $dll))
+  Check 'no .NET preview files' (-not (Test-Path $oldDll))
   Check 'Explorer preview registered' ($null -ne (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\PreviewHandlers' -ErrorAction SilentlyContinue).$clsid)
   Check 'Explorer preview whatever app opens .mdz' ((Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\SystemFileAssociations\.mdz\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}' -ErrorAction SilentlyContinue).'(default)' -eq $clsid)
   Check 'Open with offers Studio for .mkd' ($null -ne (Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\.mkd\OpenWithProgids' -ErrorAction SilentlyContinue).'MDZip.Studio.Markdown')
@@ -93,7 +116,7 @@ function Shot($path) {
   $bmp.Save($path, [Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $bmp.Dispose()
 }
 
-Say "runtime present before: $(Test-Path "$runtimeDir\10.*")"
+Say ".NET present before: $(Test-Path "$dotnetDir\shared")"
 
 # Run 1: installer window.
 Say '== Run 1: installer window, all users + Explorer integration'
@@ -102,7 +125,7 @@ TrackStart
 $start = Get-Date
 $p = Start-Process 'C:\pkg\setup.exe' -ArgumentList '/allusers /mdzipExplorerIntegration' -PassThru
 $i = 0
-while (-not $p.HasExited -and ((Get-Date) - $start).TotalMinutes -lt 15) {
+while (-not $p.HasExited -and ((Get-Date) - $start).TotalMinutes -lt 5) {
   Start-Sleep -Seconds 3
   $i++
   Shot ('C:\pkg\shots\run1-{0:D3}.png' -f $i)
@@ -112,28 +135,28 @@ while (-not $p.HasExited -and ((Get-Date) - $start).TotalMinutes -lt 15) {
   if ($shell.AppActivate($p.Id)) { $shell.SendKeys('{ENTER}') }
 }
 TrackTick
-Say ("exit code {0}, {1:N0} s" -f $p.ExitCode, ((Get-Date) - $start).TotalSeconds)
+$took = ((Get-Date) - $start).TotalSeconds
+Say ("exit code {0}, {1:N0} s" -f $p.ExitCode, $took)
+Check 'installed in under a minute' ($took -lt 60)
 Start-Sleep -Seconds 5
 Get-Process 'MDZip Studio' -ErrorAction SilentlyContinue | Stop-Process -Force
 CheckInstall
+CheckHandlerLoads
 
-# Reset: remove Studio and the runtime.
-Say '== Reset: uninstall Studio and the runtime'
+# Reset: remove Studio.
+Say '== Reset: uninstall Studio'
 $un = Get-ChildItem 'C:\Program Files\MDZip Studio' -Filter 'Uninstall*.exe' | Select-Object -First 1
 if ($un) { Start-Process $un.FullName -ArgumentList '/S /allusers' -Wait; Start-Sleep -Seconds 10 }
-$rt = 'C:\pkg\windowsdesktop-runtime.exe'
-Invoke-WebRequest -UseBasicParsing 'https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe' -OutFile $rt
-Start-Process $rt -ArgumentList '/uninstall /quiet /norestart' -Wait
 Check 'Studio removed' (-not (Test-Path $exe))
 Check 'SystemFileAssociations preview removed' (-not (Test-Path -LiteralPath 'HKLM:\Software\Classes\SystemFileAssociations\.mdz\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}'))
-Check 'runtime removed' (-not (Test-Path "$runtimeDir\10.*\WindowsBase.dll"))
+Check '.mdz preview handler removed' (-not (Test-Path "HKLM:\Software\Classes\CLSID\$clsid"))
 Check 'Open with no longer offers Studio for .mkd' ($null -eq (Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\.mkd\OpenWithProgids' -ErrorAction SilentlyContinue).'MDZip.Studio.Markdown')
 Check 'Markdown preview removed' ($null -eq (MdPreview '.mkd') -and -not (Test-Path "HKLM:\Software\Classes\CLSID\$mdClsid"))
 # Another program's Markdown preview, for Run 2 to leave alone.
 New-Item -Path "HKLM:\Software\Classes\.markdown\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}" -Force | Out-Null
 Set-Item -LiteralPath "HKLM:\Software\Classes\.markdown\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}" -Value $other
 
-# Run 2: silent, while another runtime install holds Windows Installer.
+# Run 2: silent, while another install holds Windows Installer.
 Say '== Run 2: silent (/S /allusers /mdzipExplorerIntegration) while Windows Installer is busy for 75 s'
 $holder = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList `
   '-NoProfile -Command "$m = New-Object Threading.Mutex($true, ''Global\_MSIExecute''); Start-Sleep -Seconds 75; $m.ReleaseMutex()"'
@@ -141,18 +164,13 @@ Start-Sleep -Seconds 2
 TrackStart
 $start = Get-Date
 $p = Start-Process 'C:\pkg\setup.exe' -ArgumentList '/S /allusers /mdzipExplorerIntegration' -PassThru
-$seen = @{}
-while (-not $p.HasExited -and ((Get-Date) - $start).TotalMinutes -lt 15) {
+while (-not $p.HasExited -and ((Get-Date) - $start).TotalMinutes -lt 5) {
   Start-Sleep -Seconds 2
   TrackTick
-  # Count the runtime installers the Studio installer starts (from its temp folder).
-  Get-CimInstance Win32_Process -Filter "Name='windowsdesktop-runtime.exe'" |
-    Where-Object { $_.ExecutablePath -and $_.ExecutablePath -notlike 'C:\pkg\*' } |
-    ForEach-Object { if (-not $seen[$_.ProcessId]) { $seen[$_.ProcessId] = $true; Say "Studio installer started a runtime install (pid $($_.ProcessId))" } }
 }
 TrackTick
 Say ("exit code {0}, {1:N0} s; lock holder finished: {2}" -f $p.ExitCode, ((Get-Date) - $start).TotalSeconds, $holder.HasExited)
-Say "runtime installs started by Studio's installer: $($seen.Count) (more than 1 means it waited and retried)"
+Check "didn't wait for Windows Installer" ($p.ExitCode -eq 0 -and -not $holder.HasExited)
 CheckInstall
 Check "another program's .markdown preview left alone" ((MdPreview '.markdown') -eq $other)
 
@@ -170,9 +188,12 @@ Check 'Studio installed for all users' (Test-Path $exe)
 Check 'preview still off after the upgrade' (-not ($previewKeys | Where-Object { Test-Path -LiteralPath $_ }))
 Check 'off setting kept' ((Get-ItemProperty 'HKLM:\Software\MDZip\Studio' -ErrorAction SilentlyContinue).ExplorerPreview -eq 'off')
 Check 'preview handler still registered' (Test-Path "HKLM:\Software\Classes\CLSID\$clsid\InprocServer32")
+# As left by an install before 1.10, whose preview was a .NET DLL.
+Set-Item -LiteralPath "HKLM:\Software\Classes\CLSID\$clsid\InprocServer32" -Value $oldDll
 $un = Get-ChildItem 'C:\Program Files\MDZip Studio' -Filter 'Uninstall*.exe' | Select-Object -First 1
 if ($un) { Start-Process $un.FullName -ArgumentList '/S /allusers' -Wait; Start-Sleep -Seconds 10 }
 Check 'uninstall forgets the off setting' ($null -eq (Get-ItemProperty 'HKLM:\Software\MDZip\Studio' -ErrorAction SilentlyContinue).ExplorerPreview)
+Check 'uninstall removes a registration naming the .NET DLL' (-not (Test-Path "HKLM:\Software\Classes\CLSID\$clsid"))
 Check "uninstall leaves another program's .markdown preview" ((MdPreview '.markdown') -eq $other)
 
 # Run 4: Markdown previews left out; an upgrade without the switch keeps them out.
