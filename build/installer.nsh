@@ -354,7 +354,7 @@ FunctionEnd
   ${EndIf}
 
   ReadRegStr $0 HKLM "Software\Classes\CLSID\${MDZIP_CLSID}\InprocServer32" ""
-  ; Before 1.10 the preview was a .NET DLL; remove entries left naming it too.
+  ; Up to 1.10 the preview was a .NET DLL; remove entries left naming it too.
   ${If} $0 == "$INSTDIR\resources\preview-handler\mdz_win_prev.dll"
   ${OrIf} $0 == "$INSTDIR\resources\preview-handler\mdz.WinPrev.comhost.dll"
     DeleteRegKey HKLM "Software\Classes\CLSID\${MDZIP_CLSID}"
@@ -367,7 +367,7 @@ FunctionEnd
     DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\PreviewHandlers" "${MDZIP_MD_CLSID}"
   ${EndIf}
   ReadRegStr $0 HKLM "Software\Classes\CLSID\${MDZIP_MD_CLSID}\InprocServer32" ""
-  ; Before 1.10 the preview was a .NET DLL; remove entries left naming it too.
+  ; Up to 1.10 the preview was a .NET DLL; remove entries left naming it too.
   ${If} $0 == "$INSTDIR\resources\preview-handler\mdz_win_prev.dll"
   ${OrIf} $0 == "$INSTDIR\resources\preview-handler\mdz.WinPrev.comhost.dll"
     DeleteRegKey HKLM "Software\Classes\CLSID\${MDZIP_MD_CLSID}"

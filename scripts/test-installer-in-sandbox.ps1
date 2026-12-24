@@ -193,7 +193,7 @@ Check 'Studio installed for all users' (Test-Path $exe)
 Check 'preview still off after the upgrade' (-not ($previewKeys | Where-Object { Test-Path -LiteralPath $_ }))
 Check 'off setting kept' ((Get-ItemProperty 'HKLM:\Software\MDZip\Studio' -ErrorAction SilentlyContinue).ExplorerPreview -eq 'off')
 Check 'preview handler still registered' (Test-Path "HKLM:\Software\Classes\CLSID\$clsid\InprocServer32")
-# As left by an install before 1.10, whose preview was a .NET DLL.
+# As left by 1.10 or earlier, whose preview was a .NET DLL.
 Set-Item -LiteralPath "HKLM:\Software\Classes\CLSID\$clsid\InprocServer32" -Value $oldDll
 $un = Get-ChildItem 'C:\Program Files\MDZip Studio' -Filter 'Uninstall*.exe' | Select-Object -First 1
 if ($un) { Start-Process $un.FullName -ArgumentList '/S /allusers' -Wait; Start-Sleep -Seconds 10 }

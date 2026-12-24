@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Studio opens every common Markdown extension: `.markdown`, `.mdown`, `.mkdn`, `.mkd`, `.mdwn`, `.mdtxt` and `.mdtext` as well as `.md`. On Windows, Studio appears under **Open with** for each, and you can make it the default app for any of them in **Settings → Default apps**. Saving keeps the file's own extension.
 - File Explorer previews Markdown files as well as `.mdz`: `.md` and the other extensions above, with the pictures beside them. It's the installer's new **Preview Markdown files too** option, on by default with Windows Explorer integration (`/mdzipNoMarkdownPreview` for a silent install, `/NoMarkdownPreview` with Chocolatey). Where another program's Markdown preview is set up for everyone, Studio leaves it in place. PowerToys' Markdown preview, while it's on, is the one File Explorer shows.
 
+### Changed
+
+- File Explorer previews no longer need .NET, so installing Studio for all users with Windows Explorer integration no longer downloads and installs the .NET 10 Desktop Runtime. On a PC without it, that took 10 to 15 minutes; now the whole install takes about 20 seconds. The preview is a single native file, and it shows documents with the same reading view as Studio. Updating keeps your previews and moves them to the new one. The .NET 10 Desktop Runtime stays installed if you have it; Studio no longer uses it, so you can remove it in **Settings → Apps** if nothing else needs it.
+- The installer shows MDZip's own picture beside its first and last pages.
+
 ### Removed
 
 - The installer's **Make MDZip Studio the default editor for .md files** option. Windows doesn't let an installer choose the default app, so it almost never did anything; Studio already offers, the first time it starts, to open the place where you choose it. `/mdzipMakeMdDefault` (Chocolatey: `/MakeMdDefault`) is still accepted, and does nothing.
@@ -19,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - File Explorer previews `.mdz` files whichever app opens them. Installing another app that opens `.mdz` (SoloMD, for one) could turn Studio's preview off. The installer now also registers the preview where Windows looks for every `.mdz` file, unless another program's preview is already there.
+- A silent upgrade without `/mdzipExplorerIntegration` keeps Windows Explorer integration that an earlier install put in. It used to lose the File Explorer preview.
 - Turning off File Explorer previews in **Help → System Integration** works again. It only hid them for you, and current Windows 11 ignores that, so it now turns them off (or back on) for everyone on the computer, after Windows asks for an administrator's permission. Upgrading Studio keeps them off.
 
 ## [1.10.0] - 2026-12-20
