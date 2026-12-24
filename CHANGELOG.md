@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- On Linux, the `.deb` and `.rpm` preview `.mdz` and Markdown files in GNOME Files: select one and press Space. It's the same reading view as Studio, with the pictures, Mermaid diagrams and an archive's file list, light or dark with the desktop. It needs GNOME 51 or later (Fedora 45, for one); earlier versions and other desktops ignore it. The AppImage can't install it.
+- On Linux, Studio appears under **Open With** for Markdown files, so you can make it the default app for them.
+
+### Fixed
+
+- On Linux, `.mdz` files show MDZip's file icon instead of a plain document.
+
 ## [1.11.0] - 2026-12-23
 
 ### Added

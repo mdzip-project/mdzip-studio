@@ -82,11 +82,22 @@ jobs:
       - name: Install .deb and .rpm packaging tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fakeroot rpm
 
+      # The GNOME Files preview (a Sushi plugin) that the .deb and .rpm install;
+      # stage-linux-files.cjs honours MDZIP_LINUX_PREV_DIR. Its built files are
+      # committed there, so it needs no build of its own.
+      - name: Check out mdzip-linux-prev
+        uses: actions/checkout@v5
+        with:
+          repository: mdzip-project/mdzip-linux-prev
+          ref: main
+          path: mdzip-linux-prev
+
       - run: npm ci
 
       - name: Build + publish (draft)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MDZIP_LINUX_PREV_DIR: ${{ github.workspace }}/mdzip-linux-prev
         run: |
           npm run prebuild
           npm run build:angular

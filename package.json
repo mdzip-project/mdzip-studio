@@ -12,7 +12,7 @@
     "start": "concurrently --kill-others --names ng,electron \"npm run start:angular\" \"wait-on http://localhost:4300 && npm run start:electron\"",
     "start:angular": "ng serve --port 4300",
     "start:electron": "electron .",
-    "prebuild": "node scripts/sync-version.js && node scripts/generate-about-data.js && npm run build:preview-handler",
+    "prebuild": "node scripts/sync-version.js && node scripts/generate-about-data.js && npm run build:preview-handler && node scripts/stage-linux-files.cjs",
     "sync:help": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sync-help-docs.mjs",
     "version": "node scripts/sync-version.js && git add src/app/app-version.ts",
     "build": "npm run build:angular && npm run build:electron",
@@ -98,7 +98,10 @@
     },
     "linux": {
       "mimeTypes": [
-        "application/vnd.mdzip"
+        "application/vnd.mdzip+zip",
+        "application/vnd.mdzip",
+        "text/markdown",
+        "text/x-markdown"
       ],
       "target": [
         "deb",
@@ -111,18 +114,17 @@
       "packageCategory": "editors",
       "synopsis": "Create, edit, and validate MDZip (.mdz) archives",
       "description": "MDZip Studio is the reference desktop application for the MDZip ecosystem: an editor and validator for .mdz archives (Markdown plus images and metadata in a single portable file).",
-      "maintainer": "MDZip Project <info@mdzip.org>",
-      "fileAssociations": [
-        {
-          "ext": "mdz",
-          "name": "MDZip Document",
-          "description": "MDZip Document",
-          "mimeType": "application/vnd.mdzip+zip",
-          "icon": "file-icons/mdz.png"
-        }
+      "maintainer": "MDZip Project <info@mdzip.org>"
+    },
+    "deb": {
+      "fpm": [
+        "build/linux-root/=/"
       ]
     },
     "rpm": {
+      "fpm": [
+        "build/linux-root/=/"
+      ],
       "depends": [
         "libgtk-3.so.0()(64bit)",
         "libnss3.so()(64bit)",

@@ -99,6 +99,8 @@ For building the Windows installer only (see below), you also need:
 - .NET 10 SDK
 - The sibling [`mdzip-win-prev`](https://github.com/mdzip-project) repository checked out next to this one (or pointed to via `MDZIP_WIN_PREV_DIR`), which provides the Explorer preview handler
 
+For building the Linux `.deb` and `.rpm`, you also need the sibling [`mdzip-linux-prev`](https://github.com/mdzip-project/mdzip-linux-prev) repository checked out next to this one (or pointed to via `MDZIP_LINUX_PREV_DIR`), which provides the GNOME Files preview, and `rpmbuild` for the `.rpm`.
+
 ### Installation
 
 ```bash
@@ -242,6 +244,16 @@ mdzip-studio (Electron + Angular)
   existing default, so it applies only when `.md` has no current association)
 - Optional Explorer **preview handler** for `.mdz` files (all-users install)
 - Native Open/Save dialogs and menus
+
+### Desktop integration (Linux)
+
+The `.deb` and `.rpm` (not the AppImage, which can't install system files) add:
+
+- the `.mdz` file type, with MDZip's file icon, opened by MDZip Studio
+- MDZip Studio under **Open With** for Markdown files
+- a preview in GNOME Files (GNOME 51 or later): select a `.mdz` or Markdown
+  file and press Space. It's the Sushi plugin from
+  [`mdzip-linux-prev`](https://github.com/mdzip-project/mdzip-linux-prev).
 
 ## References
 

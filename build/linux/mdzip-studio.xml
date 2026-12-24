@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The .mdz file type, installed by the .deb and .rpm (scripts/stage-linux-files.cjs).
+     Its icon is application-vnd.mdzip+zip, from build/linux/icons. electron-builder
+     would write this file itself, from fileAssociations, but always with the
+     generic document icon, so Linux has none. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.mdzip+zip">
+    <comment>MDZip document</comment>
+    <alias type="application/vnd.mdzip"/>
+    <sub-class-of type="application/zip"/>
+    <generic-icon name="x-office-document"/>
+    <glob pattern="*.mdz"/>
+  </mime-type>
+</mime-info>
