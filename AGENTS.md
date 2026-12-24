@@ -39,6 +39,13 @@ own runner into one draft GitHub release; see `RELEASE_CHECKLIST.md`.
   from the PNGs by `scripts/make-icns.cjs`.
 - Windows-only features (Explorer preview handler, default Markdown editor
   button, portable mode) are not available on macOS or Linux.
+- The Linux `.deb` and `.rpm` install files outside `/opt` from
+  `build/linux-root`, which `scripts/stage-linux-files.cjs` makes (in
+  `prebuild`, on Linux only) and `deb.fpm` / `rpm.fpm` map to `/`: the `.mdz`
+  file type with its icon (`build/linux`), and the GNOME Files preview, a
+  Sushi plugin copied from the sibling `mdzip-linux-prev` repo
+  (`MDZIP_LINUX_PREV_DIR`). Linux has no `fileAssociations`: electron-builder
+  would write the file type itself, always with the generic document icon.
 
 ## Architecture
 

@@ -13,6 +13,7 @@ dist_electron/
 # Generated Windows preview-handler binaries
 # (built from the sibling ../mdzip-win-prev repo via `dotnet publish`)
 build/preview-handler/
+build/linux-root/
 
 # IDE / editor
 .vscode/
