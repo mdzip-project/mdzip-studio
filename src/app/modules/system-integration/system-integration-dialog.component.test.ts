@@ -687,3 +687,49 @@ describe('SystemIntegrationDialogComponent: tabs', () => {
     expect(tabsOf(dialog)).toEqual([['helpers', 'Import & export', 'update']]);
   });
 });
+
+describe('SystemIntegrationDialogComponent: Linux', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function openLinux(preview: unknown) {
+    vi.stubGlobal('mdzipStudio', {
+      getSystemIntegrationCards: vi.fn(async () => ({ platform: 'linux', portable: false, windows: [], linux: ['linux-preview'], helpers: [] })),
+      checkSystemIntegration: vi.fn(async () => preview),
+      runSystemIntegrationAction: vi.fn().mockResolvedValue({ ok: true }),
+    });
+    const dialog = new SystemIntegrationDialogComponent();
+    dialog.visible = true;
+    dialog.ngOnChanges({ visible: new SimpleChange(false, true, true) });
+    await vi.waitFor(() => expect(dialog.loading()).toBe(false));
+    return dialog;
+  }
+
+  it('has a Linux tab first, marked when the previewer is missing, with the command to copy', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const dialog = await openLinux({ state: 'previewer-missing', desktop: 'gnome', previewer: 'sushi', command: 'sudo apt install gnome-sushi' });
+    expect(dialog.tabs().map((tab) => [tab.id, tab.attention])).toEqual([['linux', 'warn'], ['helpers', null]]);
+    expect(dialog.currentTab()).toBe('linux');
+    const [row] = dialog.linuxRows();
+    expect(row).toMatchObject({ title: 'Previews in Files', status: 'Needs the previewer', command: 'sudo apt install gnome-sushi' });
+    row!.action!.run();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('sudo apt install gnome-sushi'));
+    await vi.waitFor(() => expect(dialog.linuxRows()[0]!.note).toContain('Paste it in a terminal'));
+  });
+
+  it('says when Sushi is too old, and names Nemo on Linux Mint', async () => {
+    const old = await openLinux({ state: 'previewer-old', desktop: 'gnome', previewer: 'sushi', version: '46.0', needs: '51' });
+    expect(old.linuxRows()[0]).toMatchObject({ tone: 'off', status: 'Needs a newer Sushi' });
+    expect(old.linuxRows()[0]!.detail).toContain('Sushi 46.0');
+    vi.unstubAllGlobals();
+    const nemo = await openLinux({ state: 'on', desktop: 'cinnamon', previewer: 'nemo-preview' });
+    expect(nemo.linuxRows()[0]).toMatchObject({ title: 'Previews in Nemo', tone: 'good', status: 'On' });
+  });
+
+  it('points the AppImage to the packages', async () => {
+    const dialog = await openLinux({ state: 'not-installed', desktop: 'gnome' });
+    expect(dialog.linuxRows()[0]).toMatchObject({ status: 'Off', action: { label: 'Get the Packages' } });
+  });
+});

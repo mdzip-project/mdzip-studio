@@ -108,6 +108,8 @@ export interface SystemIntegrationCards {
   platform: string;
   portable: boolean;
   windows: WindowsCardId[];
+  // Linux: 'linux-preview', the file manager's preview.
+  linux?: string[];
   helpers: SystemIntegrationHelperCard[];
   // AI apps the MDZip MCP server can be connected to; ids are 'ai:<app>'.
   aiTools?: AiToolCard[];
@@ -134,6 +136,19 @@ export interface AiToolStatus {
   server?: { name: string; standalone: boolean } | null;
   node?: { ok: boolean; version: string | null } | null;
   command?: string | null;
+}
+
+// Linux: whether the file manager previews .mdz files (electron/lib/
+// system-integration.js linuxPreviewStatus). previewer: Sushi for GNOME
+// Files, nemo-preview for Nemo. command: what installs a missing previewer.
+export interface LinuxPreviewStatus {
+  state: 'on' | 'previewer-missing' | 'previewer-old' | 'not-installed' | 'unsupported';
+  desktop: 'gnome' | 'cinnamon' | 'other';
+  previewer?: 'sushi' | 'nemo-preview';
+  version?: string | null;
+  needs?: string;
+  command?: string | null;
+  name?: string | null;
 }
 
 export interface SystemIntegrationStatus {
@@ -190,11 +205,11 @@ export interface SystemIntegrationActionResult {
   started?: boolean;
 }
 
-// The dialog's tabs: Windows (Windows only), Import & export (the helper
-// programs) and AI tools (when Studio knows any AI apps).
-export type SystemIntegrationTab = 'windows' | 'helpers' | 'ai';
+// The dialog's tabs: Windows (Windows only), Linux (Linux only), Import &
+// export (the helper programs) and AI tools (when Studio knows any AI apps).
+export type SystemIntegrationTab = 'windows' | 'linux' | 'helpers' | 'ai';
 
-const TAB_LABELS: Record<SystemIntegrationTab, string> = { windows: 'Windows', helpers: 'Import & export', ai: 'AI tools' };
+const TAB_LABELS: Record<SystemIntegrationTab, string> = { windows: 'Windows', linux: 'Linux', helpers: 'Import & export', ai: 'AI tools' };
 // The tab last looked at, for the next time the dialog opens.
 const LAST_TAB_KEY = 'mdzip.systemIntegration.tab';
 
@@ -291,6 +306,16 @@ interface Row {
                   <p class="si-intro">How Windows, File Explorer and Outlook handle Markdown and .mdz files.</p>
                   <ul class="si-rows">
                     @for (row of windowsRows(); track row.id) {
+                      <ng-container *ngTemplateOutlet="cardRow; context: { $implicit: row }" />
+                    }
+                  </ul>
+                </p-tabpanel>
+              }
+              @if (linuxRows().length) {
+                <p-tabpanel value="linux">
+                  <p class="si-intro">How your file manager shows Markdown and .mdz files.</p>
+                  <ul class="si-rows">
+                    @for (row of linuxRows(); track row.id) {
                       <ng-container *ngTemplateOutlet="cardRow; context: { $implicit: row }" />
                     }
                   </ul>
@@ -637,6 +662,9 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
     if (this.cards()?.windows.length) {
       tabs.push({ id: 'windows', label: TAB_LABELS.windows, attention: attention(this.windowsRows().map((row) => row.tone)) });
     }
+    if (this.cards()?.linux?.length) {
+      tabs.push({ id: 'linux', label: TAB_LABELS.linux, attention: attention(this.linuxRows().map((row) => row.tone)) });
+    }
     tabs.push({ id: 'helpers', label: TAB_LABELS.helpers, attention: attention(this.helperRows().map((row) => row.tone)) });
     if (this.aiTools().length) {
       tabs.push({ id: 'ai', label: TAB_LABELS.ai, attention: attention(this.aiRows().map((row) => row.tone)) });
@@ -663,7 +691,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
   private lastTab(): SystemIntegrationTab | null {
     try {
       const saved = localStorage.getItem(LAST_TAB_KEY);
-      return saved === 'windows' || saved === 'helpers' || saved === 'ai' ? saved : null;
+      return saved === 'windows' || saved === 'linux' || saved === 'helpers' || saved === 'ai' ? saved : null;
     } catch {
       return null;
     }
@@ -708,6 +736,16 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
         ? { id, title: WINDOWS_TITLES[id], tone: 'checking' as const, status: 'Checking…', detail: '' }
         : rowFor[id](s)))
       .filter((row): row is Row => row !== null);
+  });
+
+  readonly linuxRows = computed<Row[]>(() => {
+    const cards = this.cards();
+    if (!cards?.linux?.length) return [];
+    const results = this.results();
+    this.copyHint();
+    return cards.linux.map((id) => (results[id] === undefined
+      ? { id, title: 'Previews in Files', tone: 'checking' as const, status: 'Checking…', detail: '' }
+      : this.linuxPreviewRow(id, results[id] as LinuxPreviewStatus | null)));
   });
 
   // Choices made outside Studio (Windows Settings, an installer's terminal
@@ -801,6 +839,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       };
       await Promise.all([
         ...cards.windows.map((id) => check(id).then((value) => answer(id, value ?? null), () => answer(id, null))),
+        ...(cards.linux ?? []).map((id) => check(id).then((value) => answer(id, value ?? null), () => answer(id, null))),
         ...cards.helpers.map((helper) => check(helper.id).then(
           (value) => answer(helper.id, value),
           () => answer(helper.id, { installed: false, version: null }),
@@ -1147,6 +1186,62 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
           id: 'preview', title, tone: 'warn', status: 'Not working',
           detail: 'The preview’s files are missing. Reinstall MDZip Studio for all users.',
           action: getInstaller,
+        };
+    }
+  }
+
+  // A command to run yourself (sudo asks for your password): copied, with a
+  // note on what to do next.
+  async copyCommand(id: string, command: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(command);
+    } catch {
+      // Not copied: the command is still on the card to select.
+    }
+    this.copyHint.set(id);
+  }
+
+  private linuxPreviewRow(id: string, preview: LinuxPreviewStatus | null): Row {
+    const name = preview?.desktop === 'cinnamon' ? 'Nemo' : 'Files';
+    const title = `Previews in ${name}`;
+    const copied = this.copyHint() === id ? 'Copied. Paste it in a terminal, then click Check Again.' : null;
+    if (!preview) {
+      return { id, title, tone: 'warn', status: 'Couldn’t check', detail: 'Studio couldn’t find out whether your file manager previews .mdz files.' };
+    }
+    switch (preview.state) {
+      case 'on':
+        return {
+          id, title, tone: 'good', status: 'On',
+          detail: `Select an .mdz or Markdown file in ${name} and press Space to see it without opening it.`,
+        };
+      case 'previewer-missing': {
+        const previewer = preview.previewer === 'nemo-preview' ? 'nemo-preview, Linux Mint’s previewer,' : 'Sushi, GNOME’s previewer,';
+        return {
+          id, title, tone: 'warn', status: 'Needs the previewer',
+          detail: `Pressing Space in ${name} opens ${previewer} which isn’t installed.`
+            + (preview.command ? ' Install it with this command:' : ' Install it with your distribution’s package manager.'),
+          command: preview.command ?? null,
+          note: copied,
+          action: preview.command ? { label: 'Copy Command', run: () => void this.copyCommand(id, preview.command!) } : undefined,
+        };
+      }
+      case 'previewer-old':
+        return {
+          id, title, tone: 'off', status: 'Needs a newer Sushi',
+          detail: `MDZip’s preview needs Sushi ${preview.needs ?? '51'} or later, which comes with GNOME ${preview.needs ?? '51'}. This computer has Sushi ${preview.version}, so pressing Space shows GNOME’s own preview instead. It comes with your distribution’s next GNOME update.`,
+        };
+      case 'not-installed':
+        return {
+          id, title, tone: 'off', status: 'Off',
+          detail: 'Previews come with MDZip Studio’s .deb and .rpm packages. The AppImage can’t install them.',
+          action: { label: 'Get the Packages', secondary: true, run: () => void this.openPage('linux-packages') },
+        };
+      case 'unsupported':
+        return {
+          id, title: 'File previews', tone: 'off', status: 'Not available here',
+          detail: preview.desktop === 'cinnamon'
+            ? 'Nemo here has no previewer to show .mdz files in.'
+            : `${preview.name ? preview.name + '’s' : 'This desktop’s'} file manager has no preview MDZip Studio can add to. GNOME Files and Linux Mint’s Nemo do.`,
         };
     }
   }

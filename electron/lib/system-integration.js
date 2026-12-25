@@ -1005,7 +1005,80 @@ function uniquePathList(parts, separator) {
   return out.join(separator);
 }
 
+// Linux: whether the file manager can preview .mdz and Markdown files, and
+// what's missing if not. GNOME Files previews with Sushi, through the plugin
+// the .deb and .rpm put in /usr/lib/sushi/plugins-1, which needs Sushi 51 or
+// later; Linux Mint's Nemo with nemo-preview, through the viewer in
+// /usr/share/nemo-preview/js/viewers. Other desktops have no preview.
+// desktop: the session's XDG_CURRENT_DESKTOP ("ubuntu:GNOME", "X-Cinnamon").
+// osRelease: /etc/os-release's text. run(file, args): { code, stdout }.
+const SUSHI_PLUGIN = '/usr/lib/sushi/plugins-1/mdzip-preview.js';
+const SUSHI_SERVICE = '/usr/libexec/org.gnome.NautilusPreviewer';
+const SUSHI_MIN_MAJOR = 51;
+const NEMO_VIEWER = '/usr/share/nemo-preview/js/viewers/mdzip.js';
+const NEMO_PREVIEW = '/usr/bin/nemo-preview';
+
+function osReleaseIds(osRelease) {
+  const ids = [];
+  for (const line of String(osRelease || '').split('\n')) {
+    const match = /^(ID|ID_LIKE)=(.*)$/.exec(line.trim());
+    if (match) ids.push(...match[2].replace(/["']/g, '').split(/\s+/).filter(Boolean));
+  }
+  return ids.map((id) => id.toLowerCase());
+}
+
+function linuxDesktop(desktop) {
+  const names = String(desktop || '').toLowerCase().split(':');
+  if (names.some((name) => name.includes('cinnamon'))) return 'cinnamon';
+  if (names.includes('gnome')) return 'gnome';
+  return 'other';
+}
+
+// The installed Sushi's version ("46.0-3" -> "46.0"), from dpkg or rpm.
+async function sushiVersion(run) {
+  for (const [file, args] of [
+    ['dpkg-query', ['-W', '-f=${Version}', 'gnome-sushi']],
+    ['rpm', ['-q', '--qf', '%{VERSION}', 'sushi']],
+  ]) {
+    const result = await run(file, args).catch(() => null);
+    const version = result && result.code === 0 ? /^(?:\d+:)?(\d+(?:\.\d+)*)/.exec(result.stdout.trim()) : null;
+    if (version) return version[1];
+  }
+  return null;
+}
+
+async function linuxPreviewStatus({ desktop, osRelease, fileExists, run }) {
+  const kind = linuxDesktop(desktop);
+  const ids = osReleaseIds(osRelease);
+  const apt = ids.some((id) => ['debian', 'ubuntu', 'linuxmint'].includes(id));
+  const dnf = ids.some((id) => ['fedora', 'rhel'].includes(id));
+  if (kind === 'cinnamon') {
+    if (!fileExists(NEMO_VIEWER)) return { state: 'not-installed', desktop: kind };
+    if (fileExists(NEMO_PREVIEW)) return { state: 'on', desktop: kind, previewer: 'nemo-preview' };
+    // Mint ships nemo-preview; elsewhere it may not be packaged.
+    return ids.includes('linuxmint')
+      ? { state: 'previewer-missing', desktop: kind, previewer: 'nemo-preview', command: 'sudo apt install nemo-preview' }
+      : { state: 'unsupported', desktop: kind };
+  }
+  if (kind === 'gnome') {
+    if (!fileExists(SUSHI_PLUGIN)) return { state: 'not-installed', desktop: kind };
+    if (!fileExists(SUSHI_SERVICE)) {
+      const command = apt ? 'sudo apt install gnome-sushi' : dnf ? 'sudo dnf install sushi' : null;
+      return { state: 'previewer-missing', desktop: kind, previewer: 'sushi', command };
+    }
+    const version = await sushiVersion(run);
+    const major = version ? Number(version.split('.')[0]) : null;
+    if (major !== null && major < SUSHI_MIN_MAJOR) {
+      return { state: 'previewer-old', desktop: kind, previewer: 'sushi', version, needs: String(SUSHI_MIN_MAJOR) };
+    }
+    return { state: 'on', desktop: kind, previewer: 'sushi', version };
+  }
+  return { state: 'unsupported', desktop: kind, name: String(desktop || '').split(':').pop() || null };
+}
+
 module.exports = {
+  linuxPreviewStatus,
+  linuxDesktop,
   HELPER_PROGRAMS,
   INSTALL_SCRIPTS,
   chooseInstall,

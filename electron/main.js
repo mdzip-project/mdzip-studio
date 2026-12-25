@@ -37,6 +37,7 @@ const {
   parseExitCode,
   outlookStatus,
   previewHandlerStatus,
+  linuxPreviewStatus,
   requirementFor,
   requirementInstalled,
   choosePython,
@@ -1819,6 +1820,8 @@ async function freshEnv(reg = createRegistry((file, args) => runProcess(file, ar
 // Where the Studio installer (with Windows Explorer integration) comes from:
 // the download page's Windows section (only Windows cards link here).
 const STUDIO_DOWNLOAD_URL = 'https://mdzip.org/studio#windows';
+// The Linux section: the install script, the .deb and the .rpm.
+const LINUX_DOWNLOAD_URL = 'https://mdzip.org/studio#linux';
 
 // Help > System Integration's cards, at once and without checking anything:
 // the Windows rows (on Windows) and the helper programs. Each card's state
@@ -1831,6 +1834,8 @@ function systemIntegrationCards() {
     portable: isPortable,
     // The portable version starts with installing Studio itself.
     windows: platform === 'win32' ? [...(isPortable ? ['studio'] : []), 'markdown', 'preview', 'outlook'] : [],
+    // Linux: whether the file manager previews .mdz files (GNOME Files, Nemo).
+    linux: platform === 'linux' ? ['linux-preview'] : [],
     helpers: HELPER_PROGRAMS.map((helper) => ({
       id: helper.id,
       name: helper.name,
@@ -1971,6 +1976,14 @@ async function systemIntegrationCheck(id) {
     }
     if (id === 'outlook') return outlookStatus(reg);
     if (id === 'studio') return studioInstallStatus({ ...studioInstallPlaces(), run: await checkRunner(), fileExists: existsSync });
+  }
+  if (process.platform === 'linux' && id === 'linux-preview') {
+    return linuxPreviewStatus({
+      desktop: process.env.XDG_CURRENT_DESKTOP,
+      osRelease: await fs.readFile('/etc/os-release', 'utf8').catch(() => ''),
+      fileExists: (file) => existsSync(file),
+      run: (file, args) => runProcess(file, args),
+    });
   }
   if (id.startsWith('ai:')) return aiToolCheck(id.slice('ai:'.length));
   const helper = HELPER_PROGRAMS.find((candidate) => candidate.id === id);
@@ -2333,7 +2346,7 @@ ipcMain.handle('mdzip:system-integration-action', async (event, payload) => {
         const url = helper
           ? (requires ? requirementFor(helper, process.platform)?.url ?? null : helper.url)
           : id.startsWith('ai:') ? AI_TOOLS.find((tool) => `ai:${tool.id}` === id)?.url ?? null
-          : id === 'studio' ? STUDIO_DOWNLOAD_URL : id === 'node' ? NODE_URL : null;
+          : id === 'studio' ? STUDIO_DOWNLOAD_URL : id === 'linux-packages' ? LINUX_DOWNLOAD_URL : id === 'node' ? NODE_URL : null;
         if (!url) return { ok: false, error: 'Unknown page.' };
         await shell.openExternal(url);
         return { ok: true };

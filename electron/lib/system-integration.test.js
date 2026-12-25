@@ -39,6 +39,8 @@ const {
   parseRegValues,
   parseVersion,
   previewHandlerStatus,
+  linuxPreviewStatus,
+  linuxDesktop,
   previewMachineChanges,
   setPreviewForEveryone,
   clearUserPreviewOverrides,
@@ -787,3 +789,67 @@ describe('installing helpers without winget (Windows)', () => {
     expect(await packageManagerUsable('script', { run, reg: fakeRegistry() })).toBe(true);
   });
 });
+
+describe('linuxPreviewStatus', () => {
+  const ubuntu = 'NAME="Ubuntu"\nID=ubuntu\nID_LIKE=debian\n';
+  const fedora = 'NAME="Fedora Linux"\nID=fedora\n';
+  const mint = 'NAME="Linux Mint"\nID=linuxmint\nID_LIKE="ubuntu debian"\n';
+  const plugin = '/usr/lib/sushi/plugins-1/mdzip-preview.js';
+  const sushi = '/usr/libexec/org.gnome.NautilusPreviewer';
+  const viewer = '/usr/share/nemo-preview/js/viewers/mdzip.js';
+  const nemoPreview = '/usr/bin/nemo-preview';
+  const status = ({ desktop = 'ubuntu:GNOME', osRelease = ubuntu, files = [], versions = {} } = {}) => linuxPreviewStatus({
+    desktop,
+    osRelease,
+    fileExists: (file) => files.includes(file),
+    run: async (file) => (versions[file] ? { code: 0, stdout: versions[file] } : { code: 1, stdout: '' }),
+  });
+
+  it('tells the desktops apart', () => {
+    expect(linuxDesktop('ubuntu:GNOME')).toBe('gnome');
+    expect(linuxDesktop('GNOME')).toBe('gnome');
+    expect(linuxDesktop('X-Cinnamon')).toBe('cinnamon');
+    expect(linuxDesktop('KDE')).toBe('other');
+    expect(linuxDesktop(undefined)).toBe('other');
+  });
+
+  it('is on with the plugin and Sushi 51 or later', async () => {
+    expect(await status({ osRelease: fedora, files: [plugin, sushi], versions: { rpm: '51.1' } }))
+      .toEqual({ state: 'on', desktop: 'gnome', previewer: 'sushi', version: '51.1' });
+  });
+
+  it('gives the install command when Sushi is missing', async () => {
+    expect(await status({ files: [plugin] })).toMatchObject({ state: 'previewer-missing', command: 'sudo apt install gnome-sushi' });
+    expect(await status({ osRelease: fedora, files: [plugin] })).toMatchObject({ state: 'previewer-missing', command: 'sudo dnf install sushi' });
+    expect(await status({ osRelease: 'ID=arch\n', files: [plugin] })).toMatchObject({ state: 'previewer-missing', command: null });
+  });
+
+  it('says when Sushi is too old, from the package version', async () => {
+    expect(await status({ files: [plugin, sushi], versions: { 'dpkg-query': '46.0-3' } }))
+      .toEqual({ state: 'previewer-old', desktop: 'gnome', previewer: 'sushi', version: '46.0', needs: '51' });
+    expect(await status({ files: [plugin, sushi], versions: { 'dpkg-query': '1:52.0-1' } })).toMatchObject({ state: 'on', version: '52.0' });
+  });
+
+  it('is on when Sushi\'s version can\'t be found', async () => {
+    expect(await status({ files: [plugin, sushi] })).toMatchObject({ state: 'on', version: null });
+  });
+
+  it('is off without the plugin (the AppImage)', async () => {
+    expect(await status({ files: [sushi] })).toEqual({ state: 'not-installed', desktop: 'gnome' });
+  });
+
+  it('handles Nemo on Linux Mint', async () => {
+    expect(await status({ desktop: 'X-Cinnamon', osRelease: mint, files: [viewer, nemoPreview] }))
+      .toEqual({ state: 'on', desktop: 'cinnamon', previewer: 'nemo-preview' });
+    expect(await status({ desktop: 'X-Cinnamon', osRelease: mint, files: [viewer] }))
+      .toMatchObject({ state: 'previewer-missing', command: 'sudo apt install nemo-preview' });
+    expect(await status({ desktop: 'X-Cinnamon', osRelease: 'ID=debian\n', files: [viewer] }))
+      .toEqual({ state: 'unsupported', desktop: 'cinnamon' });
+    expect(await status({ desktop: 'X-Cinnamon', osRelease: mint })).toEqual({ state: 'not-installed', desktop: 'cinnamon' });
+  });
+
+  it('has no preview on other desktops', async () => {
+    expect(await status({ desktop: 'KDE', files: [plugin, sushi] })).toEqual({ state: 'unsupported', desktop: 'other', name: 'KDE' });
+  });
+});
+
