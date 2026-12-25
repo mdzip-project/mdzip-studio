@@ -8,7 +8,11 @@ const path = require('path');
 // - the .mdz file type, with MDZip's own file icon (build/linux);
 // - the GNOME Files preview: mdzip-linux-prev's plugin for Sushi, GNOME's
 //   previewer (GNOME 51 or later), in /usr/lib/sushi/plugins-1. Earlier
-//   GNOME versions, and other desktops, ignore it.
+//   GNOME versions, and other desktops, ignore it;
+// - the Nemo preview (Space in Nemo, on Linux Mint's Cinnamon): the same
+//   repo's viewer for nemo-preview, in /usr/share/nemo-preview/js/viewers,
+//   with its shared files in /usr/share/nemo-preview/mdzip-preview. Without
+//   nemo-preview it does nothing.
 //
 // Linux only, like the packages; the AppImage can't install system files.
 if (process.platform !== 'linux') {
@@ -21,16 +25,17 @@ const linuxPrev = path.resolve(
   process.env.MDZIP_LINUX_PREV_DIR || path.join(root, '..', 'mdzip-linux-prev')
 );
 const plugin = path.join(linuxPrev, 'plugin');
+// The files both previewers share, in plugin/mdzip-preview.
+const sharedFiles = ['core.js', 'host.js', 'preview.js', 'mermaid.min.js'];
 const pluginFiles = [
   'mdzip-preview.js',
-  'mdzip-preview/core.js',
-  'mdzip-preview/preview.js',
-  'mdzip-preview/mermaid.min.js',
+  ...sharedFiles.map((file) => `mdzip-preview/${file}`),
 ];
-for (const file of pluginFiles) {
-  if (!fs.existsSync(path.join(plugin, file))) {
+const nemoViewer = path.join(linuxPrev, 'nemo', 'mdzip.js');
+for (const file of [...pluginFiles.map((file) => path.join(plugin, file)), nemoViewer]) {
+  if (!fs.existsSync(file)) {
     throw new Error(
-      `MDZip's Sushi plugin not found: no ${path.join(plugin, file)}. `
+      `MDZip's Linux preview files not found: no ${file}. `
       + 'Set MDZIP_LINUX_PREV_DIR to the mdzip-linux-prev repository.'
     );
   }
@@ -59,6 +64,11 @@ for (const file of fs.readdirSync(icons)) {
 }
 for (const file of pluginFiles) {
   copy(path.join(plugin, file), path.join(output, 'usr', 'lib', 'sushi', 'plugins-1', file));
+}
+const nemoPreview = path.join(output, 'usr', 'share', 'nemo-preview');
+copy(nemoViewer, path.join(nemoPreview, 'js', 'viewers', 'mdzip.js'));
+for (const file of sharedFiles) {
+  copy(path.join(plugin, 'mdzip-preview', file), path.join(nemoPreview, 'mdzip-preview', file));
 }
 
 console.log(`Linux system files staged in ${output}`);

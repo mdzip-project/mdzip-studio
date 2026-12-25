@@ -254,6 +254,8 @@ The `.deb` and `.rpm` (not the AppImage, which can't install system files) add:
 - a preview in GNOME Files (GNOME 51 or later): select a `.mdz` or Markdown
   file and press Space. It's the Sushi plugin from
   [`mdzip-linux-prev`](https://github.com/mdzip-project/mdzip-linux-prev).
+- a preview in Nemo on Linux Mint (Cinnamon): select a `.mdz` or Markdown
+  file and press Space. It's the same repo's viewer for nemo-preview.
 
 ## References
 
