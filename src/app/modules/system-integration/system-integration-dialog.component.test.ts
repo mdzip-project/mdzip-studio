@@ -723,6 +723,12 @@ describe('SystemIntegrationDialogComponent: Linux', () => {
     const old = await openLinux({ state: 'previewer-old', desktop: 'gnome', previewer: 'sushi', version: '46.0', needs: '51' });
     expect(old.linuxRows()[0]).toMatchObject({ tone: 'off', status: 'Needs a newer Sushi' });
     expect(old.linuxRows()[0]!.detail).toContain('Sushi 46.0');
+    expect(old.linuxRows()[0]!.detail).toContain('doesn’t offer Sushi 51 yet');
+    expect(old.linuxRows()[0]!.action).toBeUndefined();
+    vi.unstubAllGlobals();
+    const update = await openLinux({ state: 'previewer-old', desktop: 'gnome', previewer: 'sushi', version: '50.0', needs: '51', available: '51.1', command: 'sudo apt install --only-upgrade gnome-sushi' });
+    expect(update.linuxRows()[0]).toMatchObject({ tone: 'warn', command: 'sudo apt install --only-upgrade gnome-sushi', action: { label: 'Copy Command' } });
+    expect(update.linuxRows()[0]!.detail).toContain('has Sushi 51.1');
     vi.unstubAllGlobals();
     const nemo = await openLinux({ state: 'on', desktop: 'cinnamon', previewer: 'nemo-preview' });
     expect(nemo.linuxRows()[0]).toMatchObject({ title: 'Previews in Nemo', tone: 'good', status: 'On' });

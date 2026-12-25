@@ -147,6 +147,8 @@ export interface LinuxPreviewStatus {
   previewer?: 'sushi' | 'nemo-preview';
   version?: string | null;
   needs?: string;
+  // previewer-old: the newer Sushi the package manager offers, if any.
+  available?: string;
   command?: string | null;
   name?: string | null;
 }
@@ -1225,11 +1227,22 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
           action: preview.command ? { label: 'Copy Command', run: () => void this.copyCommand(id, preview.command!) } : undefined,
         };
       }
-      case 'previewer-old':
+      case 'previewer-old': {
+        const needs = `MDZip’s preview needs Sushi ${preview.needs ?? '51'} or later. This computer has Sushi ${preview.version}, so pressing Space shows GNOME’s own preview instead.`;
+        if (preview.command) {
+          return {
+            id, title, tone: 'warn', status: 'Needs a newer Sushi',
+            detail: `${needs} Your distribution has Sushi ${preview.available}. Update it with this command:`,
+            command: preview.command,
+            note: copied,
+            action: { label: 'Copy Command', run: () => void this.copyCommand(id, preview.command!) },
+          };
+        }
         return {
           id, title, tone: 'off', status: 'Needs a newer Sushi',
-          detail: `MDZip’s preview needs Sushi ${preview.needs ?? '51'} or later, which comes with GNOME ${preview.needs ?? '51'}. This computer has Sushi ${preview.version}, so pressing Space shows GNOME’s own preview instead. It comes with your distribution’s next GNOME update.`,
+          detail: `${needs} Your distribution doesn’t offer Sushi ${preview.needs ?? '51'} yet; it comes with a later GNOME update.`,
         };
+      }
       case 'not-installed':
         return {
           id, title, tone: 'off', status: 'Off',

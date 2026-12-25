@@ -830,6 +830,16 @@ describe('linuxPreviewStatus', () => {
     expect(await status({ files: [plugin, sushi], versions: { 'dpkg-query': '1:52.0-1' } })).toMatchObject({ state: 'on', version: '52.0' });
   });
 
+  it('offers the update when the package manager has Sushi 51 or later', async () => {
+    const aptPolicy = (candidate) => `gnome-sushi:\n  Installed: 50.0-0ubuntu0.1\n  Candidate: ${candidate}\n  Version table:\n`;
+    expect(await status({ files: [plugin, sushi], versions: { 'dpkg-query': '50.0-0ubuntu0.1', 'apt-cache': aptPolicy('51.1-1ubuntu1') } }))
+      .toEqual({ state: 'previewer-old', desktop: 'gnome', previewer: 'sushi', version: '50.0', needs: '51', available: '51.1', command: 'sudo apt install --only-upgrade gnome-sushi' });
+    expect(await status({ files: [plugin, sushi], versions: { 'dpkg-query': '50.0-0ubuntu0.1', 'apt-cache': aptPolicy('50.0-0ubuntu0.1') } }))
+      .not.toHaveProperty('command');
+    expect(await status({ osRelease: fedora, files: [plugin, sushi], versions: { rpm: '50.1', dnf: '51.2\n' } }))
+      .toMatchObject({ state: 'previewer-old', available: '51.2', command: 'sudo dnf upgrade sushi' });
+  });
+
   it('is on when Sushi\'s version can\'t be found', async () => {
     expect(await status({ files: [plugin, sushi] })).toMatchObject({ state: 'on', version: null });
   });

@@ -1047,6 +1047,18 @@ async function sushiVersion(run) {
   return null;
 }
 
+// The newest Sushi the package manager offers, from apt's candidate or dnf's
+// cached metadata (-C: no download, so it answers in a second or two).
+async function availableSushiVersion(run, { apt, dnf }) {
+  const query = apt ? ['apt-cache', ['policy', 'gnome-sushi'], /^\s*Candidate:\s*(?:\d+:)?(\d+(?:\.\d+)*)/m]
+    : dnf ? ['dnf', ['repoquery', '-C', '-q', '--latest-limit', '1', '--qf', '%{version}\n', 'sushi'], /^(\d+(?:\.\d+)*)/m]
+      : null;
+  if (!query) return null;
+  const result = await run(query[0], query[1]).catch(() => null);
+  const version = result && result.code === 0 ? query[2].exec(result.stdout) : null;
+  return version ? version[1] : null;
+}
+
 async function linuxPreviewStatus({ desktop, osRelease, fileExists, run }) {
   const kind = linuxDesktop(desktop);
   const ids = osReleaseIds(osRelease);
@@ -1069,7 +1081,13 @@ async function linuxPreviewStatus({ desktop, osRelease, fileExists, run }) {
     const version = await sushiVersion(run);
     const major = version ? Number(version.split('.')[0]) : null;
     if (major !== null && major < SUSHI_MIN_MAJOR) {
-      return { state: 'previewer-old', desktop: kind, previewer: 'sushi', version, needs: String(SUSHI_MIN_MAJOR) };
+      const status = { state: 'previewer-old', desktop: kind, previewer: 'sushi', version, needs: String(SUSHI_MIN_MAJOR) };
+      // When the distribution has a new enough Sushi, the card offers the update.
+      const available = await availableSushiVersion(run, { apt, dnf });
+      if (available && Number(available.split('.')[0]) >= SUSHI_MIN_MAJOR) {
+        return { ...status, available, command: apt ? 'sudo apt install --only-upgrade gnome-sushi' : 'sudo dnf upgrade sushi' };
+      }
+      return status;
     }
     return { state: 'on', desktop: kind, previewer: 'sushi', version };
   }
