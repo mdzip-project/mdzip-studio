@@ -41,6 +41,7 @@ const {
   previewHandlerStatus,
   linuxPreviewStatus,
   linuxDesktop,
+  setSushi50Preview,
   previewMachineChanges,
   setPreviewForEveryone,
   clearUserPreviewOverrides,
@@ -798,9 +799,12 @@ describe('linuxPreviewStatus', () => {
   const sushi = '/usr/libexec/org.gnome.NautilusPreviewer';
   const viewer = '/usr/share/nemo-preview/js/viewers/mdzip.js';
   const nemoPreview = '/usr/bin/nemo-preview';
+  const sushi50 = ['/usr/lib/sushi/plugins-1/mdzip-preview/sushi50.js', '/usr/lib/sushi/plugins-1/mdzip-preview/sushi50-loader.js'];
+  const userViewer = path.join('/home/k/.local/share', 'sushi', 'viewers', 'mdzip.js');
   const status = ({ desktop = 'ubuntu:GNOME', osRelease = ubuntu, files = [], versions = {} } = {}) => linuxPreviewStatus({
     desktop,
     osRelease,
+    userDataDir: '/home/k/.local/share',
     fileExists: (file) => files.includes(file),
     run: async (file) => (versions[file] ? { code: 0, stdout: versions[file] } : { code: 1, stdout: '' }),
   });
@@ -838,6 +842,25 @@ describe('linuxPreviewStatus', () => {
       .not.toHaveProperty('command');
     expect(await status({ osRelease: fedora, files: [plugin, sushi], versions: { rpm: '50.1', dnf: '51.2\n' } }))
       .toMatchObject({ state: 'previewer-old', available: '51.2', command: 'sudo dnf upgrade sushi' });
+  });
+
+  it('with Sushi 50 and the packages\' viewer, is off until turned on for this user', async () => {
+    const old = { 'dpkg-query': '50.0-0ubuntu0.1', 'apt-cache': 'gnome-sushi:\n  Candidate: 50.0-0ubuntu0.1\n' };
+    expect(await status({ files: [plugin, sushi, ...sushi50], versions: old }))
+      .toEqual({ state: 'off', desktop: 'gnome', previewer: 'sushi', version: '50.0' });
+    expect(await status({ files: [plugin, sushi, ...sushi50, userViewer], versions: old }))
+      .toEqual({ state: 'on', desktop: 'gnome', previewer: 'sushi', version: '50.0', perUser: true });
+    expect(await status({ files: [plugin, sushi, ...sushi50], versions: { ...old, 'apt-cache': 'Candidate: 51.1-1\n' } }))
+      .toMatchObject({ state: 'off', available: '51.1', command: 'sudo apt install --only-upgrade gnome-sushi' });
+  });
+
+  it('turns the Sushi 50 preview on and off by copying the loader', async () => {
+    const fsp = { mkdir: vi.fn().mockResolvedValue(), copyFile: vi.fn().mockResolvedValue(), rm: vi.fn().mockResolvedValue() };
+    await setSushi50Preview({ userDataDir: '/home/k/.local/share', fsp }, true);
+    expect(fsp.mkdir).toHaveBeenCalledWith(path.dirname(userViewer), { recursive: true });
+    expect(fsp.copyFile).toHaveBeenCalledWith(sushi50[1], userViewer);
+    await setSushi50Preview({ userDataDir: '/home/k/.local/share', fsp }, false);
+    expect(fsp.rm).toHaveBeenCalledWith(userViewer, { force: true });
   });
 
   it('is on when Sushi\'s version can\'t be found', async () => {

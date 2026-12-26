@@ -7,8 +7,11 @@ const path = require('path');
 //
 // - the .mdz file type, with MDZip's own file icon (build/linux);
 // - the GNOME Files preview: mdzip-linux-prev's plugin for Sushi, GNOME's
-//   previewer (GNOME 51 or later), in /usr/lib/sushi/plugins-1. Earlier
-//   GNOME versions, and other desktops, ignore it;
+//   previewer (GNOME 51 or later), in /usr/lib/sushi/plugins-1. Its folder
+//   also holds the viewer for Sushi 50 and earlier (sushi50.js) and the
+//   small loader that Studio's System Integration copies to the user's
+//   ~/.local/share/sushi/viewers to turn it on (sushi50-loader.js); Sushi 51
+//   loads only the .js files directly in plugins-1;
 // - the Nemo preview (Space in Nemo, on Linux Mint's Cinnamon): the same
 //   repo's viewer for nemo-preview, in /usr/share/nemo-preview/js/viewers,
 //   with its shared files in /usr/share/nemo-preview/mdzip-preview. Without
@@ -30,9 +33,11 @@ const sharedFiles = ['core.js', 'host.js', 'preview.js', 'mermaid.min.js'];
 const pluginFiles = [
   'mdzip-preview.js',
   ...sharedFiles.map((file) => `mdzip-preview/${file}`),
+  'mdzip-preview/sushi50.js',
 ];
+const sushi50Loader = path.join(linuxPrev, 'sushi-viewers', 'mdzip.js');
 const nemoViewer = path.join(linuxPrev, 'nemo', 'mdzip.js');
-for (const file of [...pluginFiles.map((file) => path.join(plugin, file)), nemoViewer]) {
+for (const file of [...pluginFiles.map((file) => path.join(plugin, file)), sushi50Loader, nemoViewer]) {
   if (!fs.existsSync(file)) {
     throw new Error(
       `MDZip's Linux preview files not found: no ${file}. `
@@ -65,6 +70,7 @@ for (const file of fs.readdirSync(icons)) {
 for (const file of pluginFiles) {
   copy(path.join(plugin, file), path.join(output, 'usr', 'lib', 'sushi', 'plugins-1', file));
 }
+copy(sushi50Loader, path.join(output, 'usr', 'lib', 'sushi', 'plugins-1', 'mdzip-preview', 'sushi50-loader.js'));
 const nemoPreview = path.join(output, 'usr', 'share', 'nemo-preview');
 copy(nemoViewer, path.join(nemoPreview, 'js', 'viewers', 'mdzip.js'));
 for (const file of sharedFiles) {

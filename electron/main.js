@@ -38,6 +38,7 @@ const {
   outlookStatus,
   previewHandlerStatus,
   linuxPreviewStatus,
+  setSushi50Preview,
   requirementFor,
   requirementInstalled,
   choosePython,
@@ -1983,6 +1984,7 @@ async function systemIntegrationCheck(id) {
       osRelease: await fs.readFile('/etc/os-release', 'utf8').catch(() => ''),
       fileExists: (file) => existsSync(file),
       run: (file, args) => runProcess(file, args),
+      userDataDir: linuxUserDataDir(),
     });
   }
   if (id.startsWith('ai:')) return aiToolCheck(id.slice('ai:'.length));
@@ -2248,6 +2250,11 @@ ipcMain.handle('mdzip:system-integration-latest', async () => {
   return Object.fromEntries(entries);
 });
 
+// The user's data folder (XDG), where Sushi 50 and earlier read viewers.
+function linuxUserDataDir() {
+  return process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+}
+
 ipcMain.handle('mdzip:system-integration-action', async (event, payload) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   const action = payload?.action;
@@ -2271,6 +2278,11 @@ ipcMain.handle('mdzip:system-integration-action', async (event, payload) => {
           run: (file, args) => runProcess(file, args, { timeout: 5 * 60 * 1000 }),
           tmpdir: os.tmpdir(),
         }, action === 'preview-on');
+      case 'linux-preview-on':
+      case 'linux-preview-off':
+        // Sushi 50 and earlier, for this user.
+        if (process.platform !== 'linux') return { ok: false, error: 'Linux only.' };
+        return await setSushi50Preview({ userDataDir: linuxUserDataDir(), fsp: fs }, action === 'linux-preview-on');
       case 'install-helper': {
         const helper = HELPER_PROGRAMS.find((candidate) => candidate.id === payload?.id);
         // Picked from the Install menu: that package manager, if this helper

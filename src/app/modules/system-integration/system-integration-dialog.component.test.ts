@@ -734,6 +734,18 @@ describe('SystemIntegrationDialogComponent: Linux', () => {
     expect(nemo.linuxRows()[0]).toMatchObject({ title: 'Previews in Nemo', tone: 'good', status: 'On' });
   });
 
+  it('turns the Sushi 50 preview on for this account, and off again', async () => {
+    const off = await openLinux({ state: 'off', desktop: 'gnome', previewer: 'sushi', version: '50.0' });
+    expect(off.linuxRows()[0]).toMatchObject({ tone: 'warn', status: 'Off', action: { label: 'Turn On' } });
+    expect(off.tabs()[0]).toMatchObject({ id: 'linux', attention: 'warn' });
+    off.linuxRows()[0]!.action!.run();
+    await vi.waitFor(() => expect(window.mdzipStudio!.runSystemIntegrationAction).toHaveBeenCalledWith({ action: 'linux-preview-on', id: undefined }));
+    vi.unstubAllGlobals();
+    const on = await openLinux({ state: 'on', desktop: 'gnome', previewer: 'sushi', version: '50.0', perUser: true });
+    expect(on.linuxRows()[0]).toMatchObject({ tone: 'good', status: 'On', action: { label: 'Turn Off' } });
+    expect(on.linuxRows()[0]!.detail).toContain('your account only');
+  });
+
   it('points the AppImage to the packages', async () => {
     const dialog = await openLinux({ state: 'not-installed', desktop: 'gnome' });
     expect(dialog.linuxRows()[0]).toMatchObject({ status: 'Off', action: { label: 'Get the Packages' } });

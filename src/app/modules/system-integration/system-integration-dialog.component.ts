@@ -142,13 +142,16 @@ export interface AiToolStatus {
 // system-integration.js linuxPreviewStatus). previewer: Sushi for GNOME
 // Files, nemo-preview for Nemo. command: what installs a missing previewer.
 export interface LinuxPreviewStatus {
-  state: 'on' | 'previewer-missing' | 'previewer-old' | 'not-installed' | 'unsupported';
+  // off: Sushi 50 or earlier, where the preview is turned on for each user.
+  state: 'on' | 'off' | 'previewer-missing' | 'previewer-old' | 'not-installed' | 'unsupported';
   desktop: 'gnome' | 'cinnamon' | 'other';
   previewer?: 'sushi' | 'nemo-preview';
   version?: string | null;
   needs?: string;
   // previewer-old: the newer Sushi the package manager offers, if any.
   available?: string;
+  // on with Sushi 50 or earlier: on for this user only.
+  perUser?: boolean;
   command?: string | null;
   name?: string | null;
 }
@@ -186,6 +189,8 @@ export type SystemIntegrationAction =
   | 'outlook-undo'
   | 'preview-off'
   | 'preview-on'
+  | 'linux-preview-on'
+  | 'linux-preview-off'
   | 'install-helper'
   | 'upgrade-helper'
   | 'uninstall-helper'
@@ -1214,7 +1219,18 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       case 'on':
         return {
           id, title, tone: 'good', status: 'On',
-          detail: `Select an .mdz or Markdown file in ${name} and press Space to see it without opening it.`,
+          detail: `Select an .mdz or Markdown file in ${name} and press Space to see it without opening it.`
+            + (preview.perUser ? ` With Sushi ${preview.version}, it’s on for your account only.` : ''),
+          action: preview.perUser
+            ? { label: 'Turn Off', secondary: true, run: () => void this.runAndRefresh('linux-preview-off') }
+            : undefined,
+        };
+      case 'off':
+        return {
+          id, title, tone: 'warn', status: 'Off',
+          detail: `Pressing Space in ${name} shows GNOME’s own preview. With Sushi ${preview.version}, MDZip’s preview is turned on for each account: Turn On adds it for yours.`
+            + (preview.command ? ` Or update to Sushi ${preview.available}, which turns it on for everyone: ${preview.command}` : ''),
+          action: { label: 'Turn On', run: () => void this.runAndRefresh('linux-preview-on') },
         };
       case 'previewer-missing': {
         const previewer = preview.previewer === 'nemo-preview' ? 'nemo-preview, Linux Mint’s previewer,' : 'Sushi, GNOME’s previewer,';

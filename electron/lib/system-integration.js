@@ -1015,6 +1015,11 @@ function uniquePathList(parts, separator) {
 const SUSHI_PLUGIN = '/usr/lib/sushi/plugins-1/mdzip-preview.js';
 const SUSHI_SERVICE = '/usr/libexec/org.gnome.NautilusPreviewer';
 const SUSHI_MIN_MAJOR = 51;
+// Sushi 50 and earlier: the packages' viewer, and the loader that turns it on
+// for one user by going in the only folder those versions read viewers from.
+const SUSHI50_VIEWER = '/usr/lib/sushi/plugins-1/mdzip-preview/sushi50.js';
+const SUSHI50_LOADER = '/usr/lib/sushi/plugins-1/mdzip-preview/sushi50-loader.js';
+const sushi50UserViewer = (userDataDir) => path.join(userDataDir, 'sushi', 'viewers', 'mdzip.js');
 const NEMO_VIEWER = '/usr/share/nemo-preview/js/viewers/mdzip.js';
 const NEMO_PREVIEW = '/usr/bin/nemo-preview';
 
@@ -1059,7 +1064,7 @@ async function availableSushiVersion(run, { apt, dnf }) {
   return version ? version[1] : null;
 }
 
-async function linuxPreviewStatus({ desktop, osRelease, fileExists, run }) {
+async function linuxPreviewStatus({ desktop, osRelease, fileExists, run, userDataDir }) {
   const kind = linuxDesktop(desktop);
   const ids = osReleaseIds(osRelease);
   const apt = ids.some((id) => ['debian', 'ubuntu', 'linuxmint'].includes(id));
@@ -1081,7 +1086,14 @@ async function linuxPreviewStatus({ desktop, osRelease, fileExists, run }) {
     const version = await sushiVersion(run);
     const major = version ? Number(version.split('.')[0]) : null;
     if (major !== null && major < SUSHI_MIN_MAJOR) {
-      const status = { state: 'previewer-old', desktop: kind, previewer: 'sushi', version, needs: String(SUSHI_MIN_MAJOR) };
+      // The older viewer, turned on for this user, previews here too.
+      const legacy = fileExists(SUSHI50_VIEWER) && fileExists(SUSHI50_LOADER) && Boolean(userDataDir);
+      if (legacy && fileExists(sushi50UserViewer(userDataDir))) {
+        return { state: 'on', desktop: kind, previewer: 'sushi', version, perUser: true };
+      }
+      const status = legacy
+        ? { state: 'off', desktop: kind, previewer: 'sushi', version }
+        : { state: 'previewer-old', desktop: kind, previewer: 'sushi', version, needs: String(SUSHI_MIN_MAJOR) };
       // When the distribution has a new enough Sushi, the card offers the update.
       const available = await availableSushiVersion(run, { apt, dnf });
       if (available && Number(available.split('.')[0]) >= SUSHI_MIN_MAJOR) {
@@ -1094,7 +1106,22 @@ async function linuxPreviewStatus({ desktop, osRelease, fileExists, run }) {
   return { state: 'unsupported', desktop: kind, name: String(desktop || '').split(':').pop() || null };
 }
 
+// Turns the Sushi 50 preview on or off for this user: the packages' loader,
+// copied into Sushi's viewers folder, or taken out of it. Sushi picks it up
+// the next time it starts (it quits a few seconds after a preview closes).
+async function setSushi50Preview({ userDataDir, fsp }, on) {
+  const target = sushi50UserViewer(userDataDir);
+  if (on) {
+    await fsp.mkdir(path.dirname(target), { recursive: true });
+    await fsp.copyFile(SUSHI50_LOADER, target);
+  } else {
+    await fsp.rm(target, { force: true });
+  }
+  return { ok: true };
+}
+
 module.exports = {
+  setSushi50Preview,
   linuxPreviewStatus,
   linuxDesktop,
   HELPER_PROGRAMS,
