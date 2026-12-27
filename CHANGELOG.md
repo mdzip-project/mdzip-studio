@@ -7,27 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-27
+
 ### Added
 
+- Studio opens every common Markdown extension: `.markdown`, `.mdown`, `.mkdn`, `.mkd`, `.mdwn`, `.mdtxt` and `.mdtext` as well as `.md`. On Windows, Studio appears under **Open with** for each, and you can make it the default app for any of them in **Settings → Default apps**. On Mac and Linux, it's under **Open With** for each too; on Linux that needs the `.deb` or `.rpm`, which didn't offer Studio for Markdown files before. Saving keeps the file's own extension.
+- File Explorer previews Markdown files as well as `.mdz`: `.md` and the other extensions above, with the pictures beside them. It's the installer's new **Preview Markdown files too** option, on by default with Windows Explorer integration (`/mdzipNoMarkdownPreview` for a silent install, `/NoMarkdownPreview` with Chocolatey). Where another program's Markdown preview is set up for everyone, Studio leaves it in place. PowerToys' Markdown preview, while it's on, is the one File Explorer shows.
+- File Explorer previews `.mdz` files in project mode, which used to show only a message: the starting document first, with the others in the file list.
+- On Mac, Finder previews `.mdz` and Markdown files with Quick Look: select one and press Space, or show the preview pane. It's the same reading view as Studio, with the pictures, Mermaid diagrams and an archive's file list, light or dark with the system. Open Studio once after installing it, so macOS finds the preview. If another app also previews these files, macOS chooses which one to show.
 - On Linux, the `.deb` and `.rpm` preview `.mdz` and Markdown files in GNOME Files: select one and press Space. It's the same reading view as Studio, with the pictures, Mermaid diagrams and an archive's file list, light or dark with the desktop. With GNOME 51 or later (Fedora 45, for one) it's on for everyone; with GNOME 50 and earlier (Ubuntu 26.04 LTS), **Help → System Integration** turns it on for your account. The AppImage can't install it.
 - On Linux Mint, the `.deb` adds the same preview to Nemo: select a `.mdz` or Markdown file and press Space.
 - On Linux, `.mdz` files have thumbnails in GNOME Files, Nemo and KDE's Dolphin: a page with the document's title and author (or page count), or its cover image when it has one.
 - On Linux, **Help → System Integration** says whether your file manager can preview `.mdz` files, and gives the command that installs or updates its previewer when that's what's missing.
-- On Mac, Finder previews `.mdz` and Markdown files with Quick Look: select one and press Space, or show the preview pane. It's the same reading view as Studio, with the pictures, Mermaid diagrams and an archive's file list, light or dark with the system. Open Studio once after installing it, so macOS finds the preview. If another app also previews these files, macOS chooses which one to show.
-- On Mac, Studio appears under **Open With** for `.mdown`, `.mkdn`, `.mkd`, `.mdwn`, `.mdtxt` and `.mdtext` as well as `.md` and `.markdown`.
-- On Linux, Studio appears under **Open With** for Markdown files, so you can make it the default app for them.
-
-### Fixed
-
-- On Linux, `.mdz` files show MDZip's file icon instead of a plain document.
-- On Linux, `.mdown`, `.mkdn`, `.mdwn`, `.mdtxt` and `.mdtext` files count as Markdown instead of plain text, so Studio appears under **Open With** for them and the previews show them.
-
-## [1.11.0] - 2026-12-23
-
-### Added
-
-- Studio opens every common Markdown extension: `.markdown`, `.mdown`, `.mkdn`, `.mkd`, `.mdwn`, `.mdtxt` and `.mdtext` as well as `.md`. On Windows, Studio appears under **Open with** for each, and you can make it the default app for any of them in **Settings → Default apps**. Saving keeps the file's own extension.
-- File Explorer previews Markdown files as well as `.mdz`: `.md` and the other extensions above, with the pictures beside them. It's the installer's new **Preview Markdown files too** option, on by default with Windows Explorer integration (`/mdzipNoMarkdownPreview` for a silent install, `/NoMarkdownPreview` with Chocolatey). Where another program's Markdown preview is set up for everyone, Studio leaves it in place. PowerToys' Markdown preview, while it's on, is the one File Explorer shows.
+- Previews show where a link goes: with the mouse over one, the link is highlighted and its address shows in the bottom corner.
 
 ### Changed
 
@@ -43,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - File Explorer previews `.mdz` files whichever app opens them. Installing another app that opens `.mdz` (SoloMD, for one) could turn Studio's preview off. The installer now also registers the preview where Windows looks for every `.mdz` file, unless another program's preview is already there.
 - A silent upgrade without `/mdzipExplorerIntegration` keeps Windows Explorer integration that an earlier install put in. It used to lose the File Explorer preview.
 - Turning off File Explorer previews in **Help → System Integration** works again. It only hid them for you, and current Windows 11 ignores that, so it now turns them off (or back on) for everyone on the computer, after Windows asks for an administrator's permission. Upgrading Studio keeps them off.
+- On Linux, `.mdz` files show MDZip's file icon instead of a plain document.
 
 ## [1.10.0] - 2026-12-20
 
