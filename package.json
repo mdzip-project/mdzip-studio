@@ -120,6 +120,10 @@
     "deb": {
       "fpm": [
         "build/linux-root/=/"
+      ],
+      "recommends": [
+        "libappindicator3-1",
+        "python3-gi-cairo"
       ]
     },
     "rpm": {
