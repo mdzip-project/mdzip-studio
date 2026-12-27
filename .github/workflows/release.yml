@@ -105,7 +105,7 @@ jobs:
 
   # Runs after linux (not just windows) so the three jobs never race to create
   # the draft release. Needs neither Rust nor mdzip-win-prev: build:preview-handler
-  # auto-skips off Windows.
+  # auto-skips off Windows. It builds the Quick Look preview from mdzip-mac-prev.
   macos:
     runs-on: macos-15
     needs: linux
@@ -116,6 +116,15 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+
+      # The Quick Look preview that goes inside the app; build-quick-look.cjs
+      # honours MDZIP_MAC_PREV_DIR.
+      - name: Check out mdzip-mac-prev
+        uses: actions/checkout@v5
+        with:
+          repository: mdzip-project/mdzip-mac-prev
+          ref: main
+          path: mdzip-mac-prev
 
       - run: npm ci
 
@@ -128,6 +137,7 @@ jobs:
           # No Apple Developer account: the app is ad-hoc signed (build.mac.identity "-").
           # Never let electron-builder go looking for a certificate in the keychain.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          MDZIP_MAC_PREV_DIR: ${{ github.workspace }}/mdzip-mac-prev
         run: |
           npm run prebuild
           npm run build:angular

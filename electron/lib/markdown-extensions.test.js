@@ -32,6 +32,17 @@ describe('markdown extensions', () => {
     expect(listed).toEqual(MARKDOWN_EXTENSIONS);
   });
 
+  it("are the same in the Mac app's file types", () => {
+    const { UTExportedTypeDeclarations, UTImportedTypeDeclarations, CFBundleDocumentTypes } =
+      JSON.parse(read('package.json')).build.mac.extendInfo;
+    const types = [...UTImportedTypeDeclarations, ...UTExportedTypeDeclarations]
+      .filter((type) => type.UTTypeIdentifier.endsWith('.markdown'));
+    const listed = types.flatMap((type) => type.UTTypeTagSpecification['public.filename-extension']);
+    expect(listed).toEqual(MARKDOWN_EXTENSIONS);
+    const opened = CFBundleDocumentTypes.flatMap((type) => type.LSItemContentTypes);
+    for (const type of types) expect(opened).toContain(type.UTTypeIdentifier);
+  });
+
   it('tell Markdown from .mdz and other files, whatever the case', () => {
     expect(isMarkdownFile('C:\\notes\\plan.MKD')).toBe(true);
     expect(isMarkdownFile('readme.mdtext')).toBe(true);

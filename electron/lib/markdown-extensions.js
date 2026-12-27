@@ -1,8 +1,8 @@
 // The file extensions Studio opens as plain Markdown: the ones Windows'
 // Markdown previewers (PowerToys', and MDZip's) handle. The installer lists
 // Studio under "Open with" for each (build/installer.nsh), and the renderer
-// keeps the same list (src/app/markdown-extensions.ts); a test checks all
-// three agree.
+// keeps the same list (src/app/markdown-extensions.ts), as do the Mac app's
+// file types (build.mac in package.json); a test checks they all agree.
 const MARKDOWN_EXTENSIONS = Object.freeze(['md', 'markdown', 'mdown', 'mkdn', 'mkd', 'mdwn', 'mdtxt', 'mdtext']);
 
 const MARKDOWN_PATTERN = new RegExp(`\\.(?:${MARKDOWN_EXTENSIONS.join('|')})$`, 'i');
