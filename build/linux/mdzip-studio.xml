@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The .mdz file type, installed by the .deb and .rpm (scripts/stage-linux-files.cjs).
+<!-- The .mdz file type and more Markdown extensions, installed by the .deb and .rpm (scripts/stage-linux-files.cjs).
      Its icon is application-vnd.mdzip+zip, from build/linux/icons. electron-builder
      would write this file itself, from fileAssociations, but always with the
      generic document icon, so Linux has none. The generic icon is MDZip's own
@@ -12,5 +12,14 @@
     <sub-class-of type="application/zip"/>
     <generic-icon name="application-vnd.mdzip+zip"/>
     <glob pattern="*.mdz"/>
+  </mime-type>
+  <!-- The Markdown extensions that shared-mime-info leaves as plain text (it
+       has .md, .markdown and .mkd). These add to its own type. -->
+  <mime-type type="text/markdown">
+    <glob pattern="*.mdown"/>
+    <glob pattern="*.mkdn"/>
+    <glob pattern="*.mdwn"/>
+    <glob pattern="*.mdtxt"/>
+    <glob pattern="*.mdtext"/>
   </mime-type>
 </mime-info>
