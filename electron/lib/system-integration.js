@@ -1005,7 +1005,125 @@ function uniquePathList(parts, separator) {
   return out.join(separator);
 }
 
+// Linux: whether the file manager can preview .mdz and Markdown files, and
+// what's missing if not. GNOME Files previews with Sushi, through the plugin
+// the .deb and .rpm put in /usr/lib/sushi/plugins-1, which needs Sushi 51 or
+// later; Linux Mint's Nemo with nemo-preview, through the viewer in
+// /usr/share/nemo-preview/js/viewers. Other desktops have no preview.
+// desktop: the session's XDG_CURRENT_DESKTOP ("ubuntu:GNOME", "X-Cinnamon").
+// osRelease: /etc/os-release's text. run(file, args): { code, stdout }.
+const SUSHI_PLUGIN = '/usr/lib/sushi/plugins-1/mdzip-preview.js';
+const SUSHI_SERVICE = '/usr/libexec/org.gnome.NautilusPreviewer';
+const SUSHI_MIN_MAJOR = 51;
+// Sushi 50 and earlier: the packages' viewer, and the loader that turns it on
+// for one user by going in the only folder those versions read viewers from.
+const SUSHI50_VIEWER = '/usr/lib/sushi/plugins-1/mdzip-preview/sushi50.js';
+const SUSHI50_LOADER = '/usr/lib/sushi/plugins-1/mdzip-preview/sushi50-loader.js';
+const sushi50UserViewer = (userDataDir) => path.join(userDataDir, 'sushi', 'viewers', 'mdzip.js');
+const NEMO_VIEWER = '/usr/share/nemo-preview/js/viewers/mdzip.js';
+const NEMO_PREVIEW = '/usr/bin/nemo-preview';
+
+function osReleaseIds(osRelease) {
+  const ids = [];
+  for (const line of String(osRelease || '').split('\n')) {
+    const match = /^(ID|ID_LIKE)=(.*)$/.exec(line.trim());
+    if (match) ids.push(...match[2].replace(/["']/g, '').split(/\s+/).filter(Boolean));
+  }
+  return ids.map((id) => id.toLowerCase());
+}
+
+function linuxDesktop(desktop) {
+  const names = String(desktop || '').toLowerCase().split(':');
+  if (names.some((name) => name.includes('cinnamon'))) return 'cinnamon';
+  if (names.includes('gnome')) return 'gnome';
+  return 'other';
+}
+
+// The installed Sushi's version ("46.0-3" -> "46.0"), from dpkg or rpm.
+async function sushiVersion(run) {
+  for (const [file, args] of [
+    ['dpkg-query', ['-W', '-f=${Version}', 'gnome-sushi']],
+    ['rpm', ['-q', '--qf', '%{VERSION}', 'sushi']],
+  ]) {
+    const result = await run(file, args).catch(() => null);
+    const version = result && result.code === 0 ? /^(?:\d+:)?(\d+(?:\.\d+)*)/.exec(result.stdout.trim()) : null;
+    if (version) return version[1];
+  }
+  return null;
+}
+
+// The newest Sushi the package manager offers, from apt's candidate or dnf's
+// cached metadata (-C: no download, so it answers in a second or two).
+async function availableSushiVersion(run, { apt, dnf }) {
+  const query = apt ? ['apt-cache', ['policy', 'gnome-sushi'], /^\s*Candidate:\s*(?:\d+:)?(\d+(?:\.\d+)*)/m]
+    : dnf ? ['dnf', ['repoquery', '-C', '-q', '--latest-limit', '1', '--qf', '%{version}\n', 'sushi'], /^(\d+(?:\.\d+)*)/m]
+      : null;
+  if (!query) return null;
+  const result = await run(query[0], query[1]).catch(() => null);
+  const version = result && result.code === 0 ? query[2].exec(result.stdout) : null;
+  return version ? version[1] : null;
+}
+
+async function linuxPreviewStatus({ desktop, osRelease, fileExists, run, userDataDir }) {
+  const kind = linuxDesktop(desktop);
+  const ids = osReleaseIds(osRelease);
+  const apt = ids.some((id) => ['debian', 'ubuntu', 'linuxmint'].includes(id));
+  const dnf = ids.some((id) => ['fedora', 'rhel'].includes(id));
+  if (kind === 'cinnamon') {
+    if (!fileExists(NEMO_VIEWER)) return { state: 'not-installed', desktop: kind };
+    if (fileExists(NEMO_PREVIEW)) return { state: 'on', desktop: kind, previewer: 'nemo-preview' };
+    // Mint ships nemo-preview; elsewhere it may not be packaged.
+    return ids.includes('linuxmint')
+      ? { state: 'previewer-missing', desktop: kind, previewer: 'nemo-preview', command: 'sudo apt install nemo-preview' }
+      : { state: 'unsupported', desktop: kind };
+  }
+  if (kind === 'gnome') {
+    if (!fileExists(SUSHI_PLUGIN)) return { state: 'not-installed', desktop: kind };
+    if (!fileExists(SUSHI_SERVICE)) {
+      const command = apt ? 'sudo apt install gnome-sushi' : dnf ? 'sudo dnf install sushi' : null;
+      return { state: 'previewer-missing', desktop: kind, previewer: 'sushi', command };
+    }
+    const version = await sushiVersion(run);
+    const major = version ? Number(version.split('.')[0]) : null;
+    if (major !== null && major < SUSHI_MIN_MAJOR) {
+      // The older viewer, turned on for this user, previews here too.
+      const legacy = fileExists(SUSHI50_VIEWER) && fileExists(SUSHI50_LOADER) && Boolean(userDataDir);
+      if (legacy && fileExists(sushi50UserViewer(userDataDir))) {
+        return { state: 'on', desktop: kind, previewer: 'sushi', version, perUser: true };
+      }
+      const status = legacy
+        ? { state: 'off', desktop: kind, previewer: 'sushi', version }
+        : { state: 'previewer-old', desktop: kind, previewer: 'sushi', version, needs: String(SUSHI_MIN_MAJOR) };
+      // When the distribution has a new enough Sushi, the card offers the update.
+      const available = await availableSushiVersion(run, { apt, dnf });
+      if (available && Number(available.split('.')[0]) >= SUSHI_MIN_MAJOR) {
+        return { ...status, available, command: apt ? 'sudo apt install --only-upgrade gnome-sushi' : 'sudo dnf upgrade sushi' };
+      }
+      return status;
+    }
+    return { state: 'on', desktop: kind, previewer: 'sushi', version };
+  }
+  return { state: 'unsupported', desktop: kind, name: String(desktop || '').split(':').pop() || null };
+}
+
+// Turns the Sushi 50 preview on or off for this user: the packages' loader,
+// copied into Sushi's viewers folder, or taken out of it. Sushi picks it up
+// the next time it starts (it quits a few seconds after a preview closes).
+async function setSushi50Preview({ userDataDir, fsp }, on) {
+  const target = sushi50UserViewer(userDataDir);
+  if (on) {
+    await fsp.mkdir(path.dirname(target), { recursive: true });
+    await fsp.copyFile(SUSHI50_LOADER, target);
+  } else {
+    await fsp.rm(target, { force: true });
+  }
+  return { ok: true };
+}
+
 module.exports = {
+  setSushi50Preview,
+  linuxPreviewStatus,
+  linuxDesktop,
   HELPER_PROGRAMS,
   INSTALL_SCRIPTS,
   chooseInstall,
