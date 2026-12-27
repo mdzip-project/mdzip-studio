@@ -12,3 +12,19 @@ esac
 codesign --verify --deep --strict --verbose=2 "$app"
 codesign -dv --verbose=4 "$app" 2>&1 | tee codesign.txt
 grep -q "Signature=adhoc" codesign.txt || { echo "::error::Expected an ad-hoc signature"; exit 1; }
+
+# The Quick Look preview. macOS ignores it without a word if its signature lost its entitlements,
+# so this compares them with the ones it was built with.
+appex="$app/Contents/PlugIns/MDZipPreview.appex"
+[[ -d "$appex" ]] || { echo "::error::The app lacks its Quick Look preview"; exit 1; }
+case "$(lipo -archs "$appex/Contents/MacOS/MDZipPreview")" in
+  *x86_64*arm64*|*arm64*x86_64*) ;;
+  *) echo "::error::The Quick Look preview isn't universal"; exit 1 ;;
+esac
+entitlements() { codesign -d --entitlements - --xml "$1" 2>/dev/null; }
+built="$(entitlements build/quick-look/MDZipPreview.appex)"
+[[ "$built" == *com.apple.security.app-sandbox* && "$(entitlements "$appex")" == "$built" ]] \
+  || { echo "::error::The Quick Look preview lost its entitlements when the app was signed"; exit 1; }
+for key in CFBundleIdentifier CFBundleShortVersionString; do
+  echo "Quick Look preview $key: $(plutil -extract "$key" raw "$appex/Contents/Info.plist")"
+done

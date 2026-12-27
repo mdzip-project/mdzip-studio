@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Linux Mint, the `.deb` adds the same preview to Nemo: select a `.mdz` or Markdown file and press Space.
 - On Linux, `.mdz` files have thumbnails in GNOME Files, Nemo and KDE's Dolphin: a page with the document's title and author (or page count), or its cover image when it has one.
 - On Linux, **Help → System Integration** says whether your file manager can preview `.mdz` files, and gives the command that installs or updates its previewer when that's what's missing.
+- On Mac, Finder previews `.mdz` and Markdown files with Quick Look: select one and press Space, or show the preview pane. It's the same reading view as Studio, with the pictures, Mermaid diagrams and an archive's file list, light or dark with the system. Open Studio once after installing it, so macOS finds the preview. If another app also previews these files, macOS chooses which one to show.
+- On Mac, Studio appears under **Open With** for `.mdown`, `.mkdn`, `.mkd`, `.mdwn`, `.mdtxt` and `.mdtext` as well as `.md` and `.markdown`.
 - On Linux, Studio appears under **Open With** for Markdown files, so you can make it the default app for them.
 
 ### Fixed

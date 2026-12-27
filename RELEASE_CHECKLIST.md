@@ -39,10 +39,11 @@ workflow fails the build if the tag and `package.json` version disagree.
 - The **windows** job builds first (it also compiles the shell preview handler
   from `mdzip-project/mdzip-win-prev@main` via `dotnet publish`), then **linux**
   builds and uploads into the same draft release, then **macos** (on
-  `macos-15`; needs neither dotnet nor `mdzip-win-prev`) runs `npm test`,
+  `macos-15`; builds the Quick Look preview from `mdzip-project/mdzip-mac-prev@main`) runs `npm test`,
   builds a universal app and uploads the same way. Its verify step checks
   `lipo -archs` shows both `x86_64` and `arm64` and that the ad-hoc
-  signature is valid (`codesign --verify --deep --strict`).
+  signature is valid (`codesign --verify --deep --strict`), and that the app
+  contains the Quick Look preview with its entitlements.
 - All three jobs run `electron-builder --publish always`, whose GitHub publisher
   defaults to a **draft** release, so the two jobs converge on one draft (the jobs are chained with `needs:` so they never race to create it).
 - Last, the **checksums** job (`checksums.yml`) downloads the eight installers from the draft and attaches `SHA256SUMS.txt`, which the Studio page on mdzip.org tells people to check downloads against. If it fails, or you replace an installer on the draft by hand, rerun it: `gh workflow run checksums.yml -f tag=v<version>`.
@@ -125,7 +126,8 @@ on each platform you can reach:
     Anyway). Check Apple Silicon and, if you can, an Intel Mac or Rosetta.
     **Double-click a `.mdz`** with the app closed and again with it open — it
     must open in Studio (verifies the `org.mdzip.mdz` type) — and check
-    **Open With** on a `.md`.
+    **Open With** on a `.md`. Then select a `.mdz` in Finder and press **Space**:
+    Studio's reading view must show the document (needs Studio opened once).
 - Open and save a sample archive.
 - DevTools shows no `ERR_FILE_NOT_FOUND` for JS/CSS bundles.
 - **(Windows)** right-click a `.mdz` in Explorer → the preview pane renders

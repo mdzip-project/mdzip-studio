@@ -23,6 +23,15 @@ jobs:
           node-version: '22'
           cache: npm
 
+      # The Quick Look preview that goes inside the app; build-quick-look.cjs
+      # honours MDZIP_MAC_PREV_DIR.
+      - name: Check out mdzip-mac-prev
+        uses: actions/checkout@v5
+        with:
+          repository: mdzip-project/mdzip-mac-prev
+          ref: main
+          path: mdzip-mac-prev
+
       - run: npm ci
 
       - name: Test
@@ -31,6 +40,7 @@ jobs:
       - name: Build (no publish)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          MDZIP_MAC_PREV_DIR: ${{ github.workspace }}/mdzip-mac-prev
         run: |
           npm run prebuild
           npm run build:angular

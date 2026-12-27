@@ -37,6 +37,12 @@ own runner into one draft GitHub release; see `RELEASE_CHECKLIST.md`.
   `org.mdzip.mdz`, `.md` imported as an alternate handler) live in
   `mac.extendInfo`. Icons are `build/icon.icns` and `build/mdz.icns`, wrapped
   from the PNGs by `scripts/make-icns.cjs`.
+- The Mac app contains a Quick Look preview, `Contents/PlugIns/MDZipPreview.appex`.
+  `scripts/build-quick-look.cjs` builds it from the sibling `mdzip-mac-prev`
+  repo (`MDZIP_MAC_PREV_DIR`) in `prebuild`, on macOS only, and electron-builder's
+  `afterPack` hook, `scripts/add-quick-look.cjs`, puts it in the app. It keeps
+  its own signature: never sign the app with `--deep`, which drops the
+  extension's entitlements, and macOS then ignores it without an error.
 - Windows-only features (Explorer preview handler, default Markdown editor
   button, portable mode) are not available on macOS or Linux.
 - The Linux `.deb` and `.rpm` install files outside `/opt` from

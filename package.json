@@ -12,13 +12,14 @@
     "start": "concurrently --kill-others --names ng,electron \"npm run start:angular\" \"wait-on http://localhost:4300 && npm run start:electron\"",
     "start:angular": "ng serve --port 4300",
     "start:electron": "electron .",
-    "prebuild": "node scripts/sync-version.js && node scripts/generate-about-data.js && npm run build:preview-handler && node scripts/stage-linux-files.cjs",
+    "prebuild": "node scripts/sync-version.js && node scripts/generate-about-data.js && npm run build:preview-handler && node scripts/stage-linux-files.cjs && npm run build:quick-look",
     "sync:help": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sync-help-docs.mjs",
     "version": "node scripts/sync-version.js && git add src/app/app-version.ts",
     "build": "npm run build:angular && npm run build:electron",
     "build:angular": "ng build --configuration production",
     "build:electron": "electron-builder",
     "build:preview-handler": "node scripts/publish-preview-handler.cjs",
+    "build:quick-look": "node scripts/build-quick-look.cjs",
     "install:electron": "node node_modules/electron/install.js",
     "test": "ng test && npm run test:electron",
     "test:electron": "vitest run --config vitest.electron.config.ts",
@@ -200,7 +201,8 @@
             "CFBundleTypeRole": "Editor",
             "LSHandlerRank": "Alternate",
             "LSItemContentTypes": [
-              "net.daringfireball.markdown"
+              "net.daringfireball.markdown",
+              "org.mdzip.markdown"
             ]
           }
         ],
@@ -220,6 +222,23 @@
               "public.mime-type": [
                 "application/vnd.mdzip+zip",
                 "application/vnd.mdzip"
+              ]
+            }
+          },
+          {
+            "UTTypeIdentifier": "org.mdzip.markdown",
+            "UTTypeDescription": "Markdown Document",
+            "UTTypeConformsTo": [
+              "net.daringfireball.markdown"
+            ],
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "mdown",
+                "mkdn",
+                "mkd",
+                "mdwn",
+                "mdtxt",
+                "mdtext"
               ]
             }
           }
@@ -262,6 +281,7 @@
         "height": 380
       }
     },
+    "afterPack": "scripts/add-quick-look.cjs",
     "electronLanguages": [
       "en-US"
     ]

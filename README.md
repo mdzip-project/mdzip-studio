@@ -82,9 +82,13 @@ copy. Homebrew users can run `brew upgrade --cask mdzip-studio` instead.
 
 ### What is different on Mac
 
-The Windows-only extras are not available on Mac: the Explorer preview pane
-(there is no Quick Look preview for `.mdz` yet) and the **Make default
-Markdown editor** button in Settings. `.mdz` files open in Studio by
+Finder previews `.mdz` and Markdown files with Quick Look: select one and press
+Space, or show Finder's preview pane. Open Studio once first, so macOS finds the
+preview. If another app also previews these files, macOS chooses between them;
+turn the other one off in **System Settings → General → Login Items &
+Extensions → Quick Look**.
+
+The **Make default Markdown editor** button in Settings is only on Windows. `.mdz` files open in Studio by
 double-click, and Studio is offered under **Open With** for `.md` files;
 to make it the default for `.md`, use Finder's **Get Info → Open with →
 Change All…**.
@@ -100,6 +104,8 @@ For building the Windows installer only (see below), you also need:
 - The sibling [`mdzip-win-prev`](https://github.com/mdzip-project) repository checked out next to this one (or pointed to via `MDZIP_WIN_PREV_DIR`), which provides the Explorer preview handler
 
 For building the Linux `.deb` and `.rpm`, you also need the sibling [`mdzip-linux-prev`](https://github.com/mdzip-project/mdzip-linux-prev) repository checked out next to this one (or pointed to via `MDZIP_LINUX_PREV_DIR`), which provides the GNOME Files preview, and `rpmbuild` for the `.rpm`.
+
+For building the Mac app, you also need Xcode and the sibling [`mdzip-mac-prev`](https://github.com/mdzip-project/mdzip-mac-prev) repository checked out next to this one (or pointed to via `MDZIP_MAC_PREV_DIR`), which provides the Quick Look preview.
 
 ### Installation
 
