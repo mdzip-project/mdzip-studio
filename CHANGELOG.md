@@ -9,7 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- On Linux, the `.deb` and `.rpm` preview `.mdz` and Markdown files in GNOME Files: select one and press Space. It's the same reading view as Studio, with the pictures, Mermaid diagrams and an archive's file list, light or dark with the desktop. It needs GNOME 51 or later (Fedora 45, for one); earlier versions and other desktops ignore it. The AppImage can't install it.
+- On Linux, the `.deb` and `.rpm` preview `.mdz` and Markdown files in GNOME Files: select one and press Space. It's the same reading view as Studio, with the pictures, Mermaid diagrams and an archive's file list, light or dark with the desktop. With GNOME 51 or later (Fedora 45, for one) it's on for everyone; with GNOME 50 and earlier (Ubuntu 26.04 LTS), **Help → System Integration** turns it on for your account. The AppImage can't install it.
+- On Linux Mint, the `.deb` adds the same preview to Nemo: select a `.mdz` or Markdown file and press Space.
+- On Linux, `.mdz` files have thumbnails in GNOME Files, Nemo and KDE's Dolphin: a page with the document's title and author (or page count), or its cover image when it has one.
+- On Linux, **Help → System Integration** says whether your file manager can preview `.mdz` files, and gives the command that installs or updates its previewer when that's what's missing.
 - On Mac, Finder previews `.mdz` and Markdown files with Quick Look: select one and press Space, or show the preview pane. It's the same reading view as Studio, with the pictures, Mermaid diagrams and an archive's file list, light or dark with the system. Open Studio once after installing it, so macOS finds the preview. If another app also previews these files, macOS chooses which one to show.
 - On Mac, Studio appears under **Open With** for `.mdown`, `.mkdn`, `.mkd`, `.mdwn`, `.mdtxt` and `.mdtext` as well as `.md` and `.markdown`.
 - On Linux, Studio appears under **Open With** for Markdown files, so you can make it the default app for them.
@@ -17,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - On Linux, `.mdz` files show MDZip's file icon instead of a plain document.
+- On Linux, `.mdown`, `.mkdn`, `.mdwn`, `.mdtxt` and `.mdtext` files count as Markdown instead of plain text, so Studio appears under **Open With** for them and the previews show them.
 
 ## [1.11.0] - 2026-12-23
 

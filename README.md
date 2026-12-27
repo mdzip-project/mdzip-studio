@@ -256,13 +256,14 @@ mdzip-studio (Electron + Angular)
 The `.deb` and `.rpm` (not the AppImage, which can't install system files) add:
 
 - the `.mdz` file type, with MDZip's file icon, opened by MDZip Studio
-- MDZip Studio under **Open With** for Markdown files
+- MDZip Studio under **Open With** for Markdown files, with `.mdown`,
+  `.mkdn`, `.mdwn`, `.mdtxt` and `.mdtext` recognized as Markdown too
 - a preview in GNOME Files: select a `.mdz` or Markdown file and press
   Space. It's the Sushi plugin from
   [`mdzip-linux-prev`](https://github.com/mdzip-project/mdzip-linux-prev);
   with GNOME 50 and earlier, **Help → System Integration** turns it on for
   your account.
-- thumbnails of `.mdz` files in GNOME Files and Nemo: the title and
+- thumbnails of `.mdz` files in GNOME Files, Nemo and Dolphin: the title and
   author, or the cover image when the manifest names one. The `.deb`
   recommends `python3-gi-cairo`, which draws their text best.
 - a preview in Nemo on Linux Mint (Cinnamon): select a `.mdz` or Markdown
