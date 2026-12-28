@@ -283,7 +283,8 @@
     },
     "afterPack": "scripts/add-quick-look.cjs",
     "electronLanguages": [
-      "en-US"
+      "en-US",
+      "en"
     ]
   },
   "devDependencies": {
