@@ -2008,6 +2008,28 @@ describe('AppComponent', () => {
     });
   });
 
+  it('follows the color scheme set for all of Studio, without recreating an open editor', async () => {
+    const setColorScheme = vi.fn();
+    const setViewSetting = vi.fn();
+    vi.stubGlobal('mdzipStudio', { setViewSetting });
+    const announce = (detail: string) => window.dispatchEvent(new CustomEvent('mdzip-studio:color-scheme', { detail }));
+
+    announce('dark');
+    expect(component.initialColorScheme()).toBe('dark');
+    await component.createNewDocument('markdown');
+    (component as unknown as { workspaceEditor: object }).workspaceEditor = { setColorScheme };
+    announce('light');
+    expect(setColorScheme).toHaveBeenCalledWith('light');
+    expect(component.initialColorScheme()).toBe('dark');
+    announce('purple');
+    expect(setColorScheme).toHaveBeenCalledTimes(1);
+
+    component.onColorSchemePreferenceChanged('system');
+    expect(setViewSetting).toHaveBeenCalledWith('colorScheme', 'system');
+    (component as unknown as { discardAndCloseDocument(): void }).discardAndCloseDocument();
+    expect(component.initialColorScheme()).toBe('system');
+  });
+
   it('opens a document dropped on the window, unless the editor took the drop', () => {
     const openRecent = vi.spyOn(component, 'openRecent').mockImplementation(() => undefined);
     vi.stubGlobal('mdzipStudio', { pathForFile: (file: File) => `C:/work/${file.name}` });

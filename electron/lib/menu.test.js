@@ -3,7 +3,7 @@ const { buildMenuTemplate, buildPreviewMenuTemplate, buildDockMenuTemplate, rece
 const HANDLER_NAMES = [
   'newDocument', 'newWindow', 'openDocument', 'openRecentPath', 'importDocument', 'packFolder', 'unpackMdz',
   'save', 'saveAs', 'exportDocument', 'print', 'showInFolder', 'insertAgentsGuide', 'insertReadme', 'insertWordTemplate', 'downloadWebImages', 'closeDocument', 'quit',
-  'reload', 'openReadingView', 'toggleLineNumbers', 'toggleRemoteImages', 'toggleTrustFolder', 'toggleOutlineSide', 'toggleDocumentStyles', 'toggleDevTools',
+  'reload', 'openReadingView', 'toggleLineNumbers', 'toggleRemoteImages', 'toggleTrustFolder', 'toggleOutlineSide', 'setColorScheme', 'toggleDocumentStyles', 'toggleDevTools',
   'showHelp', 'showSystemIntegration', 'showKnownIssues', 'showChangelog', 'checkForUpdates', 'showAbout',
   'exportDraft',
 ];
@@ -344,6 +344,20 @@ describe('View > Outline on the Left', () => {
     expect(entry.checked).toBe(true);
     entry.click();
     expect(handlers.toggleOutlineSide).toHaveBeenCalled();
+  });
+});
+
+describe('View > Appearance', () => {
+  it('marks the saved choice, System by default, and sets the one clicked', () => {
+    const handlers = stubHandlers();
+    const items = (options) => findMenu(buildMenuTemplate({ documentOpen: false, isDev: false, platform: 'win32', handlers, ...options }), 'View')
+      .submenu.find((i) => i.label === 'Appearance').submenu;
+    const checked = (options) => items(options).filter((i) => i.checked).map((i) => i.label);
+    expect(items({}).map((i) => i.label)).toEqual(['Light', 'Dark', 'Use System Setting']);
+    expect(checked({})).toEqual(['Use System Setting']);
+    expect(checked({ colorScheme: 'dark' })).toEqual(['Dark']);
+    items({})[0].click();
+    expect(handlers.setColorScheme).toHaveBeenCalledWith('light');
   });
 });
 

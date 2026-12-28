@@ -2,6 +2,7 @@ import { Component, computed, effect, ElementRef, NgZone, OnDestroy, signal, unt
 import { StateEffect } from '@codemirror/state';
 import { Decoration, EditorView, MatchDecorator, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { APP_VERSION } from './app-version';
+import { UpdatePanelComponent, type UpdatesBridge } from './modules/about/update-panel.component';
 import { HelpDialogComponent } from './modules/help/help-dialog.component';
 import { readHelpContents } from './modules/help/help-contents';
 import { HELP_DOCUMENTS, HelpDocumentKind, helpReaderSource, loadHelpDocument } from './modules/help/help-documents';
@@ -457,6 +458,7 @@ interface ElectronBridge {
   getHelperLatestVersions?: () => Promise<HelperLatestVersions>;
   runSystemIntegrationAction?: (payload: { action: SystemIntegrationAction; id?: string; via?: string }) => Promise<SystemIntegrationActionResult>;
   onSystemIntegrationFinished?: (callback: (data: { action: SystemIntegrationAction; id: string; code: number | null }) => void) => () => void;
+  updates?: UpdatesBridge;
   viewSettings?: {
     colorScheme?: MdzipColorSchemePreference;
     previewWidth?: MdzipPreviewWidthChoice;
@@ -497,6 +499,7 @@ interface ArchiveTreeData {
     CommandBoxComponent,
     ReaderStripComponent,
     HelpDialogComponent,
+    UpdatePanelComponent,
     TreeModule,
     MdzipWorkspaceComponent,
     NgIconComponent,
@@ -748,7 +751,7 @@ interface ArchiveTreeData {
                 [initialLayout]="readerView() ? 'preview' : 'split'"
                 [navigationButtonActive]="navigationActive()"
                 [progressiveTextRendering]="true"
-                [initialColorScheme]="initialColorScheme"
+                [initialColorScheme]="initialColorScheme()"
                 [previewMaxWidth]="previewWidth()"
                 [outline]="readerView() ? helpOutlineOptions() : outlineOptions()"
                 [onExtractFiles]="handleExtractFiles"
@@ -1098,6 +1101,7 @@ interface ArchiveTreeData {
               <div class="about-body">
                 <h2>MDZip Studio</h2>
                 <p class="about-version">Version {{ appVersion }}@if (installKind) { · {{ installKind }}}</p>
+                @if (aboutOpen()) { <app-update-panel /> }
                 <p>A Markdown editor that saves as <strong>MDZip</strong> when you need it - portable documents with embedded images and assets. It uses CommonMark-based editing, GFM-style preview rendering, HTML sanitization, highlighted fenced code blocks, and inline Mermaid diagrams.</p>
                 <div class="about-links">
                   <a href="https://mdzip.org" target="_blank" rel="noopener">mdzip.org</a>
@@ -1741,10 +1745,13 @@ export class AppComponent implements OnDestroy {
 
   // The editor's color scheme and page width, as last chosen in its toolbar
   // menus (saved in Studio's settings file; see electron/main.js). The color
-  // scheme is read once: it's constructor-only in the editor, so changing the
-  // binding would recreate it. Its default, System, follows Windows live; the
-  // app chrome follows Windows via CSS media query.
-  readonly initialColorScheme: MdzipColorSchemePreference = window.mdzipStudio?.viewSettings?.colorScheme ?? 'system';
+  // scheme is Studio's own too (View > Appearance): the main process applies it
+  // to the app, whose styles follow prefers-color-scheme, and tells every
+  // window. The editor takes the initial one only when it's created (a new
+  // value would recreate it), so it changes only while no document is open;
+  // an open editor is told directly.
+  private colorScheme: MdzipColorSchemePreference = window.mdzipStudio?.viewSettings?.colorScheme ?? 'system';
+  readonly initialColorScheme = signal<MdzipColorSchemePreference>(this.colorScheme);
   readonly previewWidth = signal<MdzipPreviewWidthChoice>(window.mdzipStudio?.viewSettings?.previewWidth ?? 'default');
   // The document's own stylesheet: its manifest's "styles" (the one-file form
   // proposed in mdzip-spec#19), fitted to the preview and to print
@@ -2078,6 +2085,13 @@ export class AppComponent implements OnDestroy {
       this.outlineOptions.update((options) => ({ ...options, position }));
     }
   };
+  private readonly handleColorSchemeCommand = (event: Event) => {
+    const scheme = (event as CustomEvent<unknown>).detail;
+    if (scheme !== 'light' && scheme !== 'dark' && scheme !== 'system') return;
+    this.colorScheme = scheme;
+    if (this.currentArchive()) this.workspaceEditor?.setColorScheme(scheme);
+    else this.initialColorScheme.set(scheme);
+  };
   private readonly handlePrintCommand = () => void this.printDocument();
   private readonly handleDocumentStylesCommand = (event: Event) => {
     const on = (event as CustomEvent<unknown>).detail;
@@ -2181,6 +2195,7 @@ export class AppComponent implements OnDestroy {
     window.addEventListener('mdzip-studio:reload-document', this.handleReloadDocumentCommand);
     window.addEventListener('mdzip-studio:toggle-line-numbers', this.handleToggleLineNumbersCommand);
     window.addEventListener('mdzip-studio:outline-position', this.handleOutlinePositionCommand);
+    window.addEventListener('mdzip-studio:color-scheme', this.handleColorSchemeCommand);
     window.addEventListener('mdzip-studio:document-styles', this.handleDocumentStylesCommand);
     window.addEventListener('mdzip-studio:print', this.handlePrintCommand);
     window.addEventListener('mdzip-studio:open-reading-view', this.handleOpenReadingViewCommand);
@@ -2292,6 +2307,7 @@ export class AppComponent implements OnDestroy {
     window.removeEventListener('mdzip-studio:reload-document', this.handleReloadDocumentCommand);
     window.removeEventListener('mdzip-studio:toggle-line-numbers', this.handleToggleLineNumbersCommand);
     window.removeEventListener('mdzip-studio:outline-position', this.handleOutlinePositionCommand);
+    window.removeEventListener('mdzip-studio:color-scheme', this.handleColorSchemeCommand);
     window.removeEventListener('mdzip-studio:document-styles', this.handleDocumentStylesCommand);
     window.removeEventListener('mdzip-studio:print', this.handlePrintCommand);
     window.removeEventListener('mdzip-studio:open-reading-view', this.handleOpenReadingViewCommand);
@@ -2789,6 +2805,7 @@ export class AppComponent implements OnDestroy {
 
   private discardAndCloseDocument(): void {
     this.archiveService.closeArchive();
+    this.initialColorScheme.set(this.colorScheme);
     this.selectedDocumentId.set(null);
     this.validationIssues.set([]);
     this.saveValidationState.set('unchecked');
@@ -5324,6 +5341,7 @@ export class AppComponent implements OnDestroy {
   }
 
   onColorSchemePreferenceChanged(preference: MdzipColorSchemePreference): void {
+    this.colorScheme = preference;
     window.mdzipStudio?.setViewSetting?.('colorScheme', preference);
   }
 

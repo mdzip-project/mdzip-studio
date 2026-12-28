@@ -1,0 +1,52 @@
+@if (state(); as update) {
+  <div class="update-panel">
+    <div class="update-status" role="status">
+      @switch (update.status) {
+        @case ('unavailable') { <span>Updates are available in an installed copy of Studio.</span> }
+        @case ('checking') { <span>Checking for updates…</span> }
+        @case ('current') {
+          <span>You're up to date.</span>
+          <button type="button" class="update-link" (click)="act('check')">Check now</button>
+        }
+        @case ('error') {
+          <span [attr.title]="update.message">Couldn't check for updates.</span>
+          <button type="button" class="update-link" (click)="act('check')">Try again</button>
+        }
+        @case ('available') { <strong>Version {{ update.version }} is available.</strong> }
+        @case ('downloading') { <strong>Downloading version {{ update.version }}…</strong> }
+        @case ('downloaded') { <strong>Version {{ update.version }} is ready to install.</strong> }
+      }
+    </div>
+
+    @if (update.status === 'available' && update.message) {
+      <p class="update-problem" [attr.title]="update.message">The download didn't finish. You can try again.</p>
+    }
+    @if (update.status === 'downloading') {
+      <div class="update-progress">
+        <progress [value]="update.percent" max="100" aria-label="Update download"></progress>
+        <span>{{ update.percent }}%</span>
+      </div>
+    }
+    @if (hint(); as text) { <p class="update-hint">{{ text }}</p> }
+    @if (action(); as button) {
+      <div class="update-actions">
+        <p-button [label]="button.label" size="small" (onClick)="act(button.run)" />
+      </div>
+    }
+
+    @if (hasUpdate()) {
+      <div class="update-notes-heading">
+        <span>What's new</span>
+        <a [href]="update.url ?? releasesUrl" target="_blank" rel="noopener">View on GitHub</a>
+      </div>
+      <div class="update-notes" tabindex="0" role="region" aria-label="What's new">
+        @for (entry of notes(); track entry.version) {
+          @if (notes().length > 1) { <h3 class="update-notes-version">{{ entry.version }}</h3> }
+          <div [innerHTML]="entry.html"></div>
+        } @empty {
+          <p>The release notes are on GitHub.</p>
+        }
+      </div>
+    }
+  </div>
+}

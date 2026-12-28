@@ -15,6 +15,17 @@ contextBridge.exposeInMainWorld('mdzipStudio', {
   // The editor's saved color scheme and page width, read once as the window starts.
   viewSettings: ipcRenderer.sendSync('mdzip:get-view-settings'),
   setViewSetting: (key, value) => ipcRenderer.send('mdzip:set-view-setting', { key, value }),
+  // Help > About's update panel (src/app/modules/about): the shared state,
+  // what to do ('check', 'download', 'install'), and each change to it.
+  updates: {
+    get: () => ipcRenderer.invoke('mdzip:get-update-state'),
+    act: (action) => ipcRenderer.invoke('mdzip:update-action', action),
+    onChange: (callback) => {
+      const listener = (_event, state) => callback(state);
+      ipcRenderer.on('mdzip:update-state', listener);
+      return () => ipcRenderer.removeListener('mdzip:update-state', listener);
+    },
+  },
   openDocument: () => ipcRenderer.invoke('mdzip:open-document'),
   // File > Download Web Images…: one image, { url } -> { ok, bytes } or
   // { ok: false, reason, status? }; cancel stops all of this window's downloads.

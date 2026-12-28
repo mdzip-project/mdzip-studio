@@ -1,0 +1,83 @@
+.update-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #4c5663;
+}
+
+.update-panel p { margin: 0; }
+
+.update-status {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.update-status strong { color: #1f2630; }
+
+.update-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: #0b62c4;
+  cursor: pointer;
+}
+
+.update-link:hover { text-decoration: underline; }
+
+.update-problem { color: #a3261d; }
+
+.update-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.update-progress progress { flex: 1; max-width: 260px; }
+
+.update-notes-heading {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.update-notes-heading a { font-weight: 400; color: #0b62c4; }
+
+.update-notes {
+  max-height: 200px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid #d5dae1;
+  border-radius: 6px;
+  background: #f7f8fa;
+  overflow-wrap: anywhere;
+}
+
+// The notes are HTML from GitHub, so they carry none of this component's marks.
+.update-notes ::ng-deep {
+  h1, h2, h3, h4 { margin: 10px 0 4px; font-size: 13px; font-weight: 700; }
+  > :first-child, div > :first-child { margin-top: 0; }
+  p, ul, ol { margin: 0 0 8px; }
+  ul, ol { padding-left: 20px; }
+  a { color: #0b62c4; }
+  img { max-width: 100%; height: auto; }
+  table { border-collapse: collapse; margin-bottom: 8px; }
+  th, td { padding: 3px 8px; border: 1px solid #d5dae1; text-align: left; }
+}
+
+@media (prefers-color-scheme: dark) {
+  .update-panel { color: #b8bcc2; }
+  .update-status strong { color: #e6e8eb; }
+  .update-link,
+  .update-notes-heading a { color: #6cb2f7; }
+  .update-problem { color: #f2a39c; }
+  .update-notes { background: #252526; border-color: #3c3c3c; }
+  .update-notes ::ng-deep {
+    a { color: #6cb2f7; }
+    th, td { border-color: #3c3c3c; }
+  }
+}

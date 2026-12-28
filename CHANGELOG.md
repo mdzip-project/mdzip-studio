@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.11.0] - 2026-12-27
+## [1.11.0] - 2026-12-28
 
 ### Added
 
@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Linux, `.mdz` files have thumbnails in GNOME Files, Nemo and KDE's Dolphin: a page with the document's title and author (or page count), or its cover image when it has one.
 - On Linux, **Help → System Integration** says whether your file manager can preview `.mdz` files, and gives the command that installs or updates its previewer when that's what's missing.
 - Previews show where a link goes: with the mouse over one, the link is highlighted and its address shows in the bottom corner.
+- Studio opens Mermaid diagram files (`.mmd` and `.mermaid`): the diagram beside its source, drawn again as you type. **Save** keeps the file plain Mermaid source, and **Save As** a `.md` or `.mdz` puts the diagram in a document. On Windows, Studio appears under **Open with** for them; it isn't made the default.
+- Drop a document on the Studio window to open it. If the window already has one open, the dropped one opens in a new window. Dropping on the source text or the file list still adds the file there.
+- **Help → About** says whether a newer Studio is out and what's new in it, including any versions you skipped. **Download update** gets it while you work, then **Restart and install** installs it.
+- **View → Appearance** makes all of Studio light or dark, or follows the system: menus, dialogs, help and every open window. The editor's light/dark button is now the same choice; it used to change only that window's document. Printing and PDFs stay light.
 
 ### Changed
 
@@ -37,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A silent upgrade without `/mdzipExplorerIntegration` keeps Windows Explorer integration that an earlier install put in. It used to lose the File Explorer preview.
 - Turning off File Explorer previews in **Help → System Integration** works again. It only hid them for you, and current Windows 11 ignores that, so it now turns them off (or back on) for everyone on the computer, after Windows asks for an administrator's permission. Upgrading Studio keeps them off.
 - On Linux, `.mdz` files show MDZip's file icon instead of a plain document.
+- **Save As** no longer opens the document again: you stay on the file you were on, and can still undo. Reloading an `.mdz` from disk also keeps you on the file you were on, instead of going back to its first page.
 
 ## [1.10.0] - 2026-12-20
 

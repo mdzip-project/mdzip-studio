@@ -39,6 +39,16 @@ function updateNotAvailableDialog(currentVersion) {
   };
 }
 
+// Help > Check for Updates while the update is already coming down.
+function updateDownloadingDialog(state) {
+  return {
+    type: 'info',
+    title: 'Check for Updates',
+    message: `MDZip Studio ${state.version} is downloading (${state.percent}%).`,
+    detail: 'Studio tells you when it’s ready to install. Help > About shows its progress.',
+  };
+}
+
 function updateDownloadedDialog(info) {
   return {
     type: 'question',
@@ -154,6 +164,7 @@ function macUpdateFromRelease(release, currentVersion) {
     version,
     newer: isNewerVersion(version, currentVersion),
     asset: pickMacDmgAsset(release),
+    notes: typeof release?.body === 'string' ? release.body : null,
     releaseUrl: typeof release?.html_url === 'string' && release.html_url ? release.html_url : PORTABLE_DOWNLOAD_URL,
   };
 }
@@ -197,5 +208,6 @@ module.exports = {
   updateAvailableDialog,
   updateNotAvailableDialog,
   updateDownloadedDialog,
+  updateDownloadingDialog,
   updateErrorDialog,
 };

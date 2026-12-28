@@ -1,0 +1,105 @@
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { UpdatePanelComponent, type UpdateState } from './update-panel.component';
+
+const base: UpdateState = {
+  status: 'idle', kind: 'install', asksPassword: false, version: null, url: null, notes: [], percent: 0, message: null,
+};
+
+async function open(state: Partial<UpdateState>) {
+  let change: (state: UpdateState) => void = () => undefined;
+  const act = vi.fn().mockResolvedValue(undefined);
+  const stop = vi.fn();
+  vi.stubGlobal('mdzipStudio', {
+    updates: {
+      get: async () => ({ ...base, ...state }),
+      act,
+      onChange: (callback: typeof change) => { change = callback; return stop; },
+    },
+  });
+  const fixture = TestBed.createComponent(UpdatePanelComponent);
+  await fixture.whenStable();
+  fixture.detectChanges();
+  const element: HTMLElement = fixture.nativeElement;
+  return {
+    act,
+    stop,
+    fixture,
+    text: () => element.textContent!.replace(/\s+/g, ' ').trim(),
+    button: () => element.querySelector<HTMLButtonElement>('.update-actions button'),
+    element,
+    to: (next: Partial<UpdateState>) => { change({ ...base, ...next }); fixture.detectChanges(); },
+  };
+}
+
+describe('UpdatePanelComponent', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('checks when there has been no check yet, and not again when there has', async () => {
+    expect((await open({ status: 'idle' })).act).toHaveBeenCalledWith('check');
+    const checked = await open({ status: 'current' });
+    expect(checked.act).not.toHaveBeenCalled();
+    expect(checked.text()).toContain("You're up to date.");
+    checked.element.querySelector<HTMLButtonElement>('.update-link')!.click();
+    expect(checked.act).toHaveBeenCalledWith('check');
+  });
+
+  it('goes from available to downloading to ready, one click each', async () => {
+    const panel = await open({ status: 'available', version: '1.12.0' });
+    expect(panel.text()).toContain('Version 1.12.0 is available.');
+    expect(panel.button()!.textContent).toContain('Download update');
+    panel.button()!.click();
+    expect(panel.act).toHaveBeenLastCalledWith('download');
+    panel.to({ status: 'downloading', version: '1.12.0', percent: 42 });
+    expect(panel.text()).toContain('42%');
+    expect(panel.button()).toBeNull();
+    panel.to({ status: 'downloaded', version: '1.12.0', asksPassword: true });
+    expect(panel.text()).toContain('You may be asked for your password.');
+    expect(panel.button()!.textContent).toContain('Restart and install');
+    panel.button()!.click();
+    expect(panel.act).toHaveBeenLastCalledWith('install');
+  });
+
+  it("shows every skipped version's notes, without anything that could run", async () => {
+    const panel = await open({
+      status: 'available',
+      version: '1.12.0',
+      url: 'https://github.com/mdzip-project/mdzip-studio/releases/tag/v1.12.0',
+      notes: [
+        { version: '1.12.0', format: 'html', text: '<p>Newest</p><img src="x" onerror="alert(1)"><script>alert(2)</script>' },
+        { version: '1.11.0', format: 'markdown', text: '**Older**' },
+      ],
+    });
+    expect(Array.from(panel.element.querySelectorAll('.update-notes-version')).map((h) => h.textContent)).toEqual(['1.12.0', '1.11.0']);
+    expect(panel.element.querySelector('.update-notes strong')!.textContent).toBe('Older');
+    expect(panel.element.querySelector('.update-notes script')).toBeNull();
+    expect(panel.element.querySelector('.update-notes')!.innerHTML).not.toContain('onerror');
+    expect(panel.element.querySelector<HTMLAnchorElement>('.update-notes-heading a')!.href).toMatch(/\/releases\/tag\/v1\.12\.0$/);
+  });
+
+  it('offers what each kind of copy can do', async () => {
+    const label = async (state: Partial<UpdateState>) => (await open({ version: '1.12.0', ...state })).button()?.textContent?.trim();
+    expect(await label({ status: 'available', kind: 'portable' })).toBe('Open download page');
+    expect(await label({ status: 'available', kind: 'homebrew' })).toBe('Copy command');
+    expect(await label({ status: 'available', kind: 'mac' })).toBe('Download update');
+    expect(await label({ status: 'downloaded', kind: 'mac' })).toBe('Open installer and quit');
+  });
+
+  it('says so when a check or download fails, and lets you try again', async () => {
+    expect((await open({ status: 'error', message: 'offline' })).text()).toContain("Couldn't check for updates.Try again");
+    const failed = await open({ status: 'available', version: '1.12.0', message: 'net::ERR_FAILED' });
+    expect(failed.text()).toContain("The download didn't finish.");
+    expect(failed.button()!.textContent).toContain('Download update');
+  });
+
+  it('shows nothing in the browser, and stops listening when About closes', async () => {
+    vi.stubGlobal('mdzipStudio', undefined);
+    const fixture = TestBed.createComponent(UpdatePanelComponent);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent.trim()).toBe('');
+    const panel = await open({ status: 'current' });
+    panel.fixture.destroy();
+    expect(panel.stop).toHaveBeenCalled();
+  });
+});
