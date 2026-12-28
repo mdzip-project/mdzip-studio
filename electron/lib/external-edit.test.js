@@ -1,7 +1,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { createExternalEdits, isFileExtension, parseAssocOutput, openWithCommand, openVerbFor, isRunnable } = require('./external-edit');
+const { createExternalEdits, isFileExtension, parseAssocOpener, parseAssocOutput, openWithCommand, openVerbFor, isRunnable } = require('./external-edit');
 
 const bytes = (text) => new Uint8Array(Buffer.from(text));
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -146,6 +146,13 @@ describe('app names', () => {
     expect(parseAssocOutput('0\tNanaZip\t2147943555\t')).toBe('NanaZip');
     expect(parseAssocOutput('0\tPick an app\t0\tC:\\WINDOWS\\system32\\OpenWith.exe')).toBeNull();
     expect(parseAssocOutput('2147943555\t\t2147943555\t')).toBeNull();
+  });
+
+  it('tells no app chosen from no answer', () => {
+    expect(parseAssocOpener('0\tSoloMD\t0\tC:\\Program Files\\SoloMD\\SoloMD.exe')).toEqual({ name: 'SoloMD' });
+    expect(parseAssocOpener('0\tPick an app\t0\tC:\\WINDOWS\\system32\\OpenWith.exe')).toEqual({ name: null });
+    expect(parseAssocOpener('2147943555\t\t2147943555\t')).toBeNull();
+    expect(parseAssocOpener('')).toBeNull();
   });
 
   it("Open With… is Windows' own picker there, and the caller's choice elsewhere", () => {

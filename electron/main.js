@@ -934,18 +934,22 @@ const appNameCache = new Map();
 function appNameForExtension(ext) {
   if (process.platform !== 'win32' || !externalEdit.isFileExtension(ext)) return Promise.resolve(null);
   const key = ext.toLowerCase();
-  if (!appNameCache.has(key)) {
-    appNameCache.set(key, new Promise((resolve) => {
-      const child = execFile(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', externalEdit.ASSOC_SCRIPT],
-        { windowsHide: true, timeout: 15000, env: { ...process.env, MDZ_EXT: key } },
-        (error, stdout) => resolve(error ? null : externalEdit.parseAssocOutput(stdout)),
-      );
-      child.on('error', () => resolve(null));
-    }));
-  }
+  if (!appNameCache.has(key)) appNameCache.set(key, openerForExtension(key).then((opener) => opener?.name ?? null));
   return appNameCache.get(key);
+}
+
+// What Windows opens an extension with now, not cached: { name }, with a null
+// name when no app is chosen; null when Windows doesn't say.
+function openerForExtension(ext) {
+  return new Promise((resolve) => {
+    const child = execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', externalEdit.ASSOC_SCRIPT],
+      { windowsHide: true, timeout: 15000, env: { ...process.env, MDZ_EXT: ext } },
+      (error, stdout) => resolve(error ? null : externalEdit.parseAssocOpener(stdout)),
+    );
+    child.on('error', () => resolve(null));
+  });
 }
 
 const toPosixRelative = (root, abs) => path.relative(root, abs).split(path.sep).join('/');
@@ -1957,8 +1961,10 @@ async function systemIntegrationCheck(id) {
   if (process.platform === 'win32') {
     if (id === 'markdown') {
       if (isPortable) return { state: 'unsupported' };
-      const [progId, registered] = await Promise.all([
+      const [progId, opener, mdzOpener, registered] = await Promise.all([
         getMarkdownDefaultProgId(),
+        openerForExtension('.md'),
+        openerForExtension('.mdz'),
         // Only an all-users install with Explorer integration registers
         // Studio for .md; without it, Windows doesn't offer Studio there.
         reg.keyExists(`HKCR\\${MD_PROGID}\\shell\\open\\command`),
@@ -1966,6 +1972,8 @@ async function systemIntegrationCheck(id) {
       return {
         state: progId === MD_PROGID ? 'default' : registered ? 'not-default' : 'unregistered',
         via: usesDefaultAppsSettings() ? 'settings' : 'dialog',
+        opener,
+        mdzOpener,
       };
     }
     if (id === 'preview') {

@@ -200,14 +200,20 @@ function isFileExtension(ext) {
 }
 
 /**
- * The app name from the script's output, or null when nothing is registered
- * (Windows offers "Pick an app", which runs OpenWith.exe).
+ * What the script's output says: { name } of the app, { name: null } when
+ * nothing is registered (Windows offers "Pick an app", which runs
+ * OpenWith.exe), or null when Windows didn't say.
  */
-function parseAssocOutput(output) {
+function parseAssocOpener(output) {
   const [nameResult, name, exeResult, exe] = String(output ?? '').trim().split('\t');
-  if (nameResult !== '0' || !name) return null;
-  if (exeResult === '0' && /(^|[\\/])openwith\.exe$/i.test(exe ?? '')) return null;
-  return name.trim() || null;
+  if (exeResult === '0' && /(^|[\\/])openwith\.exe$/i.test(exe ?? '')) return { name: null };
+  if (nameResult !== '0' || !name?.trim()) return null;
+  return { name: name.trim() };
+}
+
+/** The app name from the script's output, or null when there's none to give. */
+function parseAssocOutput(output) {
+  return parseAssocOpener(output)?.name ?? null;
 }
 
 /** Windows' Open With picker for a file; null elsewhere (the caller asks for an app). */
@@ -223,6 +229,7 @@ module.exports = {
   openVerbFor,
   isRunnable,
   isFileExtension,
+  parseAssocOpener,
   parseAssocOutput,
   openWithCommand,
 };
