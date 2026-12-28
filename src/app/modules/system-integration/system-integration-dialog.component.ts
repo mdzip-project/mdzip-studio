@@ -156,13 +156,23 @@ export interface LinuxPreviewStatus {
   name?: string | null;
 }
 
+// The name Windows shows for Studio (package.json's productName).
+const STUDIO_APP_NAME = 'MDZip Studio';
+
 export interface SystemIntegrationStatus {
   platform: string;
   portable: boolean;
   // via: how the choice is made: Windows 11's Settings page, or Windows 10's dialog.
   // unregistered: not an all-users install with Explorer integration, so
   // Windows doesn't offer Studio for .md files.
-  markdownDefault: { state: 'default' | 'not-default' | 'unregistered' | 'unsupported'; via?: 'settings' | 'dialog' } | null;
+  // opener, mdzOpener: the app Windows opens .md and .mdz files with. A null
+  // name: no app is chosen. Null, or missing: Windows didn't say.
+  markdownDefault: {
+    state: 'default' | 'not-default' | 'unregistered' | 'unsupported';
+    via?: 'settings' | 'dialog';
+    opener?: { name: string | null } | null;
+    mdzOpener?: { name: string | null } | null;
+  } | null;
   previewHandler:
     | { state: 'not-installed' | 'portable' }
     // off: turned off for everyone on the computer (File Explorer ignores
@@ -1110,6 +1120,10 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
   private markdownRow(s: SystemIntegrationStatus): Row | null {
     const state = s.markdownDefault?.state;
     if (!state) return null;
+    const { opener, mdzOpener } = s.markdownDefault!;
+    const mdzNote = mdzOpener?.name === STUDIO_APP_NAME
+      ? ' .mdz files already open in MDZip Studio.'
+      : mdzOpener?.name ? ` .mdz files open in ${mdzOpener.name}.` : '';
     if (state === 'unsupported') {
       return {
         id: 'markdown',
@@ -1125,20 +1139,23 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
         title: 'Open .md files with MDZip Studio',
         tone: 'off',
         status: 'Needs an all-users install',
-        detail: 'Windows offers MDZip Studio for .md files when it’s installed for all users with the installer’s Windows Explorer integration option. .mdz files already open in MDZip Studio.',
+        detail: 'Windows offers MDZip Studio for .md files when it’s installed for all users with the installer’s Windows Explorer integration option.' + mdzNote,
         action: { label: 'Get the Installer', secondary: true, run: () => void this.openPage('studio') },
       };
     }
-    const isDefault = state === 'default';
+    // Windows can open .md with Studio without anyone having chosen it.
+    const isDefault = state === 'default' || opener?.name === STUDIO_APP_NAME;
     const viaSettings = s.markdownDefault?.via === 'settings';
     return {
       id: 'markdown',
       title: 'Open .md files with MDZip Studio',
       tone: isDefault ? 'good' : 'off',
-      status: isDefault ? 'MDZip Studio opens .md files' : 'Another app opens .md files',
-      detail: viaSettings
-        ? 'Opens MDZip Studio’s page in Windows Settings: click .md, then choose MDZip Studio. .mdz files already open in MDZip Studio.'
-        : 'Windows asks you to confirm the choice. .mdz files already open in MDZip Studio.',
+      status: isDefault ? 'MDZip Studio opens .md files'
+        : opener?.name ? `${opener.name} opens .md files`
+        : opener ? 'No app chosen for .md files' : 'Another app opens .md files',
+      detail: (viaSettings
+        ? 'Opens MDZip Studio’s page in Windows Settings: click .md, then choose MDZip Studio.'
+        : 'Windows asks you to confirm the choice.') + mdzNote,
       action: {
         label: viaSettings ? 'Open Settings…' : isDefault ? 'Change…' : 'Choose…',
         secondary: isDefault,

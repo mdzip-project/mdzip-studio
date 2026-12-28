@@ -105,6 +105,30 @@ describe('SystemIntegrationDialogComponent', () => {
     dialog.ngOnDestroy();
   });
 
+  it('names the app that opens .md files, and says who opens .mdz', async () => {
+    const row = async (markdownDefault: SystemIntegrationStatus['markdownDefault']) => {
+      const { dialog } = await open(windowsStatus({ markdownDefault }));
+      const { status, tone, detail } = dialog.windowsRows()[0];
+      dialog.ngOnDestroy();
+      return { status, tone, detail };
+    };
+    const studio = { name: 'MDZip Studio' };
+    const other = await row({ state: 'not-default', via: 'settings', opener: { name: 'Notepad' }, mdzOpener: studio });
+    expect(other.status).toBe('Notepad opens .md files');
+    expect(other.detail).toMatch(/\.mdz files already open in MDZip Studio\.$/);
+
+    const none = await row({ state: 'not-default', via: 'settings', opener: { name: null }, mdzOpener: { name: 'SoloMD' } });
+    expect(none.status).toBe('No app chosen for .md files');
+    expect(none.detail).toMatch(/\.mdz files open in SoloMD\.$/);
+
+    // Windows didn't say.
+    const unknown = await row({ state: 'not-default', via: 'dialog', opener: null, mdzOpener: null });
+    expect(unknown).toMatchObject({ status: 'Another app opens .md files', detail: 'Windows asks you to confirm the choice.' });
+
+    // Studio opens them, though nobody chose it.
+    expect(await row({ state: 'not-default', opener: studio })).toMatchObject({ status: 'MDZip Studio opens .md files', tone: 'good' });
+  });
+
   it('points a current-user install to the installer instead of Settings for .md', async () => {
     const { dialog, action } = await open(windowsStatus({ markdownDefault: { state: 'unregistered', via: 'settings' } }));
     const row = dialog.windowsRows().find((entry) => entry.id === 'markdown')!;
