@@ -13,6 +13,11 @@ codesign --verify --deep --strict --verbose=2 "$app"
 codesign -dv --verbose=4 "$app" 2>&1 | tee codesign.txt
 grep -q "Signature=adhoc" codesign.txt || { echo "::error::Expected an ad-hoc signature"; exit 1; }
 
+# Electron's English strings, which also name the default fonts: without them, fixed-width text is in
+# Times. The Mac calls them "en", so build.electronLanguages needs that beside "en-US".
+[[ -f "$app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/en.lproj/locale.pak" ]] \
+  || { echo "::error::The app lacks Electron's English strings (build.electronLanguages)"; exit 1; }
+
 # The Quick Look preview. macOS ignores it without a word if its signature lost its entitlements,
 # so this compares them with the ones it was built with.
 appex="$app/Contents/PlugIns/MDZipPreview.appex"

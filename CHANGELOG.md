@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Turning off File Explorer previews in **Help → System Integration** works again. It only hid them for you, and current Windows 11 ignores that, so it now turns them off (or back on) for everyone on the computer, after Windows asks for an administrator's permission. Upgrading Studio keeps them off.
 - On Linux, `.mdz` files show MDZip's file icon instead of a plain document.
 - **Save As** no longer opens the document again: you stay on the file you were on, and can still undo. Reloading an `.mdz` from disk also keeps you on the file you were on, instead of going back to its first page.
+- On Mac, the source text and inline code are in a fixed-width font again. Since 1.9.1, Studio's Mac app was missing the file that says which fonts to use, and showed them in Times.
 - Undo stays in the file you're editing. After opening another file in an `.mdz`, Ctrl+Z could replace its text with the text of the file you came from, and saving kept that. Opening another file now starts its undo history afresh.
 
 ## [1.10.0] - 2026-12-20

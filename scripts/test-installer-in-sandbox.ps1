@@ -83,6 +83,11 @@ function CheckInstall {
   Check 'Default apps lists Studio for .mdtext' ((Get-ItemProperty -LiteralPath 'HKLM:\Software\MDZip Studio\Capabilities\FileAssociations' -ErrorAction SilentlyContinue).'.mdtext' -eq 'MDZip.Studio.Markdown')
   Check 'Markdown preview registered' ($null -ne (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\PreviewHandlers' -ErrorAction SilentlyContinue).$mdClsid)
   Check 'Markdown preview for .md and .mkd' ((MdPreview '.md') -eq $mdClsid -and (MdPreview '.mkd') -eq $mdClsid)
+  foreach ($ext in '.mmd', '.mermaid') {
+    Check "Open with and Default apps offer Studio for $ext" ($null -ne (Get-ItemProperty -LiteralPath "HKLM:\Software\Classes\$ext\OpenWithProgids" -ErrorAction SilentlyContinue).'MDZip.Studio.Mermaid' -and (Get-ItemProperty -LiteralPath 'HKLM:\Software\MDZip Studio\Capabilities\FileAssociations' -ErrorAction SilentlyContinue).$ext -eq 'MDZip.Studio.Mermaid')
+    Check "Studio isn't made the default for $ext" (-not (Get-ItemProperty -LiteralPath "HKLM:\Software\Classes\$ext" -ErrorAction SilentlyContinue).'(default)')
+  }
+  Check 'Mermaid files open with the installed Studio' ((Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\MDZip.Studio.Mermaid\shell\open\command' -ErrorAction SilentlyContinue).'(default)' -eq "`"$exe`" `"%1`"")
 }
 $script:baseline = @{}
 $script:running = @{}
@@ -152,6 +157,7 @@ Check 'SystemFileAssociations preview removed' (-not (Test-Path -LiteralPath 'HK
 Check '.mdz preview handler removed' (-not (Test-Path "HKLM:\Software\Classes\CLSID\$clsid"))
 Check 'preview DLL removed' (-not (Test-Path $dll))
 Check 'Open with no longer offers Studio for .mkd' ($null -eq (Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\.mkd\OpenWithProgids' -ErrorAction SilentlyContinue).'MDZip.Studio.Markdown')
+Check 'Mermaid entries removed' ($null -eq (Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\.mmd\OpenWithProgids' -ErrorAction SilentlyContinue).'MDZip.Studio.Mermaid' -and -not (Test-Path 'HKLM:\Software\Classes\MDZip.Studio.Mermaid'))
 Check 'Markdown preview removed' ($null -eq (MdPreview '.mkd') -and -not (Test-Path "HKLM:\Software\Classes\CLSID\$mdClsid"))
 # Another program's Markdown preview, for Run 2 to leave alone.
 New-Item -Path "HKLM:\Software\Classes\.markdown\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}" -Force | Out-Null
