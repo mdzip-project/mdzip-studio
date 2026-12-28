@@ -64,6 +64,16 @@ failed jobs; macOS and then checksums upload into the same draft:
 gh run rerun <run-id> --failed
 ```
 
+If it happens again, build the Mac files on your own Mac instead (about five
+minutes). `scripts/build-mac-release.sh` runs the same steps on a clean checkout of
+the tag; `--upload` replaces the Mac files on the draft and redoes the checksums
+and the download table. Run it on the Mac without `--host`, or from another
+computer (Git Bash on Windows) that can reach the Mac over SSH:
+
+```bash
+bash scripts/build-mac-release.sh v<version> --host <user>@<mac> --upload
+```
+
 ### If a job fails (nothing published yet)
 
 A failed job leaves a **draft** with only some of the files. Nobody can see a
