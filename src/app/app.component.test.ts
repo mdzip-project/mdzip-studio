@@ -1898,7 +1898,7 @@ describe('AppComponent', () => {
     }
   });
 
-  it('keeps the reactive workspace bytes current on Save As, so the editor does not reopen on stale content', async () => {
+  it('renames in place on Save As: the editor keeps the open document instead of reopening it', async () => {
     let savedBytes: number[] | undefined;
     const originalBridge = (window as typeof window & { mdzipStudio?: unknown }).mdzipStudio;
     (window as typeof window & { mdzipStudio?: unknown }).mdzipStudio = {
@@ -1926,18 +1926,102 @@ describe('AppComponent', () => {
       );
       component.sourceFormat.set('mdz');
 
-      // `[fileName]` on <mdzip-workspace> is derived from the archive name,
-      // so renaming via Save As changes it — which makes the editor reopen
-      // from `[bytes]`. workspaceBytes() must reflect what was just saved,
-      // not whatever it held before this save.
+      const before = component.workspaceBytes();
+
       await component.saveArchive(true);
 
       expect(savedBytes).toBeDefined();
       expect(component.currentArchive()?.name).toBe('Renamed');
-      expect(Array.from(component.workspaceBytes() ?? [])).toEqual(savedBytes);
+      expect(component.workspaceFileName()).toBe('renamed.mdz');
+      expect(component.workspaceBytes()).toBe(before);
     } finally {
       window.mdzipStudio = originalBridge;
     }
+  });
+
+  it('stays on the open file when the same document comes back, not when another one opens', async () => {
+    const open = (path: string) => (component as unknown as {
+      openDocumentBytes(bytes: Uint8Array, name: string, filePath?: string, readOnly?: boolean, recordRecent?: boolean): Promise<void>;
+    }).openDocumentBytes(new TextEncoder().encode('# Patio\n'), path.split('/').pop()!, path, false, false);
+
+    await open('C:/jobs/patio/Patio.md');
+    expect(component.keepSelectionOnReopen()).toBe(false);
+    await open('C:/jobs/patio/Patio.md');
+    expect(component.keepSelectionOnReopen()).toBe(true);
+    await open('C:/jobs/deck/Patio.md');
+    expect(component.keepSelectionOnReopen()).toBe(false);
+  });
+
+  describe('a Mermaid file (.mmd)', () => {
+    const source = '---\ntitle: Orders\n---\nflowchart LR\n  A --> B\n';
+    const text = (bytes: ArrayLike<number> | null | undefined) => new TextDecoder().decode(new Uint8Array(Array.from(bytes ?? [])));
+    const open = (content = source) => (component as unknown as {
+      openDocumentBytes(bytes: Uint8Array, name: string, filePath?: string, readOnly?: boolean, recordRecent?: boolean): Promise<void>;
+    }).openDocumentBytes(new TextEncoder().encode(content), 'orders.mmd', 'C:/work/orders.mmd', false, false);
+    const saveWith = (result: object) => {
+      const saveDocument = vi.fn().mockResolvedValue({ canceled: false, ...result });
+      vi.stubGlobal('mdzipStudio', { saveDocument });
+      return saveDocument;
+    };
+
+    it('opens as a diagram, with its source unchanged and no Markdown formatting buttons', async () => {
+      await open();
+      expect(component.mermaidFile()).toBe('mmd');
+      expect(component.sourceFormat()).toBe('markdown');
+      expect(text(component.workspaceBytes())).toBe(source);
+      expect(component.workspaceControls()).toMatchObject({ formatting: false });
+      expect(component.frontMatterOptions()).toEqual({ enabled: false });
+    });
+
+    it('gets no heading when it is empty', async () => {
+      await open('');
+      expect(text(component.workspaceBytes())).toBe('');
+      expect(component.headingAutoInserted()).toBe(false);
+    });
+
+    it('saves its plain source back', async () => {
+      await open();
+      const saveDocument = saveWith({ filePath: 'C:/work/orders.mmd', name: 'orders.mmd', format: 'markdown' });
+      await component.saveArchive();
+      expect(saveDocument.mock.calls[0][0]).toMatchObject({ filePath: 'C:/work/orders.mmd', defaultName: 'orders.mmd', markdownBytes: undefined });
+      expect(text(saveDocument.mock.calls[0][0].bytes)).toBe(source);
+      expect(component.mermaidFile()).toBe('mmd');
+    });
+
+    it('becomes a document with the diagram in a block when saved as .md', async () => {
+      await open();
+      const saveDocument = saveWith({ filePath: 'C:/work/orders.md', name: 'orders.md', format: 'markdown' });
+      await component.saveArchive(true);
+      const fenced = `\`\`\`mermaid\n${source}\`\`\`\n`;
+      expect(text(saveDocument.mock.calls[0][0].markdownBytes)).toBe(fenced);
+      expect(component.mermaidFile()).toBeNull();
+      expect(text(component.workspaceBytes())).toBe(fenced);
+    });
+
+    it('becomes a document with the diagram in a block when saved as .mdz', async () => {
+      await open();
+      const saveDocument = saveWith({ filePath: 'C:/work/orders.mdz', name: 'orders.mdz', format: 'mdz' });
+      await component.saveArchive(true);
+      const opened = await MdzArchiveCore.open(new Uint8Array(saveDocument.mock.calls[0][0].mdzBytes));
+      expect(await opened.readText('index.md')).toBe(`\`\`\`mermaid\n${source}\`\`\`\n`);
+      expect(component.mermaidFile()).toBeNull();
+    });
+  });
+
+  it('opens a document dropped on the window, unless the editor took the drop', () => {
+    const openRecent = vi.spyOn(component, 'openRecent').mockImplementation(() => undefined);
+    vi.stubGlobal('mdzipStudio', { pathForFile: (file: File) => `C:/work/${file.name}` });
+    const drop = (name: string, handled = false) => {
+      const event = new Event('drop', { cancelable: true });
+      Object.assign(event, { dataTransfer: { types: ['Files'], files: [new File(['x'], name)] } });
+      if (handled) event.preventDefault();
+      window.dispatchEvent(event);
+    };
+    drop('orders.mmd');
+    drop('guide.mdz');
+    drop('photo.png');
+    drop('notes.md', true);
+    expect(openRecent.mock.calls).toEqual([['C:/work/orders.mmd'], ['C:/work/guide.mdz']]);
   });
 
   it('leaves the workspace bytes untouched on an in-place .mdz save, so the editor stays on the open document', async () => {

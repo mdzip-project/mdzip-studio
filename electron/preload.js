@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('mdzipStudio', {
   platform: process.platform,
@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('mdzipStudio', {
   fetchWebImage: (url) => ipcRenderer.invoke('mdzip:fetch-web-image', { url }),
   cancelWebImageDownloads: () => ipcRenderer.invoke('mdzip:cancel-web-images'),
   remoteImagesOn: () => ipcRenderer.sendSync('mdzip:get-remote-images'),
+  // The path of a file dropped on the window ('' when it has none).
+  pathForFile: (file) => webUtils.getPathForFile(file),
   openDocumentByPath: (filePath) => ipcRenderer.invoke('mdzip:open-document-path', { filePath }),
   // Open in a new window instead of this one — used when this window already
   // has a document open, so Open Document / Open Recent don't clobber it.

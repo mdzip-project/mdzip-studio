@@ -10,7 +10,7 @@ const { createHash, randomUUID } = require('crypto');
 const { pathToFileURL } = require('url');
 const { documentPathFromArgs } = require('./lib/document-path');
 const { saveDialogFilters } = require('./lib/save-dialog');
-const { MARKDOWN_EXTENSIONS, isMarkdownFile, withoutDocumentExtension } = require('./lib/markdown-extensions');
+const { MARKDOWN_EXTENSIONS, MERMAID_EXTENSIONS, isMarkdownFile, withoutDocumentExtension } = require('./lib/markdown-extensions');
 const { AI_TOOLS, NODE_URL, aiToolStatus, claudeCodeCommand, nodeStatus, setToolConnected } = require('./lib/ai-tools');
 const { resolveInsidePackFolder } = require('./lib/pack-folder');
 const { planExtract, resolveInsideFolder, existingTargets, writeFilesInto } = require('./lib/extract-files');
@@ -1287,8 +1287,9 @@ ipcMain.handle('mdzip:open-document', async (event) => {
     title: 'Open Document',
     properties: ['openFile'],
     filters: [
-      { name: 'MDZip Documents', extensions: ['mdz', ...MARKDOWN_EXTENSIONS] },
+      { name: 'MDZip Documents', extensions: ['mdz', ...MARKDOWN_EXTENSIONS, ...MERMAID_EXTENSIONS] },
       { name: 'Markdown Files', extensions: [...MARKDOWN_EXTENSIONS] },
+      { name: 'Mermaid Files', extensions: [...MERMAID_EXTENSIONS] },
       { name: 'Studio JSON Drafts', extensions: ['json'] },
       { name: 'All Files', extensions: ['*'] },
     ],
@@ -1513,9 +1514,10 @@ ipcMain.handle('mdzip:save-document', async (event, payload) => {
   }
 
   const format = /\.mdz$/i.test(filePath) ? 'mdz' : 'markdown';
+  // markdownBytes: a .mmd saved as a Markdown file, its diagram in a block.
   const selectedBytes = format === 'mdz' && payload.mdzBytes
     ? payload.mdzBytes
-    : payload.bytes;
+    : payload.markdownBytes && isMarkdownFile(filePath) ? payload.markdownBytes : payload.bytes;
   const bytes = Buffer.from(selectedBytes);
 
   await fs.writeFile(filePath, bytes);

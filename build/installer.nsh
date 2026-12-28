@@ -10,6 +10,7 @@
 !define MDZIP_PROGID "MDZip.Studio.Document"
 ; Separate ProgID for .md so plain Markdown does NOT inherit the .mdz preview handler.
 !define MDZIP_MD_PROGID "MDZip.Studio.Markdown"
+!define MDZIP_MMD_PROGID "MDZip.Studio.Mermaid"
 !define MDZIP_CAPABILITIES "Software\MDZip Studio\Capabilities"
 
 ; The Markdown extensions Studio opens: the ones Windows' Markdown previewers
@@ -36,6 +37,22 @@
 ; is left to remove. The keys stay: other apps may have values in them.
 !macro RemoveMarkdownOpenWith EXT
   DeleteRegValue HKLM "Software\Classes\${EXT}\OpenWithProgids" "${MDZIP_MD_PROGID}"
+!macroend
+
+; Mermaid diagram files: "Open with" only, never the default. Same list as
+; electron/lib/markdown-extensions.js (a test checks).
+!macro ForEachMermaidExtension MACRO
+  !insertmacro ${MACRO} ".mmd"
+  !insertmacro ${MACRO} ".mermaid"
+!macroend
+
+!macro AddMermaidOpenWith EXT
+  WriteRegStr HKLM "Software\Classes\${EXT}\OpenWithProgids" "${MDZIP_MMD_PROGID}" ""
+  WriteRegStr HKLM "${MDZIP_CAPABILITIES}\FileAssociations" "${EXT}" "${MDZIP_MMD_PROGID}"
+!macroend
+
+!macro RemoveMermaidOpenWith EXT
+  DeleteRegValue HKLM "Software\Classes\${EXT}\OpenWithProgids" "${MDZIP_MMD_PROGID}"
 !macroend
 
 ; Studio's Markdown preview for an extension, unless another program's
@@ -291,6 +308,13 @@ FunctionEnd
 
     !insertmacro ForEachMarkdownExtension AddMarkdownOpenWith
 
+    WriteRegStr HKLM "Software\Classes\${MDZIP_MMD_PROGID}" "" "Mermaid Diagram"
+    WriteRegStr HKLM "Software\Classes\${MDZIP_MMD_PROGID}\DefaultIcon" "" \
+      "$INSTDIR\resources\file-icons\md.ico"
+    WriteRegStr HKLM "Software\Classes\${MDZIP_MMD_PROGID}\shell\open\command" "" \
+      '$\"$INSTDIR\${APP_EXECUTABLE_FILENAME}$\" $\"%1$\"'
+    !insertmacro ForEachMermaidExtension AddMermaidOpenWith
+
     WriteRegStr HKLM "${MDZIP_CAPABILITIES}" "ApplicationName" "MDZip Studio"
     WriteRegStr HKLM "${MDZIP_CAPABILITIES}" "ApplicationDescription" \
       "Create, edit, validate, and preview MDZip documents."
@@ -317,6 +341,7 @@ FunctionEnd
   ${EndIf}
   DeleteRegValue HKLM "Software\Classes\.mdz\OpenWithProgids" "${MDZIP_PROGID}"
   !insertmacro ForEachMarkdownExtension RemoveMarkdownOpenWith
+  !insertmacro ForEachMermaidExtension RemoveMermaidOpenWith
 
   ; Drop the .mdz fallback default only if it still points at Studio.
   ReadRegStr $0 HKLM "Software\Classes\.mdz" ""
@@ -335,6 +360,11 @@ FunctionEnd
   ReadRegStr $0 HKLM "Software\Classes\${MDZIP_MD_PROGID}\shell\open\command" ""
   ${If} $0 == '$\"$INSTDIR\${APP_EXECUTABLE_FILENAME}$\" $\"%1$\"'
     DeleteRegKey HKLM "Software\Classes\${MDZIP_MD_PROGID}"
+  ${EndIf}
+
+  ReadRegStr $0 HKLM "Software\Classes\${MDZIP_MMD_PROGID}\shell\open\command" ""
+  ${If} $0 == '$\"$INSTDIR\${APP_EXECUTABLE_FILENAME}$\" $\"%1$\"'
+    DeleteRegKey HKLM "Software\Classes\${MDZIP_MMD_PROGID}"
   ${EndIf}
 
   ReadRegStr $0 HKLM "Software\Classes\${MDZIP_PROGID}\shell\open\command" ""

@@ -1,5 +1,5 @@
 const path = require('path');
-const { isDocumentFile, isMarkdownFile } = require('./markdown-extensions');
+const { isDocumentFile, isMarkdownFile, mermaidExtensionOf } = require('./markdown-extensions');
 
 // The Jump List is Windows-only, so paths here are always Windows paths (path.win32).
 // Launch flags the Jump List's tasks pass. Studio is single-process, so a plain
@@ -39,7 +39,7 @@ function startupActionFromArgs(args) {
 }
 
 function jumpListIconFor(filePath, fileIconsDir) {
-  const iconFile = isMarkdownFile(filePath) ? 'md.ico' : 'mdz.ico';
+  const iconFile = isMarkdownFile(filePath) || mermaidExtensionOf(filePath) ? 'md.ico' : 'mdz.ico';
   return { iconPath: path.win32.join(fileIconsDir, iconFile), iconIndex: 0 };
 }
 
@@ -48,7 +48,7 @@ function jumpListIconFor(filePath, fileIconsDir) {
 // handler routes through queueOpenDocument just like a double-click would.
 function buildJumpList(recentPaths, { isPackaged, appPath, execPath, fileIconsDir }) {
   const items = (Array.isArray(recentPaths) ? recentPaths : [])
-    // Only .mdz and Markdown survive — these are what documentPathFromArgs accepts on relaunch.
+    // Only .mdz, Markdown and Mermaid files survive — these are what documentPathFromArgs accepts on relaunch.
     .filter(isDocumentFile)
     .slice(0, 10)
     .map((p) => ({

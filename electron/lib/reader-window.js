@@ -1,4 +1,4 @@
-const { isDocumentFile, withoutDocumentExtension } = require('./markdown-extensions');
+const { isDocumentFile, mermaidExtensionOf, withoutDocumentExtension } = require('./markdown-extensions');
 
 // Reader windows (View > Reading View): a document from its editing
 // window, as it is at that moment (unsaved edits included), read-only, with
@@ -29,7 +29,7 @@ function saveCopyFilters(fileName) {
   const extension = (/\.([^.]+)$/.exec(fileName)?.[1] ?? '').toLowerCase();
   const kind = extension === 'mdz'
     ? { name: 'MDZip Documents', extensions: ['mdz'] }
-    : { name: 'Markdown Files', extensions: [extension || 'md'] };
+    : { name: mermaidExtensionOf(fileName) ? 'Mermaid Files' : 'Markdown Files', extensions: [extension || 'md'] };
   return [kind, { name: 'All Files', extensions: ['*'] }];
 }
 
