@@ -2,7 +2,9 @@ const fs = require('fs');
 const path = require('path');
 const {
   MARKDOWN_EXTENSIONS,
+  MERMAID_EXTENSIONS,
   isMarkdownFile,
+  mermaidExtensionOf,
   isDocumentFile,
   withoutDocumentExtension,
   markdownExtensionOf,
@@ -41,6 +43,24 @@ describe('markdown extensions', () => {
     expect(listed).toEqual(MARKDOWN_EXTENSIONS);
     const opened = CFBundleDocumentTypes.flatMap((type) => type.LSItemContentTypes);
     for (const type of types) expect(opened).toContain(type.UTTypeIdentifier);
+  });
+
+  it('for Mermaid files are the same in the renderer, its file input and the installer', () => {
+    const list = /MERMAID_EXTENSIONS: readonly string\[\] = \[([^\]]*)\]/.exec(read('src/app/markdown-extensions.ts'))[1];
+    expect(list.split(',').map((item) => item.trim().replace(/'/g, ''))).toEqual(MERMAID_EXTENSIONS);
+    const accept = /accept="([^"]*)"[^>]*\(change\)="openArchive/.exec(read('src/app/app.component.ts'))[1].split(',');
+    for (const extension of MERMAID_EXTENSIONS) expect(accept).toContain(`.${extension}`);
+    const block = /!macro ForEachMermaidExtension MACRO([\s\S]*?)!macroend/.exec(read('build/installer.nsh'))[1];
+    expect([...block.matchAll(/"\.([a-z]+)"/g)].map((match) => match[1])).toEqual(MERMAID_EXTENSIONS);
+  });
+
+  it('open Mermaid files as documents, but not as Markdown', () => {
+    expect(isDocumentFile('C:\\work\\orders.MMD')).toBe(true);
+    expect(isMarkdownFile('orders.mmd')).toBe(false);
+    expect(mermaidExtensionOf('orders.MERMAID')).toBe('mermaid');
+    expect(mermaidExtensionOf('orders.md')).toBeNull();
+    expect(mermaidExtensionOf(undefined)).toBeNull();
+    expect(withoutDocumentExtension('orders.mmd')).toBe('orders');
   });
 
   it('tell Markdown from .mdz and other files, whatever the case', () => {

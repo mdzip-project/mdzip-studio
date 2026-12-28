@@ -1,0 +1,81 @@
+// What Studio knows about updates, in one place: the Help menu's dialogs and
+// the About tab both read and change it, so there is one check and one
+// download at a time. Electron-free so it's unit-testable; main.js feeds it.
+//
+// status: 'unavailable' (not an installed build), 'idle' (not checked yet),
+// 'checking', 'current', 'available', 'downloading', 'downloaded', 'error'.
+// kind: how this copy updates: 'install' (Studio does it), 'mac' (a .dmg to
+// open), 'homebrew' (a command to run) or 'portable' (the download page).
+
+const RELEASES_URL = 'https://github.com/mdzip-project/mdzip-studio/releases';
+
+function releaseUrl(version) {
+  return `${RELEASES_URL}/tag/v${encodeURIComponent(version)}`;
+}
+
+// Each release's notes end with a table of its downloads, which Studio's own
+// update doesn't need.
+function withoutDownloads(text) {
+  return text.split(/^(?:<h2[^>]*>|##)\s*Which file do I need\?/im)[0].trimEnd();
+}
+
+// The release notes electron-updater found: one string, or with fullChangelog
+// one entry per version since this one, newest first. GitHub's are HTML.
+function releaseNotesOf(info) {
+  const entries = Array.isArray(info?.releaseNotes)
+    ? info.releaseNotes
+    : [{ version: info?.version, note: info?.releaseNotes }];
+  return entries
+    .filter((entry) => typeof entry?.note === 'string' && entry.version)
+    .map((entry) => ({ version: String(entry.version), format: 'html', text: withoutDownloads(entry.note) }))
+    .filter((entry) => entry.text);
+}
+
+// The Mac check reads the release itself, whose text is Markdown.
+function markdownNotes(version, body) {
+  const text = typeof body === 'string' ? withoutDownloads(body) : '';
+  return text.trim() ? [{ version, format: 'markdown', text }] : [];
+}
+
+function createUpdateState({ supported, kind = 'install', asksPassword = false, onChange = () => {} }) {
+  let state = {
+    status: supported ? 'idle' : 'unavailable',
+    kind,
+    asksPassword,
+    version: null,
+    url: null,
+    notes: [],
+    percent: 0,
+    message: null,
+  };
+  const set = (patch) => {
+    const next = { ...state, ...patch };
+    if (Object.keys(next).every((key) => next[key] === state[key])) return;
+    state = next;
+    onChange(state);
+  };
+  return {
+    get: () => state,
+    // Whether a check may start: not twice at once, and not over a download.
+    canCheck: () => !['unavailable', 'checking', 'downloading', 'downloaded'].includes(state.status),
+    canDownload: () => state.status === 'available',
+    checking: () => set({ status: 'checking', message: null }),
+    current: () => set({ status: 'current', version: null, url: null, notes: [], message: null }),
+    available: (version, notes) => set({ status: 'available', version, url: releaseUrl(version), notes, message: null }),
+    downloading: () => set({ status: 'downloading', percent: 0, message: null }),
+    progress: (percent) => {
+      if (state.status !== 'downloading' || !Number.isFinite(percent)) return;
+      set({ percent: Math.max(0, Math.min(100, Math.floor(percent))) });
+    },
+    downloaded: () => set({ status: 'downloaded', percent: 100, message: null }),
+    // A failed download leaves the update there to try again; a failed check
+    // says only that.
+    failed: (error) => {
+      const message = error?.message ? String(error.message).split('\n')[0].slice(0, 300) : null;
+      if (state.status === 'downloading') set({ status: 'available', percent: 0, message: message ?? 'The download failed.' });
+      else if (state.status !== 'downloaded') set({ status: 'error', message });
+    },
+  };
+}
+
+module.exports = { RELEASES_URL, createUpdateState, markdownNotes, releaseNotesOf, releaseUrl };

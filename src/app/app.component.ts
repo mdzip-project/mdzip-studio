@@ -2,6 +2,7 @@ import { Component, computed, effect, ElementRef, NgZone, OnDestroy, signal, unt
 import { StateEffect } from '@codemirror/state';
 import { Decoration, EditorView, MatchDecorator, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { APP_VERSION } from './app-version';
+import { UpdatePanelComponent, type UpdatesBridge } from './modules/about/update-panel.component';
 import { HelpDialogComponent } from './modules/help/help-dialog.component';
 import { readHelpContents } from './modules/help/help-contents';
 import { HELP_DOCUMENTS, HelpDocumentKind, helpReaderSource, loadHelpDocument } from './modules/help/help-documents';
@@ -106,7 +107,8 @@ import { documentStylePath, PREVIEW_SCOPE, scopeDocumentStyle } from './core/doc
 import { addImportedWordFiles } from './modules/convert/imported-word';
 import { addConversionNotes } from './modules/convert/conversion-notes';
 import { ConvertTool, ExportChoice, ExportOptions, ExportResult, ImportPick, ImportResult } from './modules/convert/convert-types';
-import { MARKDOWN_DOT_EXTENSIONS, isMarkdownFileName, markdownExtensionOf, withoutDocumentExtension } from './markdown-extensions';
+import { MARKDOWN_DOT_EXTENSIONS, MERMAID_DOT_EXTENSIONS, isDocumentFileName, isMarkdownFileName, markdownExtensionOf, mermaidExtensionOf, withoutDocumentExtension } from './markdown-extensions';
+import { mermaidFileAsMarkdown, mermaidFileExtension } from './mermaid-document';
 
 type AssetViewMode = 'tiles' | 'list';
 // A document sent to a reader window: its bytes and name, the title its
@@ -354,6 +356,7 @@ interface ElectronBridge {
     v8?: string;
   };
   openDocument?: () => Promise<ElectronDocumentOpenResult>;
+  pathForFile?: (file: File) => string;
   openDocumentByPath?: (filePath: string) => Promise<ElectronDocumentOpenResult>;
   openDocumentInNewWindow?: () => void;
   openPathInNewWindow?: (filePath: string) => void;
@@ -428,6 +431,8 @@ interface ElectronBridge {
     defaultName: string;
     bytes: number[];
     mdzBytes?: number[];
+    // A .mmd document as Markdown, written if it is saved as a Markdown file.
+    markdownBytes?: number[];
     saveAs: boolean;
     force?: boolean;
   }) => Promise<ElectronDocumentSaveResult>;
@@ -453,6 +458,7 @@ interface ElectronBridge {
   getHelperLatestVersions?: () => Promise<HelperLatestVersions>;
   runSystemIntegrationAction?: (payload: { action: SystemIntegrationAction; id?: string; via?: string }) => Promise<SystemIntegrationActionResult>;
   onSystemIntegrationFinished?: (callback: (data: { action: SystemIntegrationAction; id: string; code: number | null }) => void) => () => void;
+  updates?: UpdatesBridge;
   viewSettings?: {
     colorScheme?: MdzipColorSchemePreference;
     previewWidth?: MdzipPreviewWidthChoice;
@@ -493,6 +499,7 @@ interface ArchiveTreeData {
     CommandBoxComponent,
     ReaderStripComponent,
     HelpDialogComponent,
+    UpdatePanelComponent,
     TreeModule,
     MdzipWorkspaceComponent,
     NgIconComponent,
@@ -652,7 +659,7 @@ interface ArchiveTreeData {
             <button class="tb-btn" type="button" [title]="needsSave() ? 'Download — you have unsaved changes (' + shortcut('S') + ')' : 'Saved (' + shortcut('S') + ')'" [disabled]="!currentArchive() || !needsSave()" (click)="saveArchive()"><ng-icon name="lucideDownload" size="15" />@if (needsSave()) {<span class="tb-dot"></span>}</button>
           }
         </div>
-        <input #fileInput class="file-input" type="file" accept=".md,.markdown,.mdown,.mkdn,.mkd,.mdwn,.mdtxt,.mdtext,.mdz,.json,text/markdown,application/json" (change)="openArchive($event)" />
+        <input #fileInput class="file-input" type="file" accept=".md,.markdown,.mdown,.mkdn,.mkd,.mdwn,.mdtxt,.mdtext,.mmd,.mermaid,.mdz,.json,text/markdown,application/json" (change)="openArchive($event)" />
         <input #assetInput class="file-input" type="file" multiple accept="image/*,video/*,audio/*,application/pdf,.svg" (change)="onAssetFileSelected($event)" />
         <input #markdownImageInput class="file-input" type="file" accept="image/*,.svg" (change)="onMarkdownImageSelected($event)" />
         <input #folderInput class="file-input" type="file" webkitdirectory (change)="onFolderInputSelected($event)" />
@@ -732,17 +739,19 @@ interface ArchiveTreeData {
                 #workspaceEditor
                 [bytes]="workspaceBytes()"
                 [fileName]="workspaceFileName()"
+                [preserveSelectionOnReopen]="keepSelectionOnReopen()"
                 [mode]="readerView() ? 'read-only' : 'editable'"
                 [sourceFormat]="sourceFormat()"
                 [controls]="readerView() ? reader.controls() : workspaceControls()"
                 [imageHydrationAnimation]="'initial'"
                 [imageInsertMode]="'ask'"
                 [markdownExtensions]="markdownExtensions"
+                [frontMatter]="frontMatterOptions()"
                 [onConversionRequested]="handleConversionRequested"
                 [initialLayout]="readerView() ? 'preview' : 'split'"
                 [navigationButtonActive]="navigationActive()"
                 [progressiveTextRendering]="true"
-                [initialColorScheme]="initialColorScheme"
+                [initialColorScheme]="initialColorScheme()"
                 [previewMaxWidth]="previewWidth()"
                 [outline]="readerView() ? helpOutlineOptions() : outlineOptions()"
                 [onExtractFiles]="handleExtractFiles"
@@ -777,7 +786,7 @@ interface ArchiveTreeData {
               class="statusbar-format"
               [name]="sourceFormat() === 'mdz' ? 'lucideFileArchive' : 'lucideFileText'"
               size="13"
-              [attr.title]="sourceFormat() === 'mdz' ? 'MDZip archive (.mdz)' : 'Markdown (.md)'"
+              [attr.title]="sourceFormat() === 'mdz' ? 'MDZip archive (.mdz)' : mermaidFile() ? 'Mermaid diagram (.' + mermaidFile() + ')' : 'Markdown (.md)'"
             />
           }
           @if (displayStatus().kind === 'document') {
@@ -1092,6 +1101,7 @@ interface ArchiveTreeData {
               <div class="about-body">
                 <h2>MDZip Studio</h2>
                 <p class="about-version">Version {{ appVersion }}@if (installKind) { · {{ installKind }}}</p>
+                @if (aboutOpen()) { <app-update-panel /> }
                 <p>A Markdown editor that saves as <strong>MDZip</strong> when you need it - portable documents with embedded images and assets. It uses CommonMark-based editing, GFM-style preview rendering, HTML sanitization, highlighted fenced code blocks, and inline Mermaid diagrams.</p>
                 <div class="about-links">
                   <a href="https://mdzip.org" target="_blank" rel="noopener">mdzip.org</a>
@@ -1207,6 +1217,7 @@ interface ArchiveTreeData {
           initialColorScheme="light"
           [imageHydrationAnimation]="'off'"
           [markdownExtensions]="markdownExtensions"
+          [frontMatter]="frontMatterOptions()"
           [navigationButtonActive]="false"
           [progressiveTextRendering]="false"
           [eagerImages]="true"
@@ -1270,6 +1281,10 @@ export class AppComponent implements OnDestroy {
   // Whether the workspace nav pane starts open. Off by default; turned on when
   // a packed folder opens, since those archives benefit from the file tree.
   readonly navigationActive = signal(false);
+  // The same document coming back with new bytes (reloaded from disk, a file
+  // added to it) keeps you on the file you were on; another document starts at
+  // its own entry point, even if it has a file of the same name.
+  readonly keepSelectionOnReopen = signal(false);
   readonly workspaceFileName = computed(() => {
     const archive = this.currentArchive();
     const name = archive ? this.toSafeFilename(archive.name) : 'document';
@@ -1318,7 +1333,7 @@ export class AppComponent implements OnDestroy {
 
   private recomputeDocumentStats(snapshot: MdzipWorkspaceSnapshot | null): void {
     this.documentStats.set(
-      snapshot && snapshot.currentPathType === 'markdown'
+      snapshot && snapshot.currentPathType === 'markdown' && !this.mermaidFile()
         ? computeDocumentStats(snapshot.currentText)
         : null
     );
@@ -1380,15 +1395,29 @@ export class AppComponent implements OnDestroy {
 
   readonly openMenu = signal<string | null>(null);
   readonly sourceFormat = signal<'markdown' | 'mdz'>('markdown');
+  // Set while the open plain-text document is a Mermaid file (.mmd): the
+  // extension it was opened with. The editor treats it as Markdown whose
+  // preview is one diagram; its text stays plain Mermaid source.
+  private readonly mermaidExtension = signal<string | null>(null);
+  readonly mermaidFile = computed(() => (this.sourceFormat() === 'markdown' ? this.mermaidExtension() : null));
+  // A diagram's own `---` block isn't document front matter to list.
+  readonly frontMatterOptions = computed(() => (this.mermaidFile() ? { enabled: false } : {}));
+
+  // The open text as Markdown: a .mmd's source goes in a mermaid block.
+  private asMarkdown(text: string): string {
+    return this.mermaidFile() ? mermaidFileAsMarkdown(text) : text;
+  }
   readonly showLineNumbers = signal(true);
   readonly workspaceControls = computed(() => {
     // Studio wants the full hosted-editor formatting toolbar, including the
     // explicit hard line-break button (`insert-line-break`). Keep this override
     // here instead of relying only on the package preset so future editor
     // preset tweaks do not silently remove the button from Studio.
+    // None of it applies to a Mermaid file.
+    const formatting = this.mermaidFile() ? false : STUDIO_FORMATTING_CONTROLS;
     return this.isDesktopShell()
-      ? { preset: 'hosted-editor' as const, title: false, lineNumbers: this.showLineNumbers(), formatting: STUDIO_FORMATTING_CONTROLS }
-      : { preset: 'hosted-editor' as const, lineNumbers: this.showLineNumbers(), formatting: STUDIO_FORMATTING_CONTROLS };
+      ? { preset: 'hosted-editor' as const, title: false, lineNumbers: this.showLineNumbers(), formatting }
+      : { preset: 'hosted-editor' as const, lineNumbers: this.showLineNumbers(), formatting };
   });
 
   // Mermaid render extension (lazy-loads the mermaid library only when a
@@ -1430,6 +1459,13 @@ export class AppComponent implements OnDestroy {
   // extension updates by name, so changing hook behavior under the same name can
   // leave a live dev window with a stale extension until the view is recreated.
   readonly markdownExtensions: readonly MdzipMarkdownRenderExtension[] = [
+    mermaidFileExtension(
+      () => this.mermaidFile() !== null,
+      async () => {
+        const snapshot = await this.workspaceEditor?.getCurrentSnapshot();
+        return snapshot ? new TextDecoder().decode(await snapshot.bytes.arrayBuffer()) : null;
+      },
+    ),
     mdzipMermaidExtension({ loadMermaid: loadStudioMermaid }),
     {
       name: 'studio-html-image-layout',
@@ -1691,6 +1727,11 @@ export class AppComponent implements OnDestroy {
       this.openConvertDialog();
       return true;
     }
+    if (this.mermaidFile()) {
+      this.pendingConversionContext = null;
+      this.statusMessage.set("Pictures can't be added to a Mermaid file");
+      return true;
+    }
     this.pendingConversionAction = action;
     this.pendingMarkdownImageDestination = null;
     this.imageSubfolder.set('images');
@@ -1704,10 +1745,13 @@ export class AppComponent implements OnDestroy {
 
   // The editor's color scheme and page width, as last chosen in its toolbar
   // menus (saved in Studio's settings file; see electron/main.js). The color
-  // scheme is read once: it's constructor-only in the editor, so changing the
-  // binding would recreate it. Its default, System, follows Windows live; the
-  // app chrome follows Windows via CSS media query.
-  readonly initialColorScheme: MdzipColorSchemePreference = window.mdzipStudio?.viewSettings?.colorScheme ?? 'system';
+  // scheme is Studio's own too (View > Appearance): the main process applies it
+  // to the app, whose styles follow prefers-color-scheme, and tells every
+  // window. The editor takes the initial one only when it's created (a new
+  // value would recreate it), so it changes only while no document is open;
+  // an open editor is told directly.
+  private colorScheme: MdzipColorSchemePreference = window.mdzipStudio?.viewSettings?.colorScheme ?? 'system';
+  readonly initialColorScheme = signal<MdzipColorSchemePreference>(this.colorScheme);
   readonly previewWidth = signal<MdzipPreviewWidthChoice>(window.mdzipStudio?.viewSettings?.previewWidth ?? 'default');
   // The document's own stylesheet: its manifest's "styles" (the one-file form
   // proposed in mdzip-spec#19), fitted to the preview and to print
@@ -2041,6 +2085,13 @@ export class AppComponent implements OnDestroy {
       this.outlineOptions.update((options) => ({ ...options, position }));
     }
   };
+  private readonly handleColorSchemeCommand = (event: Event) => {
+    const scheme = (event as CustomEvent<unknown>).detail;
+    if (scheme !== 'light' && scheme !== 'dark' && scheme !== 'system') return;
+    this.colorScheme = scheme;
+    if (this.currentArchive()) this.workspaceEditor?.setColorScheme(scheme);
+    else this.initialColorScheme.set(scheme);
+  };
   private readonly handlePrintCommand = () => void this.printDocument();
   private readonly handleDocumentStylesCommand = (event: Event) => {
     const on = (event as CustomEvent<unknown>).detail;
@@ -2123,6 +2174,8 @@ export class AppComponent implements OnDestroy {
     window.addEventListener('mdzip-studio:close-archive', this.handleCloseArchiveCommand);
     window.addEventListener('mdzip-studio:export-draft', this.handleExportDraftCommand);
     window.addEventListener('mdzip-studio:show-about', this.handleShowAboutCommand);
+    window.addEventListener('dragover', this.handleWindowDragOver);
+    window.addEventListener('drop', this.handleWindowDrop);
     window.addEventListener('mdzip-studio:show-known-issues', this.handleShowKnownIssuesCommand);
     window.addEventListener('mdzip-studio:show-changelog', this.handleShowChangelogCommand);
     window.addEventListener('mdzip-studio:set-md-default', this.handleSetMdDefaultCommand);
@@ -2142,6 +2195,7 @@ export class AppComponent implements OnDestroy {
     window.addEventListener('mdzip-studio:reload-document', this.handleReloadDocumentCommand);
     window.addEventListener('mdzip-studio:toggle-line-numbers', this.handleToggleLineNumbersCommand);
     window.addEventListener('mdzip-studio:outline-position', this.handleOutlinePositionCommand);
+    window.addEventListener('mdzip-studio:color-scheme', this.handleColorSchemeCommand);
     window.addEventListener('mdzip-studio:document-styles', this.handleDocumentStylesCommand);
     window.addEventListener('mdzip-studio:print', this.handlePrintCommand);
     window.addEventListener('mdzip-studio:open-reading-view', this.handleOpenReadingViewCommand);
@@ -2232,6 +2286,8 @@ export class AppComponent implements OnDestroy {
     window.removeEventListener('mdzip-studio:close-archive', this.handleCloseArchiveCommand);
     window.removeEventListener('mdzip-studio:export-draft', this.handleExportDraftCommand);
     window.removeEventListener('mdzip-studio:show-about', this.handleShowAboutCommand);
+    window.removeEventListener('dragover', this.handleWindowDragOver);
+    window.removeEventListener('drop', this.handleWindowDrop);
     window.removeEventListener('mdzip-studio:show-known-issues', this.handleShowKnownIssuesCommand);
     window.removeEventListener('mdzip-studio:show-changelog', this.handleShowChangelogCommand);
     window.removeEventListener('mdzip-studio:set-md-default', this.handleSetMdDefaultCommand);
@@ -2251,6 +2307,7 @@ export class AppComponent implements OnDestroy {
     window.removeEventListener('mdzip-studio:reload-document', this.handleReloadDocumentCommand);
     window.removeEventListener('mdzip-studio:toggle-line-numbers', this.handleToggleLineNumbersCommand);
     window.removeEventListener('mdzip-studio:outline-position', this.handleOutlinePositionCommand);
+    window.removeEventListener('mdzip-studio:color-scheme', this.handleColorSchemeCommand);
     window.removeEventListener('mdzip-studio:document-styles', this.handleDocumentStylesCommand);
     window.removeEventListener('mdzip-studio:print', this.handlePrintCommand);
     window.removeEventListener('mdzip-studio:open-reading-view', this.handleOpenReadingViewCommand);
@@ -2340,7 +2397,7 @@ export class AppComponent implements OnDestroy {
     if (!bytes) return;
     window.mdzipStudio.openReaderWindow({
       bytes,
-      fileName: this.workspaceFileName(),
+      fileName: this.mermaidFile() ? `${this.toSafeFilename(archive.name)}.${this.mermaidFile()}` : this.workspaceFileName(),
       title: flushed?.state.displayTitle || archive.name || 'Document',
     });
   }
@@ -2464,7 +2521,8 @@ export class AppComponent implements OnDestroy {
     const exportRun = window.mdzipStudio?.exportRun;
     if (!exportRun) return { error: true, message: 'Export is available in the desktop app.' };
     await this.flushWorkspaceEdits();
-    const bytes = this.latestWorkspaceBytes() ?? this.workspaceBytes();
+    let bytes = this.latestWorkspaceBytes() ?? this.workspaceBytes();
+    if (bytes && this.mermaidFile()) bytes = new TextEncoder().encode(this.asMarkdown(new TextDecoder().decode(bytes)));
     if (!bytes) return { error: true, message: 'The document has no content.' };
     const result = await exportRun({
       format: choice.format,
@@ -2747,6 +2805,7 @@ export class AppComponent implements OnDestroy {
 
   private discardAndCloseDocument(): void {
     this.archiveService.closeArchive();
+    this.initialColorScheme.set(this.colorScheme);
     this.selectedDocumentId.set(null);
     this.validationIssues.set([]);
     this.saveValidationState.set('unchecked');
@@ -2758,6 +2817,7 @@ export class AppComponent implements OnDestroy {
     // clear the flag here.
     this.markClean();
     this.sourceFormat.set('markdown');
+    this.mermaidExtension.set(null);
     this.workspaceBytes.set(new TextEncoder().encode(''));
     this.currentMarkdownPath = null;
     this.clearMdAssetCaches();
@@ -2864,6 +2924,45 @@ export class AppComponent implements OnDestroy {
     });
   }
 
+  // A document dropped on the window opens. The editor's own drops come first
+  // (a picture, text into the source, a file into the file list) and are marked
+  // as handled; help and reader windows take none.
+  private readonly handleWindowDragOver = (event: DragEvent): void => {
+    if (event.defaultPrevented || this.readerView() || !event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  };
+
+  private readonly handleWindowDrop = (event: DragEvent): void => {
+    if (event.defaultPrevented || this.readerView() || !event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    const file = event.dataTransfer.files[0];
+    if (!file) return;
+    this.ngZone.run(() => {
+      if (!isDocumentFileName(file.name)) {
+        this.statusMessage.set(`MDZip Studio can't open ${file.name}`);
+        return;
+      }
+      const path = window.mdzipStudio?.pathForFile?.(file);
+      if (path) {
+        this.openRecent(path);
+        return;
+      }
+      this.confirmDiscardIfUnsaved(() => void this.openDroppedFile(file));
+    });
+  };
+
+  private async openDroppedFile(file: File): Promise<void> {
+    this.isLoading.set(true);
+    await this.yieldForPaint();
+    try {
+      await this.openDocumentBytes(new Uint8Array(await file.arrayBuffer()), file.name);
+    } catch {
+      this.isLoading.set(false);
+      this.statusMessage.set(`Could not open ${file.name}`);
+    }
+  }
+
   private async openRecentElectron(path: string): Promise<void> {
     let result: ElectronDocumentOpenResult;
     try {
@@ -2945,7 +3044,7 @@ export class AppComponent implements OnDestroy {
     try {
       const [handle] = await (window as any).showOpenFilePicker({
         types: [
-          { description: 'MDZip Documents', accept: { 'application/zip': ['.mdz'], 'text/markdown': [...MARKDOWN_DOT_EXTENSIONS], 'application/json': ['.json'] } },
+          { description: 'MDZip Documents', accept: { 'application/zip': ['.mdz'], 'text/markdown': [...MARKDOWN_DOT_EXTENSIONS], 'text/vnd.mermaid': [...MERMAID_DOT_EXTENSIONS], 'application/json': ['.json'] } },
         ],
         multiple: false,
         excludeAcceptAllOption: false,
@@ -3375,6 +3474,7 @@ export class AppComponent implements OnDestroy {
       if (archive) bytes = await this.buildFreshArchiveBytes(archive);
     }
     this.sourceFormat.set(format);
+    this.mermaidExtension.set(null);
     this.workspaceBytes.set(bytes);
     this.navigationActive.set(false);
     this.currentMarkdownPath = null;
@@ -3565,6 +3665,7 @@ export class AppComponent implements OnDestroy {
 
   private async openDocumentBytes(bytes: Uint8Array, name: string, filePath?: string, readOnly = false, recordRecent = true, showNavigation = false, reading = false, afterLoad?: () => void): Promise<void> {
     this.afterWorkspaceLoad = afterLoad ?? null;
+    this.keepSelectionOnReopen.set(!reading && !!filePath && filePath === this.currentArchive()?.path);
     this.readOnly.set(readOnly);
     this.readerView.set(reading);
     if (!reading) this.readerCopy = null;
@@ -3608,13 +3709,14 @@ export class AppComponent implements OnDestroy {
         // title; only cache a real manifest title (one that differs from it).
         const fallbackName = name.replace(/\.mdz$/i, '');
         if (archive.name && archive.name !== fallbackName) recentTitle = archive.name;
-      } else if (isMarkdownFileName(lowerName)) {
+      } else if (isMarkdownFileName(lowerName) || mermaidExtensionOf(lowerName)) {
         const rawContent = new TextDecoder().decode(bytes);
         const archiveName = withoutDocumentExtension(name);
         // Empty file with a real name → seed a heading from the file name so the
         // user doesn't open onto a blank page (issue #18). The heading is not on
         // disk yet, so headingAutoInserted marks the document as needing a save.
-        const seededHeading = this.headingForEmptyFile(archiveName, rawContent);
+        const mermaid = mermaidExtensionOf(lowerName);
+        const seededHeading = mermaid ? null : this.headingForEmptyFile(archiveName, rawContent);
         const content = seededHeading ?? rawContent;
         if (seededHeading) {
           bytes = new TextEncoder().encode(content);
@@ -3642,6 +3744,7 @@ export class AppComponent implements OnDestroy {
           );
         }
         this.sourceFormat.set('markdown');
+        this.mermaidExtension.set(mermaid);
         this.workspaceBytes.set(bytes);
       } else {
         const archive = this.parseArchiveDraft(new TextDecoder().decode(bytes), name, filePath);
@@ -3775,10 +3878,13 @@ export class AppComponent implements OnDestroy {
         ?? this.workspaceBytes()
         ?? new TextEncoder().encode(archive.documents[0]?.content ?? '');
       // Keep the file's own extension (.mkd stays .mkd); .md for a new one.
-      const defaultName = `${this.toSafeFilename(archive.name)}.${markdownExtensionOf(archive.path)}`;
+      const mermaid = this.mermaidFile();
+      const defaultName = `${this.toSafeFilename(archive.name)}.${mermaid ?? markdownExtensionOf(archive.path)}`;
 
       if (window.mdzipStudio?.saveDocument) {
-        const markdownContent = new TextDecoder().decode(bytes);
+        const markdownContent = this.asMarkdown(new TextDecoder().decode(bytes));
+        // A .mmd saved as .md: the diagram in a block, not the bare source.
+        const markdownBytes = saveAs && mermaid ? new TextEncoder().encode(markdownContent) : undefined;
         // The .mdz form is only needed when a Save As dialog could turn this
         // document into an archive (the user picking the .mdz filter). An
         // in-place .md save just writes the markdown text, so skip the image
@@ -3804,6 +3910,7 @@ export class AppComponent implements OnDestroy {
             defaultName,
             bytes: Array.from(bytes),
             mdzBytes: mdzBytes ? Array.from(mdzBytes) : undefined,
+            markdownBytes: markdownBytes ? Array.from(markdownBytes) : undefined,
             saveAs,
             force,
           });
@@ -3838,15 +3945,15 @@ export class AppComponent implements OnDestroy {
           this.workspaceBytes.set(mdzBytes);
           this.latestWorkspaceBytes.set(null);
           this.latestWorkspaceSnapshot.set(null);
-        } else {
-          // Keep the reactive `[bytes]` input current with what was just
-          // flushed/saved. `updateArchivePath` above changes `fileName` on a
-          // rename (Save As), and the editor treats any `fileName` change as
-          // a reason to reopen the workspace from `bytes` — stale bytes there
-          // would reopen the view on old content, discarding the edits that
-          // were just written to disk out from under the user.
-          this.workspaceBytes.set(bytes);
+        } else if (markdownBytes && isMarkdownFileName(result.filePath ?? result.name)) {
+          this.mermaidExtension.set(null);
+          this.workspaceBytes.set(markdownBytes);
+          this.latestWorkspaceBytes.set(null);
+          this.latestWorkspaceSnapshot.set(null);
         }
+        // Otherwise the editor already holds what was saved: a Save As only
+        // changes `fileName`, which it takes in place. New `[bytes]` would
+        // reopen the document.
         this.statusMessage.set(`Saved ${result.filePath ?? result.name ?? archive.name}`);
         // Now an .mdz: its web images could go inside it too.
         if (result.format === 'mdz' && mdzBytes) void this.offerWebImages(mdzBytes, true);
@@ -3890,18 +3997,9 @@ export class AppComponent implements OnDestroy {
         return;
       }
       this.recordSavedRecent(result.filePath, true, archive.name);
-      // Same reasoning as the markdown path above: `updateArchivePath` changes
-      // `fileName` on a rename (Save As), which makes the editor reopen from
-      // `bytes` — keep it pointed at what was just saved, not stale content.
-      // But only then: any `bytes` change also reopens the workspace, which
-      // resets the view to the entry point. An in-place save leaves the editor
-      // already holding exactly these contents, so pushing them back would just
-      // yank the user off whichever non-entry document they were editing.
-      const previousFileName = this.workspaceFileName();
+      // No new `[bytes]` here: the editor already holds what was saved, and
+      // takes a new name (Save As) in place.
       this.updateArchivePath(result.filePath, result.name);
-      if (this.workspaceFileName() !== previousFileName) {
-        this.workspaceBytes.set(bytes);
-      }
       this.workspaceEditor?.markPersisted();
       this.markClean();
       this.readOnly.set(false);
@@ -4571,7 +4669,9 @@ export class AppComponent implements OnDestroy {
     try {
       await this.flushWorkspaceEdits();
       const markdownBytes = this.latestWorkspaceBytes() ?? this.workspaceBytes();
-      const markdown = markdownBytes ? new TextDecoder().decode(markdownBytes) : (archive.documents[0]?.content ?? '');
+      const markdown = this.asMarkdown(
+        markdownBytes ? new TextDecoder().decode(markdownBytes) : (archive.documents[0]?.content ?? '')
+      );
       const embeddedImages = await this.collectMarkdownImages(markdown);
       const convertedArchive: MDZipArchive = {
         ...archive,
@@ -4719,6 +4819,18 @@ export class AppComponent implements OnDestroy {
         this.statusMessage.set('Converted to MDZip · not saved yet');
         if (downloadWebImages) await this.runWebImageDownload(this.latestWorkspaceBytes() ?? undefined);
       })();
+      return;
+    }
+    if (this.mermaidFile()) {
+      // The editor's own conversion would keep the bare source as the page.
+      this.clearPendingMarkdownImage();
+      this.convertDialogOpen.set(false);
+      void this.convertMarkdownToMdzInMemory().then((converted) => {
+        if (!converted) return;
+        this.navigationActive.set(true);
+        this.postConvertStatus = 'Converted to MDZip · not saved yet — use Save to write it to disk';
+        this.statusMessage.set(this.postConvertStatus);
+      });
       return;
     }
     void this.convertPendingMarkdownToMdz(true, downloadWebImages);
@@ -5203,7 +5315,7 @@ export class AppComponent implements OnDestroy {
     const archive = this.currentArchive();
     const stem = archive?.name?.trim() || 'Untitled';
     if (this.sourceFormat() === 'markdown') {
-      return archive?.path ? this.recentFileName(archive.path) : `${stem}.md`;
+      return archive?.path ? this.recentFileName(archive.path) : `${stem}.${this.mermaidFile() ?? 'md'}`;
     }
     const file = archive?.path ? this.recentFileName(archive.path) : `${stem}.mdz`;
     const entry = currentPath || archive?.manifest.entryPoint || 'index.md';
@@ -5229,6 +5341,7 @@ export class AppComponent implements OnDestroy {
   }
 
   onColorSchemePreferenceChanged(preference: MdzipColorSchemePreference): void {
+    this.colorScheme = preference;
     window.mdzipStudio?.setViewSetting?.('colorScheme', preference);
   }
 

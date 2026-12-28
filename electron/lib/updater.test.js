@@ -151,11 +151,13 @@ describe('macUpdateFromRelease', () => {
     tag_name: 'v1.4.0',
     html_url: 'https://github.com/mdzip-project/mdzip-studio/releases/tag/v1.4.0',
     assets: [{ name: 'MDZip-Studio-1.4.0-universal.dmg', browser_download_url: 'https://example.test/a.dmg' }],
+    body: '## New',
   };
   it('reports version, newer flag, dmg asset and release page', () => {
     expect(macUpdateFromRelease(release, '1.3.0')).toEqual({
       version: '1.4.0', newer: true,
       asset: { name: 'MDZip-Studio-1.4.0-universal.dmg', url: 'https://example.test/a.dmg' },
+      notes: '## New',
       releaseUrl: release.html_url,
     });
     expect(macUpdateFromRelease(release, '1.4.0').newer).toBe(false);
@@ -163,6 +165,7 @@ describe('macUpdateFromRelease', () => {
   it('tolerates a missing dmg or html_url, and rejects a bad tag', () => {
     const bare = macUpdateFromRelease({ tag_name: '1.5.0', assets: [] }, '1.4.0');
     expect(bare.asset).toBeNull();
+    expect(bare.notes).toBeNull();
     expect(bare.releaseUrl).toBe(PORTABLE_DOWNLOAD_URL);
     expect(macUpdateFromRelease({ tag_name: 'latest' }, '1.4.0')).toBeNull();
     expect(macUpdateFromRelease(null, '1.4.0')).toBeNull();

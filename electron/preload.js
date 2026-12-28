@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('mdzipStudio', {
   platform: process.platform,
@@ -15,12 +15,25 @@ contextBridge.exposeInMainWorld('mdzipStudio', {
   // The editor's saved color scheme and page width, read once as the window starts.
   viewSettings: ipcRenderer.sendSync('mdzip:get-view-settings'),
   setViewSetting: (key, value) => ipcRenderer.send('mdzip:set-view-setting', { key, value }),
+  // Help > About's update panel (src/app/modules/about): the shared state,
+  // what to do ('check', 'download', 'install'), and each change to it.
+  updates: {
+    get: () => ipcRenderer.invoke('mdzip:get-update-state'),
+    act: (action) => ipcRenderer.invoke('mdzip:update-action', action),
+    onChange: (callback) => {
+      const listener = (_event, state) => callback(state);
+      ipcRenderer.on('mdzip:update-state', listener);
+      return () => ipcRenderer.removeListener('mdzip:update-state', listener);
+    },
+  },
   openDocument: () => ipcRenderer.invoke('mdzip:open-document'),
   // File > Download Web Images…: one image, { url } -> { ok, bytes } or
   // { ok: false, reason, status? }; cancel stops all of this window's downloads.
   fetchWebImage: (url) => ipcRenderer.invoke('mdzip:fetch-web-image', { url }),
   cancelWebImageDownloads: () => ipcRenderer.invoke('mdzip:cancel-web-images'),
   remoteImagesOn: () => ipcRenderer.sendSync('mdzip:get-remote-images'),
+  // The path of a file dropped on the window ('' when it has none).
+  pathForFile: (file) => webUtils.getPathForFile(file),
   openDocumentByPath: (filePath) => ipcRenderer.invoke('mdzip:open-document-path', { filePath }),
   // Open in a new window instead of this one — used when this window already
   // has a document open, so Open Document / Open Recent don't clobber it.

@@ -1,0 +1,78 @@
+const { createUpdateState, markdownNotes, releaseNotesOf, releaseUrl } = require('./update-state');
+
+describe('release notes', () => {
+  it('are one entry per version since this one', () => {
+    expect(releaseNotesOf({ version: '1.12.0', releaseNotes: [{ version: '1.12.0', note: '<p>New</p>' }, { version: '1.11.1', note: null }, { version: '1.11.0', note: '<p>Old</p>' }] }))
+      .toEqual([{ version: '1.12.0', format: 'html', text: '<p>New</p>' }, { version: '1.11.0', format: 'html', text: '<p>Old</p>' }]);
+  });
+
+  it('can be one string, or missing', () => {
+    expect(releaseNotesOf({ version: '1.12.0', releaseNotes: '<p>New</p>' })).toEqual([{ version: '1.12.0', format: 'html', text: '<p>New</p>' }]);
+    expect(releaseNotesOf({ version: '1.12.0' })).toEqual([]);
+    expect(markdownNotes('1.12.0', '## New')).toEqual([{ version: '1.12.0', format: 'markdown', text: '## New' }]);
+    expect(markdownNotes('1.12.0', null)).toEqual([]);
+  });
+
+  it('leave out the table of downloads', () => {
+    expect(releaseNotesOf({ version: '1.12.0', releaseNotes: '<p>New</p>\n\n<h2>Which file do I need?</h2>\n<table></table>' })[0].text).toBe('<p>New</p>');
+    expect(markdownNotes('1.12.0', '- New\r\n\r\n## Which file do I need?\r\n| File |')[0].text).toBe('- New');
+  });
+
+  it('link to the release on GitHub', () => {
+    expect(releaseUrl('1.12.0')).toBe('https://github.com/mdzip-project/mdzip-studio/releases/tag/v1.12.0');
+  });
+});
+
+describe('update state', () => {
+  it('goes from a check to a download to ready, telling windows each time', () => {
+    const seen = [];
+    const updates = createUpdateState({ supported: true, onChange: (state) => seen.push(`${state.status} ${state.percent}`) });
+    updates.checking();
+    updates.available('1.12.0', []);
+    updates.downloading();
+    updates.progress(41.7);
+    updates.progress(41.9); // the same whole number: nothing new to show
+    updates.downloaded();
+    expect(seen).toEqual(['checking 0', 'available 0', 'downloading 0', 'downloading 41', 'downloaded 100']);
+    expect(updates.get()).toMatchObject({ version: '1.12.0', url: releaseUrl('1.12.0') });
+  });
+
+  it('never checks or downloads twice at once', () => {
+    const updates = createUpdateState({ supported: true });
+    expect([updates.canCheck(), updates.canDownload()]).toEqual([true, false]);
+    updates.checking();
+    expect(updates.canCheck()).toBe(false);
+    updates.available('1.12.0', []);
+    expect([updates.canCheck(), updates.canDownload()]).toEqual([true, true]);
+    updates.downloading();
+    expect([updates.canCheck(), updates.canDownload()]).toEqual([false, false]);
+    updates.downloaded();
+    expect([updates.canCheck(), updates.canDownload()]).toEqual([false, false]);
+  });
+
+  it('keeps the update after a failed download, and says why', () => {
+    const updates = createUpdateState({ supported: true });
+    updates.available('1.12.0', []);
+    updates.downloading();
+    updates.failed(new Error('net::ERR_FAILED\n    at stack'));
+    expect(updates.get()).toMatchObject({ status: 'available', version: '1.12.0', message: 'net::ERR_FAILED' });
+  });
+
+  it('says a check failed, but not over a finished download', () => {
+    const updates = createUpdateState({ supported: true });
+    updates.checking();
+    updates.failed(new Error('offline'));
+    expect(updates.get()).toMatchObject({ status: 'error', message: 'offline' });
+    updates.available('1.12.0', []);
+    updates.downloading();
+    updates.downloaded();
+    updates.failed(new Error('late'));
+    expect(updates.get().status).toBe('downloaded');
+  });
+
+  it('is unavailable outside an installed build', () => {
+    const updates = createUpdateState({ supported: false });
+    expect(updates.get().status).toBe('unavailable');
+    expect(updates.canCheck()).toBe(false);
+  });
+});

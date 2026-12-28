@@ -10,7 +10,7 @@ const { createHash, randomUUID } = require('crypto');
 const { pathToFileURL } = require('url');
 const { documentPathFromArgs } = require('./lib/document-path');
 const { saveDialogFilters } = require('./lib/save-dialog');
-const { MARKDOWN_EXTENSIONS, isMarkdownFile, withoutDocumentExtension } = require('./lib/markdown-extensions');
+const { MARKDOWN_EXTENSIONS, MERMAID_EXTENSIONS, isMarkdownFile, withoutDocumentExtension } = require('./lib/markdown-extensions');
 const { AI_TOOLS, NODE_URL, aiToolStatus, claudeCodeCommand, nodeStatus, setToolConnected } = require('./lib/ai-tools');
 const { resolveInsidePackFolder } = require('./lib/pack-folder');
 const { planExtract, resolveInsideFolder, existingTargets, writeFilesInto } = require('./lib/extract-files');
@@ -82,8 +82,10 @@ const {
   updateAvailableDialog,
   updateNotAvailableDialog,
   updateDownloadedDialog,
+  updateDownloadingDialog,
   updateErrorDialog,
 } = require('./lib/updater');
+const { createUpdateState, markdownNotes, releaseNotesOf } = require('./lib/update-state');
 const { portableDirFor } = require('./lib/portable');
 const { buildMenuTemplate, buildPreviewMenuTemplate, buildDockMenuTemplate } = require('./lib/menu');
 const { allowImageRequest, isValidViewSetting, loadSettings, saveSettings, viewSettingsOf } = require('./lib/remote-images');
@@ -416,6 +418,27 @@ let updateCheckIsUserInitiated = false;
 // to be downloaded — drives the Help-menu indicator. Cleared once the update is
 // downloaded (or the app restarts into it).
 let availableUpdateInfo = null;
+// Whether the download under way was started from a dialog, which then says
+// it's ready; one started in Help > About shows it there.
+let updateDownloadFromDialog = false;
+
+function updateKind() {
+  if (process.platform === 'darwin') return isHomebrewInstall(existsSync) ? 'homebrew' : 'mac';
+  return isPortable ? 'portable' : 'install';
+}
+
+// What About shows, in every window that has it open.
+const updates = createUpdateState({
+  supported: app.isPackaged,
+  kind: updateKind(),
+  // .deb and .rpm updates go through the system's package tools.
+  asksPassword: process.platform === 'linux' && !process.env.APPIMAGE,
+  onChange: (state) => {
+    for (const win of windows.keys()) {
+      if (!win.isDestroyed()) win.webContents.send('mdzip:update-state', state);
+    }
+  },
+});
 
 function refreshAllWindowMenus() {
   for (const win of windows.keys()) {
@@ -428,8 +451,11 @@ function wireAutoUpdater() {
   updaterWired = true;
   // Never fetch or apply an update without explicit user action.
   autoUpdater.autoDownload = false;
+  // Release notes for every version since this one, not just the newest.
+  autoUpdater.fullChangelog = true;
 
   autoUpdater.on('update-available', (info) => {
+    updates.available(info.version, releaseNotesOf(info));
     availableUpdateInfo = info;
     refreshAllWindowMenus();
     // Background check: just the menu marker, no interruption.
@@ -443,11 +469,14 @@ function wireAutoUpdater() {
     }
     showAppDialog(updateDialogParent, updateAvailableDialog(info, app.getVersion()))
       .then(({ response }) => {
-        if (response === 0) autoUpdater.downloadUpdate().catch(() => {});
+        if (response === 0) startUpdateDownload(true);
       });
   });
 
+  autoUpdater.on('download-progress', ({ percent }) => updates.progress(percent));
+
   autoUpdater.on('update-not-available', () => {
+    updates.current();
     // A pending marker but the release is gone (pulled/yanked) — drop it.
     if (availableUpdateInfo) {
       availableUpdateInfo = null;
@@ -458,20 +487,35 @@ function wireAutoUpdater() {
   });
 
   autoUpdater.on('update-downloaded', (info) => {
+    updates.downloaded();
     // It's now waiting on a restart, not a download — clear the "download me"
     // marker (the restart prompt below, and one on quit, carry it from here).
     availableUpdateInfo = null;
     refreshAllWindowMenus();
-    showAppDialog(updateDialogParent, updateDownloadedDialog(info))
-      .then(({ response }) => {
-        if (response === 0) autoUpdater.quitAndInstall();
-      });
+    if (updateDownloadFromDialog) showUpdateReadyDialog(info);
   });
 
   autoUpdater.on('error', (error) => {
+    updates.failed(error);
     if (!updateCheckIsUserInitiated) return;
     showAppDialog(updateDialogParent, updateErrorDialog(error));
   });
+}
+
+function showUpdateReadyDialog(info) {
+  showAppDialog(updateDialogParent, updateDownloadedDialog(info))
+    .then(({ response }) => {
+      if (response === 0) autoUpdater.quitAndInstall();
+    });
+}
+
+function startUpdateDownload(fromDialog) {
+  // Both the menu's dialog and About can ask: only the first starts it.
+  if (!updates.canDownload()) return;
+  updateDownloadFromDialog = fromDialog;
+  updateCheckIsUserInitiated = fromDialog;
+  updates.downloading();
+  autoUpdater.downloadUpdate().catch(() => {});
 }
 
 // --- macOS updates ---
@@ -481,6 +525,9 @@ function wireAutoUpdater() {
 // version, the .dmg asset and the release page. The user downloads the .dmg and
 // drags the app over the old one; Homebrew installs get the upgrade command.
 let macDownloadRunning = false;
+// The newer release the last check found, and its .dmg once downloaded.
+let macUpdateFound = null;
+let macUpdateDmgPath = null;
 
 async function fetchMacUpdateInfo() {
   const response = await net.fetch(MAC_RELEASE_API_URL, {
@@ -494,13 +541,16 @@ async function checkForUpdatesMac(userInitiated) {
   updateCheckIsUserInitiated = userInitiated;
   const parent = updateDialogParent;
   let found;
+  updates.checking();
   try {
     found = await fetchMacUpdateInfo();
   } catch (error) {
+    updates.failed(error);
     if (userInitiated) showAppDialog(parent, updateErrorDialog(error));
     return;
   }
   if (!found?.newer) {
+    updates.current();
     if (availableUpdateInfo) {
       availableUpdateInfo = null;
       refreshAllWindowMenus();
@@ -508,6 +558,8 @@ async function checkForUpdatesMac(userInitiated) {
     if (userInitiated) showAppDialog(parent, updateNotAvailableDialog(app.getVersion()));
     return;
   }
+  macUpdateFound = found;
+  updates.available(found.version, markdownNotes(found.version, found.notes));
   availableUpdateInfo = { version: found.version };
   refreshAllWindowMenus();
   if (!userInitiated) return; // background: just the menu marker
@@ -528,7 +580,7 @@ async function checkForUpdatesMac(userInitiated) {
 // the half-written ".part" file is removed on the next failure only.
 // UNVERIFIED on a Mac: net.fetch streaming + redirects from GitHub, Dock progress,
 // whether the saved .dmg gets the quarantine flag, and quit-after-openPath.
-async function downloadMacUpdate(found, parent) {
+async function downloadMacUpdate(found, parent, fromDialog = true) {
   if (macDownloadRunning) return;
   const dmgPath = found.asset ? macDownloadPath(app.getPath('downloads'), found.asset.name) : null;
   if (!dmgPath) {
@@ -538,6 +590,7 @@ async function downloadMacUpdate(found, parent) {
     return;
   }
   macDownloadRunning = true;
+  updates.downloading();
   const partPath = `${dmgPath}.part`;
   const target = parent && !parent.isDestroyed() ? parent : anyWindow();
   const setProgress = (value) => { if (target && !target.isDestroyed()) target.setProgressBar(value); };
@@ -555,7 +608,10 @@ async function downloadMacUpdate(found, parent) {
         if (done) break;
         received += value.length;
         if (!out.write(value)) await new Promise((resolve) => out.once('drain', resolve));
-        if (total) setProgress(received / total);
+        if (total) {
+          setProgress(received / total);
+          updates.progress((received / total) * 100);
+        }
       }
       await new Promise((resolve, reject) => { out.once('error', reject); out.end(resolve); });
     } catch (error) {
@@ -566,6 +622,7 @@ async function downloadMacUpdate(found, parent) {
   } catch (error) {
     setProgress(-1);
     macDownloadRunning = false;
+    updates.failed(error);
     fs.unlink(partPath).catch(() => {});
     const { response } = await showAppDialog(parent, macUpdateErrorDialog(error));
     if (response === 0) void shell.openExternal(found.releaseUrl);
@@ -573,15 +630,22 @@ async function downloadMacUpdate(found, parent) {
   }
   setProgress(-1);
   macDownloadRunning = false;
-  const { response } = await showAppDialog(parent, macUpdateDownloadedDialog({ version: found.version }));
-  if (response === 0) {
-    // Open the .dmg first, then quit through the normal path so unsaved-changes
-    // prompts still run (a Cancel there simply leaves the app open).
-    await shell.openPath(dmgPath);
-    app.quit();
-  } else if (response === 1) {
-    shell.showItemInFolder(dmgPath);
-  }
+  macUpdateDmgPath = dmgPath;
+  updates.downloaded();
+  if (fromDialog) await showMacUpdateReadyDialog(parent);
+}
+
+async function showMacUpdateReadyDialog(parent) {
+  const { response } = await showAppDialog(parent, macUpdateDownloadedDialog({ version: updates.get().version }));
+  if (response === 0) void openMacInstaller();
+  else if (response === 1) shell.showItemInFolder(macUpdateDmgPath);
+}
+
+// Open the .dmg first, then quit through the normal path so unsaved-changes
+// prompts still run (a Cancel there simply leaves the app open).
+async function openMacInstaller() {
+  await shell.openPath(macUpdateDmgPath);
+  app.quit();
 }
 
 function checkForUpdates(win) {
@@ -596,18 +660,32 @@ function checkForUpdates(win) {
     });
     return;
   }
+  // About may have it coming down, or ready, already.
+  const { status } = updates.get();
+  if (status === 'downloading') {
+    updateDownloadFromDialog = true;
+    showAppDialog(win, updateDownloadingDialog(updates.get()));
+    return;
+  }
   if (process.platform === 'darwin') {
-    void checkForUpdatesMac(true);
+    if (status === 'downloaded') void showMacUpdateReadyDialog(win);
+    else void checkForUpdatesMac(true);
+    return;
+  }
+  if (status === 'downloaded') {
+    showUpdateReadyDialog(updates.get());
     return;
   }
   wireAutoUpdater();
+  updates.checking();
   // The 'error' event handles user-facing messaging; swallow the rejection so
   // an unreachable feed never produces an unhandled promise rejection.
   autoUpdater.checkForUpdates().catch(() => {});
 }
 
+// The background check, and About's own: no dialogs, whatever the outcome.
 function checkForUpdatesInBackground() {
-  if (!app.isPackaged) return;
+  if (!updates.canCheck()) return;
   updateCheckIsUserInitiated = false;
   updateDialogParent = anyWindow();
   if (process.platform === 'darwin') {
@@ -615,8 +693,26 @@ function checkForUpdatesInBackground() {
     return;
   }
   wireAutoUpdater();
+  updates.checking();
   autoUpdater.checkForUpdates().catch(() => {});
 }
+
+// Help > About's update panel (src/app/modules/about).
+ipcMain.handle('mdzip:get-update-state', () => updates.get());
+ipcMain.handle('mdzip:update-action', (event, action) => {
+  const { status, kind } = updates.get();
+  if (action === 'check') {
+    checkForUpdatesInBackground();
+  } else if (action === 'download' && status === 'available') {
+    if (kind === 'portable') void shell.openExternal(PORTABLE_DOWNLOAD_URL);
+    else if (kind === 'homebrew') clipboard.writeText(HOMEBREW_UPGRADE_COMMAND);
+    else if (kind === 'mac') void downloadMacUpdate(macUpdateFound, BrowserWindow.fromWebContents(event.sender), false);
+    else startUpdateDownload(false);
+  } else if (action === 'install' && status === 'downloaded') {
+    if (kind === 'mac') void openMacInstaller();
+    else autoUpdater.quitAndInstall();
+  }
+});
 
 // Studio settings that the main process needs (studio#13 will grow this):
 // userData/settings.json, read once and written when a setting changes.
@@ -625,6 +721,32 @@ const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 function getSettings() {
   if (!studioSettings) studioSettings = loadSettings(settingsFile());
   return studioSettings;
+}
+
+// View > Appearance, and the editor's light/dark button: one choice for all of
+// Studio. themeSource sets the menus, title bar and every window's
+// prefers-color-scheme, which Studio's own styles follow; printing stays light.
+function applyColorScheme() {
+  nativeTheme.themeSource = getSettings().colorScheme;
+}
+app.on('ready', applyColorScheme);
+
+function setColorScheme(colorScheme) {
+  if (!isValidViewSetting('colorScheme', colorScheme) || getSettings().colorScheme === colorScheme) return;
+  studioSettings = { ...getSettings(), colorScheme };
+  try {
+    saveSettings(settingsFile(), studioSettings);
+  } catch (error) {
+    console.error('Could not save settings:', error);
+  }
+  applyColorScheme();
+  refreshAllWindowMenus();
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed()) continue;
+    win.webContents.executeJavaScript(
+      `window.dispatchEvent(new CustomEvent('mdzip-studio:color-scheme', { detail: ${JSON.stringify(colorScheme)} }))`
+    ).catch(() => {});
+  }
 }
 
 // Videos outside a .mdz (lib/outside-media.js): the player streams one the
@@ -701,8 +823,8 @@ app.on('ready', () => {
 
 // The editor's color scheme and page width choices: each window reads them
 // synchronously as it starts (preload), so its editor is created with them,
-// and saves a new choice here. Windows already open keep their own until
-// they're next opened.
+// and saves a new choice here. A color scheme changes every window; for the
+// rest, windows already open keep their own until they're next opened.
 ipcMain.on('mdzip:get-view-settings', (event) => {
   event.returnValue = viewSettingsOf(getSettings());
 });
@@ -717,6 +839,10 @@ ipcMain.on('mdzip:is-portable', (event) => {
 });
 ipcMain.on('mdzip:set-view-setting', (_event, payload) => {
   const { key, value } = payload ?? {};
+  if (key === 'colorScheme') {
+    setColorScheme(value);
+    return;
+  }
   if (!isValidViewSetting(key, value) || getSettings()[key] === value) return;
   studioSettings = { ...getSettings(), [key]: value };
   try {
@@ -1287,8 +1413,9 @@ ipcMain.handle('mdzip:open-document', async (event) => {
     title: 'Open Document',
     properties: ['openFile'],
     filters: [
-      { name: 'MDZip Documents', extensions: ['mdz', ...MARKDOWN_EXTENSIONS] },
+      { name: 'MDZip Documents', extensions: ['mdz', ...MARKDOWN_EXTENSIONS, ...MERMAID_EXTENSIONS] },
       { name: 'Markdown Files', extensions: [...MARKDOWN_EXTENSIONS] },
+      { name: 'Mermaid Files', extensions: [...MERMAID_EXTENSIONS] },
       { name: 'Studio JSON Drafts', extensions: ['json'] },
       { name: 'All Files', extensions: ['*'] },
     ],
@@ -1513,9 +1640,10 @@ ipcMain.handle('mdzip:save-document', async (event, payload) => {
   }
 
   const format = /\.mdz$/i.test(filePath) ? 'mdz' : 'markdown';
+  // markdownBytes: a .mmd saved as a Markdown file, its diagram in a block.
   const selectedBytes = format === 'mdz' && payload.mdzBytes
     ? payload.mdzBytes
-    : payload.bytes;
+    : payload.markdownBytes && isMarkdownFile(filePath) ? payload.markdownBytes : payload.bytes;
   const bytes = Buffer.from(selectedBytes);
 
   await fs.writeFile(filePath, bytes);
@@ -3321,6 +3449,7 @@ function menuHandlersFor(win) {
     toggleLineNumbers: () => dispatchAppEvent(win, 'mdzip-studio:toggle-line-numbers'),
     toggleRemoteImages: () => toggleRemoteImages(),
     toggleTrustFolder: () => toggleTrustFolder(win),
+    setColorScheme: (colorScheme) => setColorScheme(colorScheme),
     toggleOutlineSide: () => toggleOutlineSide(),
     toggleDocumentStyles: () => toggleDocumentStyles(),
     toggleDevTools: () => win?.webContents.toggleDevTools(),
@@ -3359,6 +3488,7 @@ function refreshWindowMenu(win) {
     folderTrust: folderTrustFor(win),
     outlineLeft: getSettings().outlinePosition === 'left',
     documentStyles: getSettings().documentStyles !== false,
+    colorScheme: getSettings().colorScheme,
   });
   win.setMenu(Menu.buildFromTemplate(template));
 }
@@ -3409,6 +3539,7 @@ function applyDarwinMenu(win) {
       folderTrust: folderTrustFor(target),
       outlineLeft: getSettings().outlinePosition === 'left',
       documentStyles: getSettings().documentStyles !== false,
+      colorScheme: getSettings().colorScheme,
     });
   }
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -3435,7 +3566,8 @@ if (process.platform === 'darwin') {
   });
 }
 
-// Swap the window/taskbar icon when the OS theme changes (each BrowserWindow is
+// Swap the window/taskbar icon when the theme changes, the system's or the one
+// chosen in View > Appearance (each BrowserWindow is
 // created with the correct one for the current theme). Windows-only: it's the
 // only platform with per-theme .ico variants, and `setIcon` with the PNG the
 // other platforms use would just be a no-op reassignment.
