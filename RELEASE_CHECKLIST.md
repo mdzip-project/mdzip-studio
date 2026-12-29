@@ -172,16 +172,6 @@ smoke test.
 
 - **Chocolatey** — automatic: publishing the release runs
   `.github/workflows/chocolatey.yml`.
-  - **Next release only:** the package no longer depends on
-    `dotnet-10.0-desktopruntime`
-    ([#37](https://github.com/mdzip-project/mdzip-studio/issues/37)). After
-    publishing, check that Chocolatey's automated verifier passed the new
-    version (its page on community.chocolatey.org), and run
-    `packaging\chocolatey\test-in-sandbox.ps1` (no runtime) and
-    `test-in-sandbox.ps1 -RuntimePresent`. On a machine with the previous
-    version from Chocolatey, run `choco upgrade mdzip-studio -y`: it should
-    upgrade without touching the `dotnet-10.0-desktopruntime` package
-    already there. Then close #37 and delete this line.
 - **WinGet** — automatic: publishing the release runs
   `.github/workflows/winget.yml`, which opens the winget-pkgs pull request (or
   skips if one exists). A release that changes the installer's switches,
