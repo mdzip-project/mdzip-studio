@@ -191,6 +191,8 @@ function buildMenuTemplate({ documentOpen, isDev, platform, handlers, updateAvai
         { type: 'separator' },
         { label: 'Known Issues', click: handlers.showKnownIssues },
         { label: 'Change Log', click: handlers.showChangelog },
+        { type: 'separator' },
+        { label: 'Report a Problem...', click: handlers.reportProblem },
         // On macOS, About and Check for Updates live in the app menu.
         ...(isMac
           ? []

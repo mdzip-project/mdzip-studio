@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Help → About** says whether a newer Studio is out and what's new in it, including any versions you skipped. **Download update** gets it while you work, then **Restart and install** installs it.
 - The start screen previews your recent files: point at one, or move to it with the keyboard, and its first page shows beside the list, with its pictures and diagrams. Nothing opens or changes, and pictures from the web aren't loaded. **View → Preview Recent Files** turns it off.
 - When you aren't pointing at a recent file, that side of the start screen has something useful: a welcome the first time you use Studio, with a sample document to try; what's new after an update; and otherwise a tip.
+- **Help → Report a Problem…** opens a new report on Studio's GitHub page, with your Studio version and operating system filled in. It says first that you'll need a GitHub account and that reports are public.
 - **View → Appearance** makes all of Studio light or dark, or follows the system: menus, dialogs, help and every open window. The editor's light/dark button is now the same choice; it used to change only that window's document. Printing and PDFs stay light.
 
 ### Changed

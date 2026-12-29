@@ -89,6 +89,7 @@ const { createUpdateState, markdownNotes, releaseNotesOf } = require('./lib/upda
 const { portableDirFor } = require('./lib/portable');
 const { buildMenuTemplate, buildPreviewMenuTemplate, buildDockMenuTemplate } = require('./lib/menu');
 const { isRecentFile, readRecentPreview } = require('./lib/recent-preview');
+const { reportProblemDialog, reportProblemUrl, systemName } = require('./lib/report-problem');
 const { allowImageRequest, isValidViewSetting, loadSettings, saveSettings, viewSettingsOf } = require('./lib/remote-images');
 const { fetchWebImage } = require('./lib/web-image-fetch');
 
@@ -286,6 +287,20 @@ function emptyWindow() {
 function showAppDialog(win, options) {
   if (win && !win.isDestroyed()) return dialog.showMessageBox(win, options);
   return dialog.showMessageBox(options);
+}
+
+// Help → Report a Problem…
+async function reportProblem(win) {
+  const { response } = await showAppDialog(win, reportProblemDialog());
+  if (response !== 0) return;
+  const system = systemName({
+    platform: process.platform,
+    version: process.getSystemVersion(),
+    release: os.release(),
+    arch: process.arch,
+    osRelease: process.platform === 'linux' ? await fs.readFile('/etc/os-release', 'utf8').catch(() => '') : '',
+  });
+  await shell.openExternal(reportProblemUrl({ studioVersion: app.getVersion(), portable: isPortable, system }));
 }
 
 // --- External-change detection ----------------------------------------------
@@ -3492,6 +3507,7 @@ function menuHandlersFor(win) {
     showHelp: () => openHelpWindow({ doc: 'studio-help' }),
     showKnownIssues: () => dispatchOrOpenWindow(win, 'mdzip-studio:show-known-issues'),
     showChangelog: () => dispatchOrOpenWindow(win, 'mdzip-studio:show-changelog'),
+    reportProblem: () => void reportProblem(win),
     checkForUpdates: () => checkForUpdates(win),
     showAbout: () => dispatchOrOpenWindow(win, 'mdzip-studio:show-about'),
     exportDraft: () => dispatchAppEvent(win, 'mdzip-studio:export-draft'),
