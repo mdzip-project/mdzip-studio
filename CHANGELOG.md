@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The edit pane is plainer: a light gray page (dark gray in dark mode), with formatting shown by weight and shades of gray instead of color.
 - **Clear**, above the recent files on the start screen, asks before it empties the list.
 - File Explorer previews no longer need .NET, so installing Studio for all users with Windows Explorer integration no longer downloads and installs the .NET 10 Desktop Runtime. On a PC without it, that took 10 to 15 minutes; now the whole install takes about 20 seconds. The preview is a single native file, and it shows documents with the same reading view as Studio. Updating keeps your previews and moves them to the new one. The .NET 10 Desktop Runtime stays installed if you have it; Studio no longer uses it, so you can remove it in **Settings → Apps** if nothing else needs it.
 - The installer shows MDZip's own picture beside its first and last pages.

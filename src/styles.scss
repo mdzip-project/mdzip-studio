@@ -61,6 +61,49 @@ button {
   padding: 16px 20px 24px !important;
 }
 
+/* The edit pane is plain: a gray page, and formatting told apart by weight and
+   shades of gray, not color. (--mdzip-syntax-* need @mdzip/editor with
+   syntax color variables; before that the text keeps the editor's colors.) */
+.mdzip-root .edit-pane {
+  --edit-text: #262626;
+  --edit-strong: #000000;
+  --edit-soft: #666666;
+  --edit-selection: rgba(0, 0, 0, 0.14);
+  --mdzip-editor-background-color: #f2f2f2;
+  --mdzip-line-number-foreground-color: #5c5c5c;
+
+  @media (prefers-color-scheme: dark) {
+    --edit-text: #cccccc;
+    --edit-strong: #ffffff;
+    --edit-soft: #999999;
+    --edit-selection: rgba(255, 255, 255, 0.18);
+    --mdzip-editor-background-color: #2a2a2a;
+    --mdzip-line-number-foreground-color: #a6a6a6;
+  }
+
+  color: var(--edit-text);
+  --mdzip-editor-foreground-color: var(--edit-text);
+  --mdzip-editor-cursor-color: var(--edit-strong);
+  --mdzip-muted-foreground-color: var(--edit-soft);
+  --mdzip-hover-background-color: var(--edit-selection);
+  --mdzip-selection-background-color: var(--edit-selection);
+  --mdzip-syntax-heading-color: var(--edit-strong);
+  --mdzip-syntax-strong-color: var(--edit-strong);
+  --mdzip-syntax-emphasis-color: var(--edit-strong);
+  --mdzip-syntax-mark-color: var(--edit-soft);
+  --mdzip-syntax-strikethrough-color: var(--edit-soft);
+  --mdzip-syntax-link-color: var(--edit-text);
+  --mdzip-syntax-url-color: var(--edit-soft);
+  --mdzip-syntax-code-color: var(--edit-text);
+  --mdzip-syntax-quote-color: var(--edit-soft);
+  --mdzip-syntax-rule-color: var(--edit-soft);
+  --mdzip-syntax-atom-color: var(--edit-text);
+  --mdzip-syntax-json-property-color: var(--edit-strong);
+  --mdzip-syntax-json-string-color: var(--edit-text);
+  --mdzip-syntax-json-number-color: var(--edit-text);
+  --mdzip-syntax-json-atom-color: var(--edit-text);
+}
+
 /* Studio table polish. The editor default uses max-content tables with a wide
    last column, which can push ordinary Markdown tables into horizontal scroll.
    Keep tables full-width and let the lead prose column wrap; column alignment
