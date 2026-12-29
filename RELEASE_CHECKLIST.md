@@ -184,10 +184,9 @@ smoke test.
     already there. Then close #37 and delete this line.
 - **WinGet** — automatic: publishing the release runs
   `.github/workflows/winget.yml`, which opens the winget-pkgs pull request (or
-  skips if one exists). **Except** a release that changes the installer's
-  switches, scopes or .NET dependency: run
-  `gh variable set WINGET_AUTO --body false` before publishing and submit by
-  hand. See "Which releases need a WinGet update" in
+  skips if one exists). A release that changes the installer's switches,
+  scopes or dependencies needs its own `winget/MDZip.Studio/<version>/`
+  before it's tagged. See "Which releases need a WinGet update" in
   [winget-todo.md](winget-todo.md).
 
 ## 6. Auto-updates

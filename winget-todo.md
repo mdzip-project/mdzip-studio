@@ -98,25 +98,35 @@ For later releases, copy the folder, bump `PackageVersion` / `InstallerUrl` /
 ## Which releases need a WinGet update
 
 **Every release, automatically.** Publishing a release runs
-`.github/workflows/winget.yml`. It uses Komac (via WinGet Releaser) to take the
-version already in winget-pkgs, swap in the new installer URL, hash and release
-notes for both installers, and open the pull request from the `kylemwhite`
-fork. It needs the `WINGET_TOKEN` secret (a classic PAT on `kylemwhite` with
-`public_repo` and `workflow`) and skips itself without one. It also skips a
-version that's already in winget-pkgs or has an open pull request: a community
-maintainer (`pl4nty`) runs an updater that submitted 1.6.1, 1.7.0 and 1.9.0
-within a day. After a release, check the run's summary for the pull request
-link.
+`.github/workflows/winget.yml`. `scripts/winget-manifests.mjs` takes our own
+last manifests from `winget/MDZip.Studio/`, changes the version, URLs,
+checksum, date and release notes (from `CHANGELOG.md`, without the Mac-only
+and Linux-only lines), and opens the pull request from the `kylemwhite` fork.
+It refuses manifests without both scopes. It needs the `WINGET_TOKEN` secret (a
+classic PAT on `kylemwhite` with `public_repo` and `workflow`) and skips itself
+without one. It also skips a version that's already in winget-pkgs or has an
+open pull request: a community maintainer (`pl4nty`) runs an updater that
+submitted 1.6.1, 1.7.0 and 1.9.0 within a day. After a release, check the run's
+summary for the pull request link.
 
-- **Releases that change the installer** (its switches, scopes,
-  dependencies, or what it installs) must not go through the workflow,
-  since Komac keeps the previous version's switches and dependency. Before
-  publishing one, run `gh variable set WINGET_AUTO --body false`; author and
-  submit the manifests by hand as above; then `gh variable delete WINGET_AUTO`.
+Komac made the manifests for 1.9.1 and 1.10.0. It rebuilds the installer
+entries from the `.exe`, which dropped both scopes and their switches, so
+`--scope machine` found no installer.
+
+- **Releases that change the installer** (its switches, scopes or
+  dependencies): copy the newest folder in `winget/MDZip.Studio/` to the new
+  version, edit it, and commit it before tagging. The workflow uses that
+  folder as written, filling in only the checksum and date.
+- **To submit one by hand instead**, run
+  `gh variable set WINGET_AUTO --body false` before publishing, and
+  `gh variable delete WINGET_AUTO` afterwards.
+- **Try it without submitting:**
+  `gh workflow run winget.yml -f tag=v1.11.0 -f dry_run=true`.
 - **Rerun or catch up** a release with Actions → Publish to WinGet → Run
   workflow, giving the tag (`v1.9.1`).
-- **`winget/MDZip.Studio/`** in this repo holds the hand-made submissions
-  (through 1.9.0, then 1.11.0, the first without .NET). The workflow doesn't add to it; winget-pkgs is the record.
+- **`winget/MDZip.Studio/`** in this repo holds the hand-made manifests
+  (through 1.9.0, then 1.11.0). The newest is what the workflow starts from.
+  The workflow doesn't add to it; winget-pkgs is the record.
 
 A lagging WinGet version is harmless: installed copies check the published
 GitHub release (`electron-updater`), however they were installed, so it only
@@ -130,22 +140,8 @@ the latest.
 - **No dependencies since 1.11.0.** The File Explorer preview is one native
   DLL that needs only Windows and the WebView2 runtime. Up to 1.10 the
   machine-scope installer declared `Microsoft.DotNet.DesktopRuntime.10`, so
-  winget installed .NET first; 1.11.0's manifests drop it, which is why that
-  release goes out by hand.
+  winget installed .NET first; 1.11.0's manifests drop it.
 
-## 1.11.0, by hand
-
-`winget/MDZip.Studio/1.11.0/` is written, with placeholders for what the
-release decides:
-
-1. Before publishing the release: `gh variable set WINGET_AUTO --body false`.
-2. After publishing: replace `REPLACE-WITH-SHA256-OF-MDZip-Studio-Setup-1.11.0.exe`
-   (both installers) with the published installer's SHA256, and
-   `REPLACE-WITH-RELEASE-DATE` with its date (`yyyy-mm-dd`). If the version
-   isn't 1.11.0, rename the folder and change the version and URLs.
-3. `winget validate --manifest winget/MDZip.Studio/1.11.0`, then
-   `wingetcreate submit --prtitle "MDZip.Studio version 1.11.0" winget/MDZip.Studio/1.11.0`.
-4. `gh variable delete WINGET_AUTO`.
 - The bundled CLI inside Studio is **not** winget-managed — it tracks Studio's
   version; headless users wanting independent CLI updates install `MDZip.Cli`.
 - Unsigned installer → users may see SmartScreen until reputation builds
