@@ -1,0 +1,71 @@
+@switch (kind()) {
+  @case ('welcome') {
+    <section class="start-panel" aria-labelledby="start-panel-title">
+      <div class="start-panel-heading">
+        <h3 id="start-panel-title">Welcome to MDZip Studio</h3>
+        <button type="button" class="start-panel-close" title="Close" aria-label="Close the welcome" (click)="close()"><ng-icon name="lucideX" size="14" /></button>
+      </div>
+      <p>An .mdz is a Markdown document with its pictures inside, in one file you can send anywhere.</p>
+      <ul class="start-panel-items">
+        <li>
+          <ng-icon name="lucideBookOpen" size="18" aria-hidden="true" />
+          <div><button type="button" class="start-panel-link" (click)="openSample.emit()">Open the sample document</button><span>See what one can hold, and try things out</span></div>
+        </li>
+        @if (desktop) {
+          <li>
+            <ng-icon name="lucideFileInput" size="18" aria-hidden="true" />
+            <div><button type="button" class="start-panel-link" (click)="importDocument.emit()">Import a Word document</button><span>Or a PDF, a presentation or a web page</span></div>
+          </li>
+          <li>
+            <ng-icon name="lucideSettings" size="18" aria-hidden="true" />
+            <div><button type="button" class="start-panel-link" (click)="systemIntegration.emit()">Fit Studio into your computer</button><span>File previews, opening .md files, helper programs</span></div>
+          </li>
+        }
+        <li>
+          <ng-icon name="lucideCircleHelp" size="18" aria-hidden="true" />
+          <div><button type="button" class="start-panel-link" (click)="help.emit({ page: 'getting-started.md', anchor: null })">Read Getting Started</button><span>The basics, in a few minutes</span></div>
+        </li>
+      </ul>
+    </section>
+  }
+  @case ('whats-new') {
+    <section class="start-panel" aria-labelledby="start-panel-title">
+      <div class="start-panel-heading">
+        <h3 id="start-panel-title">What’s new in {{ whatsNewVersion }}</h3>
+        <button type="button" class="start-panel-close" title="Close" aria-label="Close what's new" (click)="close()"><ng-icon name="lucideX" size="14" /></button>
+      </div>
+      <ul class="start-panel-items">
+        @for (highlight of highlights; track highlight.title) {
+          <li>
+            <ng-icon name="lucideSparkles" size="18" aria-hidden="true" />
+            <div>
+              <strong>{{ highlight.title }}</strong>
+              <span>{{ highlight.text }}
+                @if (highlight.help; as link) {
+                  <button type="button" class="start-panel-link" [attr.aria-label]="'Learn more: ' + highlight.title" (click)="help.emit(link)">Learn more</button>
+                }
+              </span>
+            </div>
+          </li>
+        }
+      </ul>
+      <button type="button" class="start-panel-link" (click)="changelog.emit()">See all changes</button>
+    </section>
+  }
+  @default {
+    <section class="start-panel" aria-labelledby="start-panel-title">
+      <span class="start-panel-label"><ng-icon name="lucideLightbulb" size="14" aria-hidden="true" />Tip</span>
+      <div aria-live="polite">
+        <h3 id="start-panel-title">{{ tip().title }}</h3>
+        <p>{{ tip().text }}</p>
+      </div>
+      <div class="start-panel-actions">
+        @if (tip().help; as link) {
+          <button type="button" class="start-panel-link" (click)="help.emit(link)">Learn more</button>
+        }
+        <button type="button" class="start-panel-link" (click)="nextTip()">Next tip</button>
+      </div>
+      <p class="start-panel-drop">Drop a document here to open it</p>
+    </section>
+  }
+}

@@ -16,6 +16,9 @@ applies to the release as a whole.
   today's date (e.g. `## [1.3.22] - 2026-09-09`), add a fresh empty
   `[Unreleased]` section above it, and update the compare links at the bottom.
   Commit this.
+- Update the start screen's **What's new** (`WHATS_NEW` in
+  `src/app/modules/welcome/start-panel-content.ts`) for a minor release: its
+  version and three or four highlights. It shows only when the versions match.
 - Sanity-check `package.json` metadata (`description`, `author`, `build.publish`).
 
 ## 2. Bump the version and tag

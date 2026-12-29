@@ -3,7 +3,7 @@
 // own read-only preview. It's only to look at, so it's inert: no links, no
 // scrolling, no focus. Nothing is fetched from the web for it, since pointing
 // at a file isn't opening it.
-import { ChangeDetectionStrategy, Component, ElementRef, NgZone, OnDestroy, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, NgZone, OnDestroy, effect, inject, input, signal, untracked } from '@angular/core';
 import type { MdzipColorSchemePreference, MdzipMarkdownRenderExtension } from '@mdzip/editor';
 import { MdzipWorkspaceComponent } from '@mdzip/editor-ng';
 import { mermaidFileAsMarkdown } from '../../mermaid-document';
@@ -31,6 +31,9 @@ export const PREVIEW_DELAY_MS = 250;
 // Short, so passing between two tiles doesn't empty the column.
 export const CLEAR_DELAY_MS = 200;
 const KEPT_PREVIEWS = 5;
+// The start screen's breakpoint (app.component.scss): narrower, the recent
+// files take the whole width.
+const TWO_COLUMNS = '(min-width: 900px)';
 const RELATIVE_SOURCE = 'mdzip-preview-src';
 
 const isRelative = (source: string) => !!source && !/^(?:[a-z][a-z0-9+.-]*:|[\\/])/i.test(source);
@@ -83,10 +86,12 @@ export function preparePreviewHtml(html: string, markdown: boolean): string {
       </div>
     } @else if (note()) {
       <p class="recent-preview-note">{{ note() }}</p>
+    } @else {
+      <ng-content />
     }
   `,
   styles: `
-    :host { display: block; min-width: 0; min-height: 0; }
+    :host { display: block; min-width: 0; min-height: 0; overflow-y: auto; }
     .recent-preview-page {
       height: 100%;
       overflow: hidden;
@@ -97,8 +102,6 @@ export function preparePreviewHtml(html: string, markdown: boolean): string {
     /* It doesn't scroll, so no scrollbar. */
     .recent-preview-page ::ng-deep .preview-pane { overflow: hidden !important; }
     .recent-preview-note { margin: 0; padding: 24px; text-align: center; color: #68717d; }
-    /* With no room for a second column the tiles take the whole width. */
-    @media (max-width: 899px) { :host { display: none; } }
     @media (prefers-color-scheme: dark) {
       .recent-preview-page { border-color: #3c3c3c; background: #1e1e1e; }
       .recent-preview-note { color: #9aa0a6; }
@@ -118,7 +121,6 @@ export class RecentPreviewComponent implements OnDestroy {
   readonly frontMatter = { enabled: false };
 
   private readonly zone = inject(NgZone);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly bridge = window.mdzipStudio?.recentPreview;
   private readonly kept = new Map<string, PreviewDocument>();
   private imageUrls: string[] = [];
@@ -163,7 +165,7 @@ export class RecentPreviewComponent implements OnDestroy {
   }
 
   private async load(path: string, run: number): Promise<void> {
-    if (!this.bridge || getComputedStyle(this.host.nativeElement).display === 'none') return;
+    if (!this.bridge || window.matchMedia?.(TWO_COLUMNS).matches === false) return;
     const kept = this.kept.get(path);
     const result = await this.bridge.read(path, kept?.stamp ?? null).catch((): RecentPreviewResult => ({ error: 'unreadable' }));
     if (run !== this.run) return;

@@ -1,0 +1,92 @@
+:host { display: block; }
+
+.start-panel {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  max-width: 480px;
+  color: #20242a;
+}
+
+.start-panel h3 { margin: 0; font-size: 18px; font-weight: 600; }
+.start-panel p { margin: 0; color: #68717d; line-height: 1.5; }
+.start-panel h3 + p { margin-top: 6px; }
+
+.start-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.start-panel-close {
+  display: flex;
+  padding: 4px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: #68717d;
+  cursor: pointer;
+}
+
+.start-panel-close:hover { background: #e4e7eb; color: #1a1a1a; }
+
+.start-panel-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #4c5663;
+}
+
+.start-panel-items {
+  display: grid;
+  gap: 14px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+
+  li { display: flex; gap: 12px; }
+  ng-icon { flex-shrink: 0; margin-top: 1px; color: #68717d; }
+  div { display: grid; justify-items: start; gap: 2px; }
+  strong { font-weight: 600; }
+  span { color: #68717d; line-height: 1.45; }
+}
+
+.start-panel-link {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: #0b62c4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.start-panel-link:hover { text-decoration: underline; }
+
+.start-panel-actions { display: flex; gap: 20px; }
+
+.start-panel .start-panel-drop {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 20px;
+  padding: 24px;
+  border: 1px dashed #b4bcc6;
+  border-radius: 7px;
+  text-align: center;
+}
+
+@media (prefers-color-scheme: dark) {
+  .start-panel { color: #e6e8eb; }
+  .start-panel p,
+  .start-panel-items span,
+  .start-panel-items ng-icon,
+  .start-panel-close,
+  .start-panel-label { color: #9aa0a6; }
+  .start-panel-close:hover { background: #3c4047; color: #f3f3f3; }
+  .start-panel-link { color: #6cb0f5; }
+  .start-panel .start-panel-drop { border-color: #555a62; }
+}

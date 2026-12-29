@@ -4,6 +4,7 @@ import { Decoration, EditorView, MatchDecorator, ViewPlugin, type DecorationSet,
 import { APP_VERSION } from './app-version';
 import { UpdatePanelComponent, type UpdatesBridge } from './modules/about/update-panel.component';
 import { HelpDialogComponent } from './modules/help/help-dialog.component';
+import { StartPanelComponent } from './modules/welcome/start-panel.component';
 import { RecentPreviewComponent, type RecentPreviewBridge } from './modules/welcome/recent-preview.component';
 import { readHelpContents } from './modules/help/help-contents';
 import { HELP_DOCUMENTS, HelpDocumentKind, helpReaderSource, loadHelpDocument } from './modules/help/help-documents';
@@ -128,6 +129,8 @@ const PRINT_STALL_MS = 60000;
 // Marks a preview container once its copy listener is bound, so a re-mount
 // (same node reused across renders) doesn't stack duplicate listeners.
 const COPY_IMAGES_BOUND_ATTR = 'data-mdzip-copy-bound';
+// The start screen's sample document (edit it in Studio).
+const SAMPLE_DOCUMENT = { url: 'assets/samples/welcome.mdz', name: 'Welcome to MDZip.mdz' };
 type TemplateFileKind = 'agents' | 'readme' | 'word';
 // Insert AGENTS.md / README.md (issue #12) — same fixed, bundled-asset templates
 // as mdzip-vscode's `mdzip.addAgentsGuide` (mdzTemplates.ts), reused here for
@@ -503,6 +506,7 @@ interface ArchiveTreeData {
     ReaderStripComponent,
     HelpDialogComponent,
     RecentPreviewComponent,
+    StartPanelComponent,
     UpdatePanelComponent,
     TreeModule,
     MdzipWorkspaceComponent,
@@ -684,7 +688,7 @@ interface ArchiveTreeData {
         }
         <section class="content">
           @if (!currentArchive()) {
-            <div class="empty-state" [class.with-preview]="recentPreviewsOn() && recentFiles().length > 0">
+            <div class="empty-state">
               <div class="empty-main">
               <h2>Create or open a document</h2>
               <p>Write, add images, and save everything together in one portable file.</p>
@@ -738,9 +742,16 @@ interface ArchiveTreeData {
                 </div>
               }
               </div>
-              @if (recentPreviewsOn() && recentFiles().length > 0) {
-                <app-recent-preview class="empty-preview" [path]="previewedRecent()" [colorScheme]="initialColorScheme()" [markdownExtensions]="recentPreviewExtensions" />
-              }
+              <app-recent-preview class="empty-side" [path]="previewedRecent()" [colorScheme]="initialColorScheme()" [markdownExtensions]="recentPreviewExtensions">
+                <app-start-panel
+                  [hasRecents]="recentFiles().length > 0"
+                  (openSample)="openSampleDocument()"
+                  (importDocument)="importDialog?.start()"
+                  (systemIntegration)="openSystemIntegration(null)"
+                  (changelog)="openHelpDocument('changelog')"
+                  (help)="showStudioHelp($event.page, $event.anchor)"
+                />
+              </app-recent-preview>
             </div>
           }
 
@@ -1293,6 +1304,7 @@ export class AppComponent implements OnDestroy {
   readonly hoveredRecent = signal<string | null>(null);
   readonly focusedRecent = signal<string | null>(null);
   readonly previewedRecent = computed(() => {
+    if (!this.recentPreviewsOn()) return null;
     const listed = (path: string | null) => (path && this.recentFiles().includes(path) ? path : null);
     return listed(this.hoveredRecent()) ?? listed(this.focusedRecent());
   });
@@ -2759,8 +2771,11 @@ export class AppComponent implements OnDestroy {
   readonly needsSave = computed(() => !this.readerView() && (
     this.isDirty()
     || this.headingAutoInserted()
-    || (this.isDesktopShell() && !!this.currentArchive() && !this.hasFileOnDisk())
+    || (this.isDesktopShell() && !!this.currentArchive() && !this.hasFileOnDisk() && !this.untouchedSample())
   ));
+  // The open document is the welcome's sample: until you change it (isDirty),
+  // there's nothing of yours to save.
+  private readonly untouchedSample = signal(false);
 
   // The status bar's links after Extract…. Each says what happened, so a
   // click is never silent (the links go once the message changes).
@@ -2844,6 +2859,7 @@ export class AppComponent implements OnDestroy {
     this.latestWorkspaceSnapshot.set(null);
     this.documentStats.set(null);
     this.headingAutoInserted.set(false);
+    this.untouchedSample.set(false);
     // The editor is torn down with the document, so it won't emit dirtyChanged;
     // clear the flag here.
     this.markClean();
@@ -2982,6 +2998,22 @@ export class AppComponent implements OnDestroy {
       this.confirmDiscardIfUnsaved(() => void this.openDroppedFile(file));
     });
   };
+
+  // The welcome's sample: a copy with no file behind it, so Save asks where to
+  // keep it, and it stays out of Recent.
+  async openSampleDocument(): Promise<void> {
+    this.isLoading.set(true);
+    await this.yieldForPaint();
+    try {
+      const response = await fetch(SAMPLE_DOCUMENT.url);
+      if (!response.ok) throw new Error(String(response.status));
+      await this.openDocumentBytes(new Uint8Array(await response.arrayBuffer()), SAMPLE_DOCUMENT.name, undefined, false, false);
+      this.untouchedSample.set(true);
+    } catch {
+      this.isLoading.set(false);
+      this.statusMessage.set('Could not open the sample document');
+    }
+  }
 
   private async openDroppedFile(file: File): Promise<void> {
     this.isLoading.set(true);
@@ -3494,6 +3526,7 @@ export class AppComponent implements OnDestroy {
     this.latestWorkspaceSnapshot.set(null);
     this.documentStats.set(null);
     this.headingAutoInserted.set(false);
+    this.untouchedSample.set(false);
 
     // A markdown document is plain text the editor accepts empty. An .mdz is a
     // zip container, so it needs valid archive bytes — feeding empty bytes makes
@@ -3708,6 +3741,7 @@ export class AppComponent implements OnDestroy {
     this.latestWorkspaceSnapshot.set(null);
     this.documentStats.set(null);
     this.headingAutoInserted.set(false);
+    this.untouchedSample.set(false);
     // Clear any dirty state carried over from a previously open document; the
     // freshly loaded one is clean until the editor reports otherwise.
     this.markClean();

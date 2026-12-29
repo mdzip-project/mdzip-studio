@@ -11,6 +11,7 @@ import { assignMdzipHeadingIds, collectMdzipHeadingIds, tokenizeMdzipMarkdown } 
 import { HELP_PAGES } from '../../src/app/modules/help/help-pages';
 import { readHelpContents } from '../../src/app/modules/help/help-contents';
 import { HELP_SECTIONS } from '../../src/app/modules/system-integration/help-sections';
+import { TIPS, WHATS_NEW } from '../../src/app/modules/welcome/start-panel-content';
 
 const HELP = path.join(__dirname, '..', '..', 'src', 'assets', 'help', 'mdzip-studio-help.mdz');
 
@@ -47,6 +48,20 @@ describe('Studio help', () => {
     const ids = await headingIds(await openHelp(), 'system-integration.md');
     const missing = Object.entries(HELP_SECTIONS).filter(([, anchor]) => !ids.includes(anchor));
     expect(missing).toEqual([]);
+  });
+
+  it("has a heading for every link in the start screen's tips and What's new", async () => {
+    const archive = await openHelp();
+    const missing = [];
+    for (const { title, help } of [...TIPS, ...WHATS_NEW.highlights]) {
+      if (help && !(archive.hasEntry(help.page) && (await headingIds(archive, help.page)).includes(help.anchor))) missing.push(title);
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it('has a valid sample document for the welcome', async () => {
+    const sample = await MdzArchiveCore.open(new Uint8Array(fs.readFileSync(path.join(HELP, '..', '..', 'samples', 'welcome.mdz'))));
+    expect((await sample.validate()).isValid).toBe(true);
   });
 
   it('links between pages only to files and headings that are there', async () => {
