@@ -55,7 +55,7 @@ export const WHATS_NEW: { version: string; highlights: readonly Highlight[] } = 
     {
       title: 'Light or dark, everywhere',
       text: 'View → Appearance changes all of Studio, or follows your computer.',
-      help: { page: 'getting-started.md', anchor: 'source-preview-and-split' },
+      help: { page: 'getting-started.md', anchor: 'edit-split-and-view' },
     },
   ],
 };
