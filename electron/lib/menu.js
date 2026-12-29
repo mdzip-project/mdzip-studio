@@ -36,7 +36,7 @@ function recentLabel(filePath, platform = process.platform) {
 // state that decides shape (documentOpen/isDev/platform) plus a bag of click
 // handlers, and returns a plain template array — no Menu/BrowserWindow/app
 // references, so it's unit-testable without a running main process.
-function buildMenuTemplate({ documentOpen, isDev, platform, handlers, updateAvailableVersion = null, recentFiles = [], remoteImages = true, folderTrust = null, outlineLeft = false, documentStyles = true, colorScheme = 'system' }) {
+function buildMenuTemplate({ documentOpen, isDev, platform, handlers, updateAvailableVersion = null, recentFiles = [], remoteImages = true, folderTrust = null, outlineLeft = false, documentStyles = true, recentPreviews = true, colorScheme = 'system' }) {
   // Electron's native Windows menu doesn't expose a styleable disabled state, so
   // the document-only items would look enabled until hovered. Instead of greying
   // them out, omit them entirely when no document is open — unambiguous, and they
@@ -168,6 +168,13 @@ function buildMenuTemplate({ documentOpen, isDev, platform, handlers, updateAvai
           checked: documentStyles,
           click: handlers.toggleDocumentStyles,
         },
+        // The start screen shows the recent file you point at.
+        {
+          label: 'Preview Recent Files',
+          type: 'checkbox',
+          checked: recentPreviews,
+          click: handlers.toggleRecentPreviews,
+        },
         { type: 'separator' },
         {
           label: 'Toggle DevTools',
@@ -184,6 +191,8 @@ function buildMenuTemplate({ documentOpen, isDev, platform, handlers, updateAvai
         { type: 'separator' },
         { label: 'Known Issues', click: handlers.showKnownIssues },
         { label: 'Change Log', click: handlers.showChangelog },
+        { type: 'separator' },
+        { label: 'Report a Problem...', click: handlers.reportProblem },
         // On macOS, About and Check for Updates live in the app menu.
         ...(isMac
           ? []

@@ -373,6 +373,61 @@ p {
   overflow-y: auto;
 }
 
+/* Beside the recent files: the one being pointed at, or the start panel. */
+.empty-main {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+}
+
+.empty-side {
+  width: 100%;
+  max-width: 820px;
+}
+
+@media (min-width: 900px) {
+  .empty-state {
+    grid-template-columns: minmax(0, 460px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-content: stretch;
+    gap: 32px;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .empty-main {
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .empty-side {
+    height: 100%;
+  }
+}
+
+/* Room for the three buttons on one line. */
+@media (min-width: 1200px) {
+  .empty-state {
+    grid-template-columns: 600px minmax(0, 1fr);
+  }
+}
+
+/* One column: only the welcome is worth the room, below the buttons. */
+@media (max-width: 899px) {
+  .empty-side {
+    display: none;
+
+    &:has(app-start-panel.welcome) {
+      display: block;
+      margin-top: 18px;
+    }
+  }
+}
+
 .center-state {
   display: grid;
   align-content: center;

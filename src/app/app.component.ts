@@ -4,6 +4,8 @@ import { Decoration, EditorView, MatchDecorator, ViewPlugin, type DecorationSet,
 import { APP_VERSION } from './app-version';
 import { UpdatePanelComponent, type UpdatesBridge } from './modules/about/update-panel.component';
 import { HelpDialogComponent } from './modules/help/help-dialog.component';
+import { StartPanelComponent } from './modules/welcome/start-panel.component';
+import { RecentPreviewComponent, type RecentPreviewBridge } from './modules/welcome/recent-preview.component';
 import { readHelpContents } from './modules/help/help-contents';
 import { HELP_DOCUMENTS, HelpDocumentKind, helpReaderSource, loadHelpDocument } from './modules/help/help-documents';
 import { readDocumentContents } from './modules/reader/document-contents';
@@ -127,6 +129,8 @@ const PRINT_STALL_MS = 60000;
 // Marks a preview container once its copy listener is bound, so a re-mount
 // (same node reused across renders) doesn't stack duplicate listeners.
 const COPY_IMAGES_BOUND_ATTR = 'data-mdzip-copy-bound';
+// The start screen's sample document (edit it in Studio).
+const SAMPLE_DOCUMENT = { url: 'assets/samples/welcome.mdz', name: 'Welcome to MDZip.mdz' };
 type TemplateFileKind = 'agents' | 'readme' | 'word';
 // Insert AGENTS.md / README.md (issue #12) — same fixed, bundled-asset templates
 // as mdzip-vscode's `mdzip.addAgentsGuide` (mdzTemplates.ts), reused here for
@@ -361,6 +365,7 @@ interface ElectronBridge {
   openDocumentInNewWindow?: () => void;
   openPathInNewWindow?: (filePath: string) => void;
   setRecentFiles?: (paths: string[]) => void;
+  recentPreview?: RecentPreviewBridge;
   setDocumentOpen?: (open: boolean) => void;
   setCurrentDocumentPath?: (filePath?: string) => void;
   pickFolder?: () => Promise<ElectronPickFolderResult>;
@@ -466,6 +471,7 @@ interface ElectronBridge {
     outlinePosition?: MdzipOutlinePosition;
     outlineWidth?: number | null;
     documentStyles?: boolean;
+    recentPreviews?: boolean;
   };
   setViewSetting?: (
     key: 'colorScheme' | 'previewWidth' | 'outlineVisible' | 'outlinePosition' | 'outlineWidth',
@@ -499,6 +505,8 @@ interface ArchiveTreeData {
     CommandBoxComponent,
     ReaderStripComponent,
     HelpDialogComponent,
+    RecentPreviewComponent,
+    StartPanelComponent,
     UpdatePanelComponent,
     TreeModule,
     MdzipWorkspaceComponent,
@@ -681,6 +689,7 @@ interface ArchiveTreeData {
         <section class="content">
           @if (!currentArchive()) {
             <div class="empty-state">
+              <div class="empty-main">
               <h2>Create or open a document</h2>
               <p>Write, add images, and save everything together in one portable file.</p>
               <div class="empty-actions">
@@ -698,11 +707,13 @@ interface ArchiveTreeData {
                 <div class="recent-files">
                   <div class="recent-header">
                     <h3>Recent</h3>
-                    <button class="recent-clear" type="button" (click)="clearRecentFiles()">Clear</button>
+                    <button class="recent-clear" type="button" (click)="clearRecentDialogOpen.set(true)">Clear</button>
                   </div>
                   <div class="recent-list">
                     @for (path of recentFiles(); track path) {
-                      <div class="recent-item">
+                      <div class="recent-item"
+                        (mouseenter)="hoveredRecent.set(path)" (mouseleave)="hoveredRecent.set(null)"
+                        (focusin)="focusedRecent.set(path)" (focusout)="focusedRecent.set(null)">
                         <button class="recent-open" type="button" (click)="openRecent(path)" [title]="path">
                           <span class="recent-file-icon" aria-hidden="true">
                             @if (recentFileType(path) === 'mdz') {
@@ -730,6 +741,17 @@ interface ArchiveTreeData {
                   </div>
                 </div>
               }
+              </div>
+              <app-recent-preview class="empty-side" [path]="previewedRecent()" [colorScheme]="initialColorScheme()" [markdownExtensions]="recentPreviewExtensions">
+                <app-start-panel
+                  [hasRecents]="recentFiles().length > 0"
+                  (openSample)="openSampleDocument()"
+                  (importDocument)="importDialog?.start()"
+                  (systemIntegration)="openSystemIntegration(null)"
+                  (changelog)="openHelpDocument('changelog')"
+                  (help)="showStudioHelp($event.page, $event.anchor)"
+                />
+              </app-recent-preview>
             </div>
           }
 
@@ -838,6 +860,14 @@ interface ArchiveTreeData {
         <p-button [label]="readOnly() ? 'Save As...' : 'Save'" (onClick)="saveUnsavedThenContinue()">
           <ng-template #icon><ng-icon name="lucideSave" size="14" /></ng-template>
         </p-button>
+      </ng-template>
+    </p-dialog>
+
+    <p-dialog header="Clear recent files" [visible]="clearRecentDialogOpen()" (visibleChange)="clearRecentDialogOpen.set($event)" [modal]="true" [style]="{ width: 'min(92vw, 440px)' }">
+      <p class="unsaved-message">Clear the list of recent files? The files themselves aren't deleted.</p>
+      <ng-template pTemplate="footer">
+        <p-button label="Cancel" severity="secondary" [text]="true" (onClick)="clearRecentDialogOpen.set(false)" />
+        <p-button label="Clear List" (onClick)="clearRecentFiles()" />
       </ng-template>
     </p-dialog>
 
@@ -1276,6 +1306,16 @@ export class AppComponent implements OnDestroy {
   readonly validationIssues = signal<ValidationError[]>([]);
   readonly saveValidationState = signal<SaveValidationState>('unchecked');
   readonly recentFiles = signal<string[]>(this.storageService.getRecentFiles());
+  // The start screen's preview (#30): the tile under the pointer, else the one
+  // with the keyboard focus. A tile removed while pointed at sends no mouseleave.
+  readonly recentPreviewsOn = signal(!!window.mdzipStudio?.recentPreview && window.mdzipStudio.viewSettings?.recentPreviews !== false);
+  readonly hoveredRecent = signal<string | null>(null);
+  readonly focusedRecent = signal<string | null>(null);
+  readonly previewedRecent = computed(() => {
+    if (!this.recentPreviewsOn()) return null;
+    const listed = (path: string | null) => (path && this.recentFiles().includes(path) ? path : null);
+    return listed(this.hoveredRecent()) ?? listed(this.focusedRecent());
+  });
   readonly recentTitles = signal<Record<string, string>>(this.storageService.getRecentTitles());
   readonly workspaceBytes = signal<Uint8Array | null>(null);
   // Whether the workspace nav pane starts open. Off by default; turned on when
@@ -1489,6 +1529,13 @@ export class AppComponent implements OnDestroy {
     },
   ];
 
+  // The start screen's preview draws diagrams and picture sizes the same way;
+  // the other extensions are for the open document.
+  readonly recentPreviewExtensions: readonly MdzipMarkdownRenderExtension[] = [
+    mdzipMermaidExtension({ loadMermaid: loadStudioMermaid }),
+    { name: 'studio-html-image-layout', mount: (container) => this.mountHtmlImageLayout(container) },
+  ];
+
   readonly appVersion = APP_VERSION;
   // Windows only: the portable version or an installed one (Help > About).
   readonly installKind = window.mdzipStudio?.platform === 'win32'
@@ -1501,6 +1548,7 @@ export class AppComponent implements OnDestroy {
   // Unsaved-changes confirmation. `pendingDiscardAction` is the close/new/open
   // the user was attempting; it runs only after they Save or choose Don't Save.
   readonly unsavedDialogOpen = signal(false);
+  readonly clearRecentDialogOpen = signal(false);
   private pendingDiscardAction: (() => void) | null = null;
   // Optional counterpart to pendingDiscardAction: run when the user backs out of
   // the prompt (Cancel / Esc / a failed Save). Used by the window-close guard so
@@ -2057,6 +2105,8 @@ export class AppComponent implements OnDestroy {
   private readonly handleShowAboutCommand = () => this.showAbout();
   private readonly handleOpenReadingViewCommand = () => this.ngZone.run(() => void this.openReadingView());
   private readonly handleShowKnownIssuesCommand = () => void this.openHelpDocument('known-issues');
+  private readonly handleRecentPreviewsCommand = (event: Event) =>
+    this.ngZone.run(() => this.recentPreviewsOn.set((event as CustomEvent<boolean>).detail));
   private readonly handleShowChangelogCommand = () => void this.openHelpDocument('changelog');
   private readonly handleSetMdDefaultCommand = () => void this.promptMarkdownDefaultManually();
   private readonly handleShowSystemIntegrationCommand = () => this.openSystemIntegration(null);
@@ -2197,6 +2247,7 @@ export class AppComponent implements OnDestroy {
     window.addEventListener('mdzip-studio:outline-position', this.handleOutlinePositionCommand);
     window.addEventListener('mdzip-studio:color-scheme', this.handleColorSchemeCommand);
     window.addEventListener('mdzip-studio:document-styles', this.handleDocumentStylesCommand);
+    window.addEventListener('mdzip-studio:recent-previews', this.handleRecentPreviewsCommand);
     window.addEventListener('mdzip-studio:print', this.handlePrintCommand);
     window.addEventListener('mdzip-studio:open-reading-view', this.handleOpenReadingViewCommand);
     document.addEventListener('keydown', this.handleKeyDown);
@@ -2309,6 +2360,7 @@ export class AppComponent implements OnDestroy {
     window.removeEventListener('mdzip-studio:outline-position', this.handleOutlinePositionCommand);
     window.removeEventListener('mdzip-studio:color-scheme', this.handleColorSchemeCommand);
     window.removeEventListener('mdzip-studio:document-styles', this.handleDocumentStylesCommand);
+    window.removeEventListener('mdzip-studio:recent-previews', this.handleRecentPreviewsCommand);
     window.removeEventListener('mdzip-studio:print', this.handlePrintCommand);
     window.removeEventListener('mdzip-studio:open-reading-view', this.handleOpenReadingViewCommand);
     this.removeReaderUpdateListener?.();
@@ -2728,8 +2780,11 @@ export class AppComponent implements OnDestroy {
   readonly needsSave = computed(() => !this.readerView() && (
     this.isDirty()
     || this.headingAutoInserted()
-    || (this.isDesktopShell() && !!this.currentArchive() && !this.hasFileOnDisk())
+    || (this.isDesktopShell() && !!this.currentArchive() && !this.hasFileOnDisk() && !this.untouchedSample())
   ));
+  // The open document is the welcome's sample: until you change it (isDirty),
+  // there's nothing of yours to save.
+  private readonly untouchedSample = signal(false);
 
   // The status bar's links after Extract…. Each says what happened, so a
   // click is never silent (the links go once the message changes).
@@ -2813,6 +2868,7 @@ export class AppComponent implements OnDestroy {
     this.latestWorkspaceSnapshot.set(null);
     this.documentStats.set(null);
     this.headingAutoInserted.set(false);
+    this.untouchedSample.set(false);
     // The editor is torn down with the document, so it won't emit dirtyChanged;
     // clear the flag here.
     this.markClean();
@@ -2952,6 +3008,22 @@ export class AppComponent implements OnDestroy {
     });
   };
 
+  // The welcome's sample: a copy with no file behind it, so Save asks where to
+  // keep it, and it stays out of Recent.
+  async openSampleDocument(): Promise<void> {
+    this.isLoading.set(true);
+    await this.yieldForPaint();
+    try {
+      const response = await fetch(SAMPLE_DOCUMENT.url);
+      if (!response.ok) throw new Error(String(response.status));
+      await this.openDocumentBytes(new Uint8Array(await response.arrayBuffer()), SAMPLE_DOCUMENT.name, undefined, false, false);
+      this.untouchedSample.set(true);
+    } catch {
+      this.isLoading.set(false);
+      this.statusMessage.set('Could not open the sample document');
+    }
+  }
+
   private async openDroppedFile(file: File): Promise<void> {
     this.isLoading.set(true);
     await this.yieldForPaint();
@@ -2989,7 +3061,9 @@ export class AppComponent implements OnDestroy {
     this.syncRecentFiles();
   }
 
+  // From the confirmation: the list can't be brought back.
   clearRecentFiles(): void {
+    this.clearRecentDialogOpen.set(false);
     this.storageService.clearRecentFiles();
     this.syncRecentFiles([]);
   }
@@ -3463,6 +3537,7 @@ export class AppComponent implements OnDestroy {
     this.latestWorkspaceSnapshot.set(null);
     this.documentStats.set(null);
     this.headingAutoInserted.set(false);
+    this.untouchedSample.set(false);
 
     // A markdown document is plain text the editor accepts empty. An .mdz is a
     // zip container, so it needs valid archive bytes — feeding empty bytes makes
@@ -3677,6 +3752,7 @@ export class AppComponent implements OnDestroy {
     this.latestWorkspaceSnapshot.set(null);
     this.documentStats.set(null);
     this.headingAutoInserted.set(false);
+    this.untouchedSample.set(false);
     // Clear any dirty state carried over from a previously open document; the
     // freshly loaded one is clean until the editor reports otherwise.
     this.markClean();

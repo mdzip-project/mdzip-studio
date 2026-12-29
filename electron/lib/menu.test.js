@@ -3,8 +3,8 @@ const { buildMenuTemplate, buildPreviewMenuTemplate, buildDockMenuTemplate, rece
 const HANDLER_NAMES = [
   'newDocument', 'newWindow', 'openDocument', 'openRecentPath', 'importDocument', 'packFolder', 'unpackMdz',
   'save', 'saveAs', 'exportDocument', 'print', 'showInFolder', 'insertAgentsGuide', 'insertReadme', 'insertWordTemplate', 'downloadWebImages', 'closeDocument', 'quit',
-  'reload', 'openReadingView', 'toggleLineNumbers', 'toggleRemoteImages', 'toggleTrustFolder', 'toggleOutlineSide', 'setColorScheme', 'toggleDocumentStyles', 'toggleDevTools',
-  'showHelp', 'showSystemIntegration', 'showKnownIssues', 'showChangelog', 'checkForUpdates', 'showAbout',
+  'reload', 'openReadingView', 'toggleLineNumbers', 'toggleRemoteImages', 'toggleTrustFolder', 'toggleOutlineSide', 'setColorScheme', 'toggleDocumentStyles', 'toggleRecentPreviews', 'toggleDevTools',
+  'showHelp', 'showSystemIntegration', 'showKnownIssues', 'showChangelog', 'reportProblem', 'checkForUpdates', 'showAbout',
   'exportDraft',
 ];
 
@@ -229,7 +229,7 @@ describe('buildMenuTemplate on darwin', () => {
   });
 
   it('keeps About and Check for Updates out of Help', () => {
-    expect(labelsOf(findMenu(build(), 'Help').submenu)).toEqual(['MDZip Studio Help', 'System Integration...', '[separator]', 'Known Issues', 'Change Log']);
+    expect(labelsOf(findMenu(build(), 'Help').submenu)).toEqual(['MDZip Studio Help', 'System Integration...', '[separator]', 'Known Issues', 'Change Log', '[separator]', 'Report a Problem...']);
   });
 
   it('adds Select All to Edit and a Window menu before Help', () => {
@@ -258,7 +258,7 @@ describe('non-darwin menus are unchanged', () => {
     expect(findMenu(template, 'Edit').submenu.some((i) => i.role === 'selectAll')).toBe(false);
     expect(labelsOf(findMenu(template, 'Help').submenu)).toEqual([
       'MDZip Studio Help', 'System Integration...', '[separator]', 'Known Issues', 'Change Log',
-      '[separator]', 'Check for Updates...', '[separator]', 'About MDZip Studio',
+      '[separator]', 'Report a Problem...', '[separator]', 'Check for Updates...', '[separator]', 'About MDZip Studio',
     ]);
     expect(labelsOf(findMenu(template, 'File').submenu)).toContain('Show in File Manager');
   });
@@ -370,6 +370,18 @@ describe('View > Document Style', () => {
     expect(entry.checked).toBe(false);
     entry.click();
     expect(handlers.toggleDocumentStyles).toHaveBeenCalled();
+  });
+});
+
+describe('View > Preview Recent Files', () => {
+  it('is a checkbox reflecting the setting, on by default, and calls the toggle handler', () => {
+    const handlers = stubHandlers();
+    const find = (options) => findMenu(buildMenuTemplate({ documentOpen: false, isDev: false, platform: 'win32', handlers, ...options }), 'View')
+      .submenu.find((i) => i.label === 'Preview Recent Files');
+    expect(find({})).toMatchObject({ type: 'checkbox', checked: true });
+    expect(find({ recentPreviews: false }).checked).toBe(false);
+    find({}).click();
+    expect(handlers.toggleRecentPreviews).toHaveBeenCalled();
   });
 });
 

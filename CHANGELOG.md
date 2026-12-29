@@ -23,10 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Studio opens Mermaid diagram files (`.mmd` and `.mermaid`): the diagram beside its source, drawn again as you type. **Save** keeps the file plain Mermaid source, and **Save As** a `.md` or `.mdz` puts the diagram in a document. On Windows, Studio appears under **Open with** for them; it isn't made the default.
 - Drop a document on the Studio window to open it. If the window already has one open, the dropped one opens in a new window. Dropping on the source text or the file list still adds the file there.
 - **Help → About** says whether a newer Studio is out and what's new in it, including any versions you skipped. **Download update** gets it while you work, then **Restart and install** installs it.
+- The start screen previews your recent files: point at one, or move to it with the keyboard, and its first page fades in beside the list, with its pictures and diagrams. Nothing opens or changes, and pictures from the web aren't loaded. **View → Preview Recent Files** turns it off.
+- When you aren't pointing at a recent file, that side of the start screen has something useful: a welcome the first time you use Studio, with a sample document to try; what's new after an update; and otherwise a tip.
+- **Help → Report a Problem…** opens a new report on Studio's GitHub page, with your Studio version and operating system filled in. It says first that you'll need a GitHub account and that reports are public.
 - **View → Appearance** makes all of Studio light or dark, or follows the system: menus, dialogs, help and every open window. The editor's light/dark button is now the same choice; it used to change only that window's document. Printing and PDFs stay light.
 
 ### Changed
 
+- The edit pane is plainer: a light gray page (dark gray in dark mode), with formatting shown by weight and shades of gray instead of color.
+- **Clear**, above the recent files on the start screen, asks before it empties the list.
 - File Explorer previews no longer need .NET, so installing Studio for all users with Windows Explorer integration no longer downloads and installs the .NET 10 Desktop Runtime. On a PC without it, that took 10 to 15 minutes; now the whole install takes about 20 seconds. The preview is a single native file, and it shows documents with the same reading view as Studio. Updating keeps your previews and moves them to the new one. The .NET 10 Desktop Runtime stays installed if you have it; Studio no longer uses it, so you can remove it in **Settings → Apps** if nothing else needs it.
 - The installer shows MDZip's own picture beside its first and last pages.
 - On Windows, **Help → System Integration** names the app that opens `.md` files, or says that none is chosen, instead of "Another app". It also says which app opens `.mdz` files when that isn't Studio.
