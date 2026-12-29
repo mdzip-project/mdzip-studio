@@ -25,11 +25,18 @@ jobs:
 
       # The Quick Look preview that goes inside the app; build-quick-look.cjs
       # honours MDZIP_MAC_PREV_DIR.
+      - name: Read which mdzip-mac-prev commit to use (preview-versions.json)
+        id: preview
+        shell: bash
+        run: |
+          ref=$(node scripts/preview-versions.mjs ref mdzip-mac-prev)
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
       - name: Check out mdzip-mac-prev
         uses: actions/checkout@v5
         with:
           repository: mdzip-project/mdzip-mac-prev
-          ref: main
+          ref: ${{ steps.preview.outputs.ref }}
           path: mdzip-mac-prev
 
       - run: npm ci
