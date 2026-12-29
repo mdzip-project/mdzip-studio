@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Studio opens Mermaid diagram files (`.mmd` and `.mermaid`): the diagram beside its source, drawn again as you type. **Save** keeps the file plain Mermaid source, and **Save As** a `.md` or `.mdz` puts the diagram in a document. On Windows, Studio appears under **Open with** for them; it isn't made the default.
 - Drop a document on the Studio window to open it. If the window already has one open, the dropped one opens in a new window. Dropping on the source text or the file list still adds the file there.
 - **Help → About** says whether a newer Studio is out and what's new in it, including any versions you skipped. **Download update** gets it while you work, then **Restart and install** installs it.
+- The start screen previews your recent files: point at one, or move to it with the keyboard, and its first page shows beside the list, with its pictures and diagrams. Nothing opens or changes, and pictures from the web aren't loaded. **View → Preview Recent Files** turns it off.
 - **View → Appearance** makes all of Studio light or dark, or follows the system: menus, dialogs, help and every open window. The editor's light/dark button is now the same choice; it used to change only that window's document. Printing and PDFs stay light.
 
 ### Changed

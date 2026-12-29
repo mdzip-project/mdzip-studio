@@ -87,6 +87,12 @@ contextBridge.exposeInMainWorld('mdzipStudio', {
     ipcRenderer.on('mdzip:external-file-changed', listener);
     return () => ipcRenderer.removeListener('mdzip:external-file-changed', listener);
   },
+  // The start screen's preview of a recent file (electron/lib/recent-preview.js):
+  // its start, unless it still has `stamp`; and a picture beside a .md file.
+  recentPreview: {
+    read: (filePath, stamp) => ipcRenderer.invoke('mdzip:read-recent-preview', { filePath, stamp }),
+    image: (filePath, relativePath) => ipcRenderer.invoke('mdzip:read-recent-preview-image', { filePath, relativePath }),
+  },
   setRecentFiles: (paths) => ipcRenderer.send('mdzip:set-recent-files', { paths }),
   // Tell the main process whether a document is open so it can enable/disable
   // document-only menu items (Save, Save As, Close, Show in File Manager).

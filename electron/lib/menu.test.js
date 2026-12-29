@@ -3,7 +3,7 @@ const { buildMenuTemplate, buildPreviewMenuTemplate, buildDockMenuTemplate, rece
 const HANDLER_NAMES = [
   'newDocument', 'newWindow', 'openDocument', 'openRecentPath', 'importDocument', 'packFolder', 'unpackMdz',
   'save', 'saveAs', 'exportDocument', 'print', 'showInFolder', 'insertAgentsGuide', 'insertReadme', 'insertWordTemplate', 'downloadWebImages', 'closeDocument', 'quit',
-  'reload', 'openReadingView', 'toggleLineNumbers', 'toggleRemoteImages', 'toggleTrustFolder', 'toggleOutlineSide', 'setColorScheme', 'toggleDocumentStyles', 'toggleDevTools',
+  'reload', 'openReadingView', 'toggleLineNumbers', 'toggleRemoteImages', 'toggleTrustFolder', 'toggleOutlineSide', 'setColorScheme', 'toggleDocumentStyles', 'toggleRecentPreviews', 'toggleDevTools',
   'showHelp', 'showSystemIntegration', 'showKnownIssues', 'showChangelog', 'checkForUpdates', 'showAbout',
   'exportDraft',
 ];
@@ -370,6 +370,18 @@ describe('View > Document Style', () => {
     expect(entry.checked).toBe(false);
     entry.click();
     expect(handlers.toggleDocumentStyles).toHaveBeenCalled();
+  });
+});
+
+describe('View > Preview Recent Files', () => {
+  it('is a checkbox reflecting the setting, on by default, and calls the toggle handler', () => {
+    const handlers = stubHandlers();
+    const find = (options) => findMenu(buildMenuTemplate({ documentOpen: false, isDev: false, platform: 'win32', handlers, ...options }), 'View')
+      .submenu.find((i) => i.label === 'Preview Recent Files');
+    expect(find({})).toMatchObject({ type: 'checkbox', checked: true });
+    expect(find({ recentPreviews: false }).checked).toBe(false);
+    find({}).click();
+    expect(handlers.toggleRecentPreviews).toHaveBeenCalled();
   });
 });
 

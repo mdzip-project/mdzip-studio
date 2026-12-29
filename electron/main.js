@@ -88,6 +88,7 @@ const {
 const { createUpdateState, markdownNotes, releaseNotesOf } = require('./lib/update-state');
 const { portableDirFor } = require('./lib/portable');
 const { buildMenuTemplate, buildPreviewMenuTemplate, buildDockMenuTemplate } = require('./lib/menu');
+const { isRecentFile, readRecentPreview } = require('./lib/recent-preview');
 const { allowImageRequest, isValidViewSetting, loadSettings, saveSettings, viewSettingsOf } = require('./lib/remote-images');
 const { fetchWebImage } = require('./lib/web-image-fetch');
 
@@ -889,6 +890,25 @@ function toggleDocumentStyles() {
     if (win.isDestroyed()) continue;
     win.webContents.executeJavaScript(
       `window.dispatchEvent(new CustomEvent('mdzip-studio:document-styles', { detail: ${JSON.stringify(documentStyles)} }))`
+    ).catch(() => {});
+  }
+}
+
+// View > Preview Recent Files: whether the start screen previews the recent file
+// you point at, in every window. Off, nothing is read.
+function toggleRecentPreviews() {
+  const recentPreviews = !getSettings().recentPreviews;
+  studioSettings = { ...getSettings(), recentPreviews };
+  try {
+    saveSettings(settingsFile(), studioSettings);
+  } catch (error) {
+    console.error('Could not save settings:', error);
+  }
+  refreshAllWindowMenus();
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed()) continue;
+    win.webContents.executeJavaScript(
+      `window.dispatchEvent(new CustomEvent('mdzip-studio:recent-previews', { detail: ${JSON.stringify(recentPreviews)} }))`
     ).catch(() => {});
   }
 }
@@ -2528,11 +2548,25 @@ ipcMain.handle('mdzip:read-markdown-asset', async (event, payload) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   const state = windowState(win);
   const documentPath = path.resolve(String(payload?.documentPath ?? ''));
-  const relativePath = String(payload?.relativePath ?? '');
   // Only serve assets for the document this window currently has open.
   if (!state?.documentPath || documentPath !== state.documentPath) {
     return { error: 'stale-document' };
   }
+  return readAssetBeside(documentPath, String(payload?.relativePath ?? ''));
+});
+
+// The start screen's preview of a recent file, and a picture beside one. Only
+// files in Recent, and only while View > Preview Recent Files is on.
+ipcMain.handle('mdzip:read-recent-preview', (_event, payload) => {
+  if (!getSettings().recentPreviews) return { error: 'off' };
+  return readRecentPreview(payload?.filePath, { recentFiles: latestRecentFiles, stamp: payload?.stamp ?? null });
+});
+ipcMain.handle('mdzip:read-recent-preview-image', (_event, payload) => {
+  if (!getSettings().recentPreviews || !isRecentFile(payload?.filePath, latestRecentFiles)) return { error: 'not-recent' };
+  return readAssetBeside(path.resolve(payload.filePath), String(payload?.relativePath ?? ''));
+});
+
+async function readAssetBeside(documentPath, relativePath) {
   // Reject absolute paths and URLs; only document-relative references resolve here.
   if (!relativePath || path.isAbsolute(relativePath) || /^[a-z][a-z0-9+.-]*:/i.test(relativePath)) {
     return { error: 'unsupported-path' };
@@ -2546,7 +2580,7 @@ ipcMain.handle('mdzip:read-markdown-asset', async (event, payload) => {
   } catch {
     return { error: 'not-found' };
   }
-});
+}
 
 // Reveal a saved document in the OS file manager (Explorer/Finder/Files).
 ipcMain.handle('mdzip:show-in-folder', async (_event, payload) => {
@@ -3452,6 +3486,7 @@ function menuHandlersFor(win) {
     setColorScheme: (colorScheme) => setColorScheme(colorScheme),
     toggleOutlineSide: () => toggleOutlineSide(),
     toggleDocumentStyles: () => toggleDocumentStyles(),
+    toggleRecentPreviews: () => toggleRecentPreviews(),
     toggleDevTools: () => win?.webContents.toggleDevTools(),
     showSystemIntegration: () => dispatchOrOpenWindow(win, 'mdzip-studio:show-system-integration'),
     showHelp: () => openHelpWindow({ doc: 'studio-help' }),
@@ -3488,6 +3523,7 @@ function refreshWindowMenu(win) {
     folderTrust: folderTrustFor(win),
     outlineLeft: getSettings().outlinePosition === 'left',
     documentStyles: getSettings().documentStyles !== false,
+    recentPreviews: getSettings().recentPreviews,
     colorScheme: getSettings().colorScheme,
   });
   win.setMenu(Menu.buildFromTemplate(template));
@@ -3539,6 +3575,7 @@ function applyDarwinMenu(win) {
       folderTrust: folderTrustFor(target),
       outlineLeft: getSettings().outlinePosition === 'left',
       documentStyles: getSettings().documentStyles !== false,
+      recentPreviews: getSettings().recentPreviews,
       colorScheme: getSettings().colorScheme,
     });
   }

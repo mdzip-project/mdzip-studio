@@ -4,6 +4,7 @@ import { Decoration, EditorView, MatchDecorator, ViewPlugin, type DecorationSet,
 import { APP_VERSION } from './app-version';
 import { UpdatePanelComponent, type UpdatesBridge } from './modules/about/update-panel.component';
 import { HelpDialogComponent } from './modules/help/help-dialog.component';
+import { RecentPreviewComponent, type RecentPreviewBridge } from './modules/welcome/recent-preview.component';
 import { readHelpContents } from './modules/help/help-contents';
 import { HELP_DOCUMENTS, HelpDocumentKind, helpReaderSource, loadHelpDocument } from './modules/help/help-documents';
 import { readDocumentContents } from './modules/reader/document-contents';
@@ -361,6 +362,7 @@ interface ElectronBridge {
   openDocumentInNewWindow?: () => void;
   openPathInNewWindow?: (filePath: string) => void;
   setRecentFiles?: (paths: string[]) => void;
+  recentPreview?: RecentPreviewBridge;
   setDocumentOpen?: (open: boolean) => void;
   setCurrentDocumentPath?: (filePath?: string) => void;
   pickFolder?: () => Promise<ElectronPickFolderResult>;
@@ -466,6 +468,7 @@ interface ElectronBridge {
     outlinePosition?: MdzipOutlinePosition;
     outlineWidth?: number | null;
     documentStyles?: boolean;
+    recentPreviews?: boolean;
   };
   setViewSetting?: (
     key: 'colorScheme' | 'previewWidth' | 'outlineVisible' | 'outlinePosition' | 'outlineWidth',
@@ -499,6 +502,7 @@ interface ArchiveTreeData {
     CommandBoxComponent,
     ReaderStripComponent,
     HelpDialogComponent,
+    RecentPreviewComponent,
     UpdatePanelComponent,
     TreeModule,
     MdzipWorkspaceComponent,
@@ -680,7 +684,8 @@ interface ArchiveTreeData {
         }
         <section class="content">
           @if (!currentArchive()) {
-            <div class="empty-state">
+            <div class="empty-state" [class.with-preview]="recentPreviewsOn() && recentFiles().length > 0">
+              <div class="empty-main">
               <h2>Create or open a document</h2>
               <p>Write, add images, and save everything together in one portable file.</p>
               <div class="empty-actions">
@@ -702,7 +707,9 @@ interface ArchiveTreeData {
                   </div>
                   <div class="recent-list">
                     @for (path of recentFiles(); track path) {
-                      <div class="recent-item">
+                      <div class="recent-item"
+                        (mouseenter)="hoveredRecent.set(path)" (mouseleave)="hoveredRecent.set(null)"
+                        (focusin)="focusedRecent.set(path)" (focusout)="focusedRecent.set(null)">
                         <button class="recent-open" type="button" (click)="openRecent(path)" [title]="path">
                           <span class="recent-file-icon" aria-hidden="true">
                             @if (recentFileType(path) === 'mdz') {
@@ -729,6 +736,10 @@ interface ArchiveTreeData {
                     }
                   </div>
                 </div>
+              }
+              </div>
+              @if (recentPreviewsOn() && recentFiles().length > 0) {
+                <app-recent-preview class="empty-preview" [path]="previewedRecent()" [colorScheme]="initialColorScheme()" [markdownExtensions]="recentPreviewExtensions" />
               }
             </div>
           }
@@ -1276,6 +1287,15 @@ export class AppComponent implements OnDestroy {
   readonly validationIssues = signal<ValidationError[]>([]);
   readonly saveValidationState = signal<SaveValidationState>('unchecked');
   readonly recentFiles = signal<string[]>(this.storageService.getRecentFiles());
+  // The start screen's preview (#30): the tile under the pointer, else the one
+  // with the keyboard focus. A tile removed while pointed at sends no mouseleave.
+  readonly recentPreviewsOn = signal(!!window.mdzipStudio?.recentPreview && window.mdzipStudio.viewSettings?.recentPreviews !== false);
+  readonly hoveredRecent = signal<string | null>(null);
+  readonly focusedRecent = signal<string | null>(null);
+  readonly previewedRecent = computed(() => {
+    const listed = (path: string | null) => (path && this.recentFiles().includes(path) ? path : null);
+    return listed(this.hoveredRecent()) ?? listed(this.focusedRecent());
+  });
   readonly recentTitles = signal<Record<string, string>>(this.storageService.getRecentTitles());
   readonly workspaceBytes = signal<Uint8Array | null>(null);
   // Whether the workspace nav pane starts open. Off by default; turned on when
@@ -1487,6 +1507,13 @@ export class AppComponent implements OnDestroy {
       name: 'studio-copy-images-inline',
       mount: (container) => this.mountCopyImagesInline(container),
     },
+  ];
+
+  // The start screen's preview draws diagrams and picture sizes the same way;
+  // the other extensions are for the open document.
+  readonly recentPreviewExtensions: readonly MdzipMarkdownRenderExtension[] = [
+    mdzipMermaidExtension({ loadMermaid: loadStudioMermaid }),
+    { name: 'studio-html-image-layout', mount: (container) => this.mountHtmlImageLayout(container) },
   ];
 
   readonly appVersion = APP_VERSION;
@@ -2057,6 +2084,8 @@ export class AppComponent implements OnDestroy {
   private readonly handleShowAboutCommand = () => this.showAbout();
   private readonly handleOpenReadingViewCommand = () => this.ngZone.run(() => void this.openReadingView());
   private readonly handleShowKnownIssuesCommand = () => void this.openHelpDocument('known-issues');
+  private readonly handleRecentPreviewsCommand = (event: Event) =>
+    this.ngZone.run(() => this.recentPreviewsOn.set((event as CustomEvent<boolean>).detail));
   private readonly handleShowChangelogCommand = () => void this.openHelpDocument('changelog');
   private readonly handleSetMdDefaultCommand = () => void this.promptMarkdownDefaultManually();
   private readonly handleShowSystemIntegrationCommand = () => this.openSystemIntegration(null);
@@ -2197,6 +2226,7 @@ export class AppComponent implements OnDestroy {
     window.addEventListener('mdzip-studio:outline-position', this.handleOutlinePositionCommand);
     window.addEventListener('mdzip-studio:color-scheme', this.handleColorSchemeCommand);
     window.addEventListener('mdzip-studio:document-styles', this.handleDocumentStylesCommand);
+    window.addEventListener('mdzip-studio:recent-previews', this.handleRecentPreviewsCommand);
     window.addEventListener('mdzip-studio:print', this.handlePrintCommand);
     window.addEventListener('mdzip-studio:open-reading-view', this.handleOpenReadingViewCommand);
     document.addEventListener('keydown', this.handleKeyDown);
@@ -2309,6 +2339,7 @@ export class AppComponent implements OnDestroy {
     window.removeEventListener('mdzip-studio:outline-position', this.handleOutlinePositionCommand);
     window.removeEventListener('mdzip-studio:color-scheme', this.handleColorSchemeCommand);
     window.removeEventListener('mdzip-studio:document-styles', this.handleDocumentStylesCommand);
+    window.removeEventListener('mdzip-studio:recent-previews', this.handleRecentPreviewsCommand);
     window.removeEventListener('mdzip-studio:print', this.handlePrintCommand);
     window.removeEventListener('mdzip-studio:open-reading-view', this.handleOpenReadingViewCommand);
     this.removeReaderUpdateListener?.();

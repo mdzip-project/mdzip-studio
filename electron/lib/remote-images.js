@@ -13,6 +13,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   outlinePosition: 'right',
   outlineWidth: null,
   documentStyles: true,
+  // The start screen's preview of a recent file (View > Preview Recent Files).
+  recentPreviews: true,
   // File > Trust Files in This Folder: folders whose videos outside a .mdz
   // play without a click first (spec §9.6: none by default).
   trustedFolders: Object.freeze([]),
@@ -43,8 +45,8 @@ function isValidViewSetting(key, value) {
 
 // The view settings a window starts with.
 function viewSettingsOf(settings) {
-  const { colorScheme, previewWidth, outlineVisible, outlinePosition, outlineWidth, documentStyles } = settings;
-  return { colorScheme, previewWidth, outlineVisible, outlinePosition, outlineWidth, documentStyles };
+  const { colorScheme, previewWidth, outlineVisible, outlinePosition, outlineWidth, documentStyles, recentPreviews } = settings;
+  return { colorScheme, previewWidth, outlineVisible, outlinePosition, outlineWidth, documentStyles, recentPreviews };
 }
 
 // Whether an image request may go ahead. `appOrigin` is the origin the UI itself
@@ -81,6 +83,7 @@ function loadSettings(file) {
         outlinePosition: isValidViewSetting('outlinePosition', parsed.outlinePosition) ? parsed.outlinePosition : DEFAULT_SETTINGS.outlinePosition,
         outlineWidth: isValidViewSetting('outlineWidth', parsed.outlineWidth) ? parsed.outlineWidth : DEFAULT_SETTINGS.outlineWidth,
         documentStyles: isValidViewSetting('documentStyles', parsed.documentStyles) ? parsed.documentStyles : DEFAULT_SETTINGS.documentStyles,
+        recentPreviews: typeof parsed.recentPreviews === 'boolean' ? parsed.recentPreviews : DEFAULT_SETTINGS.recentPreviews,
         trustedFolders: Array.isArray(parsed.trustedFolders)
           ? parsed.trustedFolders.filter((folder) => typeof folder === 'string' && folder !== '')
           : [],
