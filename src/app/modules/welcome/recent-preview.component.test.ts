@@ -2,7 +2,7 @@ import { Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MdzipWorkspaceComponent } from '@mdzip/editor-ng';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CLEAR_DELAY_MS, PREVIEW_DELAY_MS, RecentPreviewComponent, preparePreviewHtml, type RecentPreviewResult } from './recent-preview.component';
+import { CLEAR_DELAY_MS, DRAW_WAIT_MS, FADE_MS, PREVIEW_DELAY_MS, RecentPreviewComponent, preparePreviewHtml, type RecentPreviewResult } from './recent-preview.component';
 
 @Component({ selector: 'mdzip-workspace', standalone: true, template: '' })
 class FakeWorkspace {
@@ -58,7 +58,37 @@ describe('RecentPreviewComponent', () => {
     expect(element.querySelector('.recent-preview-page')?.hasAttribute('inert')).toBe(true);
     await point(null, CLEAR_DELAY_MS);
     expect(component.document()).toBeNull();
+    await point(null, FADE_MS);
     expect(element.querySelector('.recent-preview-page')).toBeNull();
+  });
+
+  it('keeps what was there until the next page is drawn, then fades', async () => {
+    const { component, element, point } = create();
+    const pages = () => component.pages().map((page) => [page.document?.fileName ?? page.note, page.ready, page.leaving]);
+    const drawn = () => {
+      const own = component.pages().at(-1)!.extensions.at(-1)!;
+      void own.mount!(document.createElement('div'), {} as never);
+    };
+    await point('/a.md', PREVIEW_DELAY_MS);
+    expect(pages()).toEqual([['a.md', false, false]]);
+    expect(component.covered()).toBe(false);
+    drawn();
+    await point('/a.md', 0);
+    expect(pages()).toEqual([['a.md', true, false]]);
+    expect(element.querySelector('.recent-preview-rest')?.classList.contains('away')).toBe(true);
+
+    await point('/b.md', PREVIEW_DELAY_MS);
+    expect(pages()).toEqual([['a.md', true, false], ['b.md', false, false]]);
+    await point('/b.md', DRAW_WAIT_MS);
+    expect(pages()).toEqual([['a.md', true, false], ['b.md', true, false]]);
+    await point('/b.md', FADE_MS);
+    expect(pages()).toEqual([['b.md', true, false]]);
+
+    await point(null, CLEAR_DELAY_MS);
+    expect(pages()).toEqual([['b.md', true, true]]);
+    expect(component.covered()).toBe(false);
+    await point(null, FADE_MS);
+    expect(pages()).toEqual([]);
   });
 
   it('reads nothing while the pointer sweeps down the list', async () => {

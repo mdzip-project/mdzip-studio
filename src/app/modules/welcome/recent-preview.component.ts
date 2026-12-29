@@ -3,6 +3,9 @@
 // own read-only preview. It's only to look at, so it's inert: no links, no
 // scrolling, no focus. Nothing is fetched from the web for it, since pointing
 // at a file isn't opening it.
+//
+// One thing fades into the next. A page waits until it's drawn, over what was
+// there before, so there's no blank moment between two files.
 import { ChangeDetectionStrategy, Component, NgZone, OnDestroy, effect, inject, input, signal, untracked } from '@angular/core';
 import type { MdzipColorSchemePreference, MdzipMarkdownRenderExtension } from '@mdzip/editor';
 import { MdzipWorkspaceComponent } from '@mdzip/editor-ng';
@@ -18,6 +21,18 @@ export interface RecentPreviewBridge {
   image: (filePath: string, relativePath: string) => Promise<{ dataUri?: string; error?: string }>;
 }
 
+// What's in the column over the start panel: a document, or a note saying why not.
+interface PreviewPage {
+  document: PreviewDocument | null;
+  note: string | null;
+  extensions: readonly MdzipMarkdownRenderExtension[];
+  key: number;
+  // Over the start panel, not over another page.
+  first: boolean;
+  ready: boolean;
+  leaving: boolean;
+}
+
 interface PreviewDocument {
   path: string;
   fileName: string;
@@ -30,6 +45,10 @@ interface PreviewDocument {
 export const PREVIEW_DELAY_MS = 250;
 // Short, so passing between two tiles doesn't empty the column.
 export const CLEAR_DELAY_MS = 200;
+// As in the styles below.
+export const FADE_MS = 180;
+// A page that's slow to draw shows as it is.
+export const DRAW_WAIT_MS = 400;
 const KEPT_PREVIEWS = 5;
 // The start screen's breakpoint (app.component.scss): narrower, the recent
 // files take the whole width.
@@ -68,40 +87,67 @@ export function preparePreviewHtml(html: string, markdown: boolean): string {
   imports: [MdzipWorkspaceComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (document(); as doc) {
-      <div class="recent-preview-page" inert aria-hidden="true">
-        <mdzip-workspace
-          [bytes]="doc.bytes"
-          [fileName]="doc.fileName"
-          mode="read-only"
-          [sourceFormat]="doc.sourceFormat"
-          [controls]="controls"
-          initialLayout="preview"
-          contentDensity="compact"
-          [initialColorScheme]="colorScheme()"
-          [frontMatter]="frontMatter"
-          [markdownExtensions]="extensions()"
-          (failed)="onFailed()"
-        />
-      </div>
-    } @else if (note()) {
-      <p class="recent-preview-note">{{ note() }}</p>
-    } @else {
-      <ng-content />
+    <div class="recent-preview-rest" [class.away]="covered()"><ng-content /></div>
+    @for (page of pages(); track page.key) {
+      @if (page.document; as doc) {
+        <div class="recent-preview-page" [class.ready]="page.ready" [class.leaving]="page.leaving" [class.first]="page.first" inert aria-hidden="true">
+          <mdzip-workspace
+            [bytes]="doc.bytes"
+            [fileName]="doc.fileName"
+            mode="read-only"
+            [sourceFormat]="doc.sourceFormat"
+            [controls]="controls"
+            initialLayout="preview"
+            contentDensity="compact"
+            [initialColorScheme]="colorScheme()"
+            [frontMatter]="frontMatter"
+            [markdownExtensions]="page.extensions"
+            (failed)="onFailed(page.key)"
+          />
+        </div>
+      } @else {
+        <p class="recent-preview-note" [class.leaving]="page.leaving">{{ page.note }}</p>
+      }
     }
   `,
   styles: `
-    :host { display: block; min-width: 0; min-height: 0; overflow-y: auto; }
-    .recent-preview-page {
+    :host { display: block; position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+    .recent-preview-rest {
       height: 100%;
+      overflow-y: auto;
+      transition: opacity 180ms ease-out, visibility 180ms;
+    }
+    .recent-preview-rest.away { opacity: 0; visibility: hidden; }
+    .recent-preview-page {
+      position: absolute;
+      inset: 0;
       overflow: hidden;
+      opacity: 0;
+      transition: opacity 180ms ease-out, transform 180ms ease-out;
       border: 1px solid #dfe3e8;
       border-radius: 7px;
       background: #ffffff;
     }
+    .recent-preview-page.first { transform: translateY(8px); }
+    .recent-preview-page.ready { opacity: 1; transform: none; }
+    .recent-preview-page.leaving { opacity: 0; }
     /* It doesn't scroll, so no scrollbar. */
     .recent-preview-page ::ng-deep .preview-pane { overflow: hidden !important; }
-    .recent-preview-note { margin: 0; padding: 24px; text-align: center; color: #68717d; }
+    .recent-preview-note {
+      position: absolute;
+      inset: 0;
+      margin: 0;
+      padding: 24px;
+      text-align: center;
+      color: #68717d;
+      animation: recent-preview-in 180ms ease-out;
+      transition: opacity 180ms ease-out;
+    }
+    .recent-preview-note.leaving { opacity: 0; }
+    @keyframes recent-preview-in { from { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      .recent-preview-rest, .recent-preview-page, .recent-preview-note { transition: none; animation: none; }
+    }
     @media (prefers-color-scheme: dark) {
       .recent-preview-page { border-color: #3c3c3c; background: #1e1e1e; }
       .recent-preview-note { color: #9aa0a6; }
@@ -115,7 +161,10 @@ export class RecentPreviewComponent implements OnDestroy {
   readonly markdownExtensions = input<readonly MdzipMarkdownRenderExtension[]>([]);
 
   readonly document = signal<PreviewDocument | null>(null);
-  readonly note = signal<string | null>(null);
+  // The last one is the newest; one before it is on its way out.
+  readonly pages = signal<readonly PreviewPage[]>([]);
+  // Whether the start panel is out of sight.
+  readonly covered = signal(false);
 
   readonly controls = { preset: 'preview', toolbar: false, navigation: false, contextMenu: false, codeBlockTools: false } as const;
   readonly frontMatter = { enabled: false };
@@ -125,21 +174,11 @@ export class RecentPreviewComponent implements OnDestroy {
   private readonly kept = new Map<string, PreviewDocument>();
   private imageUrls: string[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private pageTimer: ReturnType<typeof setTimeout> | undefined;
+  private lastKey = 0;
   private run = 0;
 
-  private readonly ownExtension: MdzipMarkdownRenderExtension = {
-    name: 'studio-recent-preview',
-    sanitize: { addAttr: [RELATIVE_SOURCE] },
-    transformHtml: (html, context) => preparePreviewHtml(html, context.sourceFormat === 'markdown'),
-    mount: (container) => this.loadPictures(container),
-  };
-  readonly extensions = signal<readonly MdzipMarkdownRenderExtension[]>([this.ownExtension]);
-
   constructor() {
-    effect(() => {
-      const extensions = [...this.markdownExtensions(), this.ownExtension];
-      untracked(() => this.extensions.set(extensions));
-    });
     effect(() => {
       const path = this.path();
       untracked(() => this.follow(path));
@@ -148,12 +187,13 @@ export class RecentPreviewComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     clearTimeout(this.timer);
+    clearTimeout(this.pageTimer);
     this.run++;
     this.releasePictures();
   }
 
-  onFailed(): void {
-    this.show(null, "Can't preview this file");
+  onFailed(key: number): void {
+    if (key === this.pages().at(-1)?.key) this.show(null, "Can't preview this file");
   }
 
   private follow(path: string | null): void {
@@ -201,9 +241,44 @@ export class RecentPreviewComponent implements OnDestroy {
   }
 
   private show(document: PreviewDocument | null, note: string | null): void {
+    const newest = this.pages().at(-1);
+    if (newest && !newest.leaving && newest.document === document && newest.note === note) return;
     if (document !== this.document()) this.releasePictures();
     this.document.set(document);
-    this.note.set(note);
+    clearTimeout(this.pageTimer);
+    // One that was still being drawn was never seen.
+    const seen = this.pages().filter((page) => page.ready && !page.leaving).slice(-1);
+    if (!document && !note) {
+      this.covered.set(false);
+      this.pages.set(seen.map((page) => ({ ...page, leaving: true })));
+      this.pageTimer = setTimeout(() => this.pages.set([]), FADE_MS);
+      return;
+    }
+    const key = ++this.lastKey;
+    this.pages.set([...seen, { key, document, note, extensions: this.extensionsFor(key), first: !seen.length, ready: false, leaving: false }]);
+    if (document) this.pageTimer = setTimeout(() => this.reveal(key), DRAW_WAIT_MS);
+    else this.reveal(key);
+  }
+
+  // Fades a page in, now that it's drawn, and what was there before out.
+  private reveal(key: number): void {
+    const page = this.pages().at(-1);
+    if (page?.key !== key || page.ready || page.leaving) return;
+    clearTimeout(this.pageTimer);
+    this.covered.set(true);
+    // A page covers the one below it; a note doesn't.
+    this.pages.update((pages) => pages.map((each) => each === page ? { ...each, ready: true } : { ...each, leaving: !page.document }));
+    this.pageTimer = setTimeout(() => this.pages.update((pages) => pages.slice(-1)), FADE_MS);
+  }
+
+  // Studio's own, and the one that prepares this page and says when it's drawn.
+  private extensionsFor(key: number): readonly MdzipMarkdownRenderExtension[] {
+    return [...this.markdownExtensions(), {
+      name: 'studio-recent-preview',
+      sanitize: { addAttr: [RELATIVE_SOURCE] },
+      transformHtml: (html, context) => preparePreviewHtml(html, context.sourceFormat === 'markdown'),
+      mount: (container) => { void this.loadPictures(container).finally(() => this.reveal(key)); },
+    }];
   }
 
   // A .md file's pictures, which are files beside it.
