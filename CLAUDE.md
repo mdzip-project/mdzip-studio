@@ -30,6 +30,10 @@ own runner into one draft GitHub release; see `RELEASE_CHECKLIST.md`.
   `afterPack` hook, `scripts/add-quick-look.cjs`, puts it in the app. It keeps
   its own signature: never sign the app with `--deep`, which drops the
   extension's entitlements, and macOS then ignores it without an error.
+- Releases build the previews from the commits of `mdzip-win-prev`,
+  `mdzip-linux-prev` and `mdzip-mac-prev` recorded in `preview-versions.json`.
+  A merged preview change ships only once `node scripts/preview-versions.mjs update`
+  has recorded it. Local builds use the sibling checkouts as they are.
 - Windows-only features (Explorer preview handler, default Markdown editor
   button, portable mode) are not available on macOS or Linux.
 
