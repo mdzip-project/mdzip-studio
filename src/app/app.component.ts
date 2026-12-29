@@ -707,7 +707,7 @@ interface ArchiveTreeData {
                 <div class="recent-files">
                   <div class="recent-header">
                     <h3>Recent</h3>
-                    <button class="recent-clear" type="button" (click)="clearRecentFiles()">Clear</button>
+                    <button class="recent-clear" type="button" (click)="clearRecentDialogOpen.set(true)">Clear</button>
                   </div>
                   <div class="recent-list">
                     @for (path of recentFiles(); track path) {
@@ -860,6 +860,14 @@ interface ArchiveTreeData {
         <p-button [label]="readOnly() ? 'Save As...' : 'Save'" (onClick)="saveUnsavedThenContinue()">
           <ng-template #icon><ng-icon name="lucideSave" size="14" /></ng-template>
         </p-button>
+      </ng-template>
+    </p-dialog>
+
+    <p-dialog header="Clear recent files" [visible]="clearRecentDialogOpen()" (visibleChange)="clearRecentDialogOpen.set($event)" [modal]="true" [style]="{ width: 'min(92vw, 440px)' }">
+      <p class="unsaved-message">Clear the list of recent files? The files themselves aren't deleted.</p>
+      <ng-template pTemplate="footer">
+        <p-button label="Cancel" severity="secondary" [text]="true" (onClick)="clearRecentDialogOpen.set(false)" />
+        <p-button label="Clear List" (onClick)="clearRecentFiles()" />
       </ng-template>
     </p-dialog>
 
@@ -1540,6 +1548,7 @@ export class AppComponent implements OnDestroy {
   // Unsaved-changes confirmation. `pendingDiscardAction` is the close/new/open
   // the user was attempting; it runs only after they Save or choose Don't Save.
   readonly unsavedDialogOpen = signal(false);
+  readonly clearRecentDialogOpen = signal(false);
   private pendingDiscardAction: (() => void) | null = null;
   // Optional counterpart to pendingDiscardAction: run when the user backs out of
   // the prompt (Cancel / Esc / a failed Save). Used by the window-close guard so
@@ -3052,7 +3061,9 @@ export class AppComponent implements OnDestroy {
     this.syncRecentFiles();
   }
 
+  // From the confirmation: the list can't be brought back.
   clearRecentFiles(): void {
+    this.clearRecentDialogOpen.set(false);
     this.storageService.clearRecentFiles();
     this.syncRecentFiles([]);
   }

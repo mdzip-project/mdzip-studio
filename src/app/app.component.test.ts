@@ -82,6 +82,16 @@ describe('AppComponent', () => {
     expect(component.currentArchive()).toBeNull();
   });
 
+  it('clears the recent files and closes the question', () => {
+    localStorage.setItem('mdzip-studio:recentFiles', JSON.stringify(['C:/docs/a.md']));
+    component.recentFiles.set(['C:/docs/a.md']);
+    component.clearRecentDialogOpen.set(true);
+    component.clearRecentFiles();
+    expect(component.clearRecentDialogOpen()).toBe(false);
+    expect(component.recentFiles()).toEqual([]);
+    expect(localStorage.getItem('mdzip-studio:recentFiles')).toBeNull();
+  });
+
   it('opens the sample as a copy, with nothing to save until it is changed', async () => {
     component.isDesktopShell.set(true);
     const built = await MdzPackagerCore.buildArchive([{ path: 'index.md', text: '# Welcome\n' }], 'Welcome', { createIndex: false, mapFiles: false, filters: ['**/*'], title: 'Welcome', mode: 'document', entryPoint: 'index.md' });
