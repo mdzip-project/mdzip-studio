@@ -2,18 +2,22 @@ name: Publish to WinGet
 
 # When a release is published (releases are drafted by release.yml and
 # published by hand), open a pull request at microsoft/winget-pkgs for
-# MDZip.Studio <version>. Komac (via WinGet Releaser) starts from the version
-# already in winget-pkgs and swaps in the new installer URL, hash and release
-# notes for both installers (user and machine scope).
+# MDZip.Studio <version>. scripts/winget-manifests.mjs makes the manifests
+# from our own last ones in winget/MDZip.Studio, so both scopes (one user,
+# everyone) and their switches stay; only the version, URLs, checksum, date
+# and release notes change.
 #
 # Skips itself when the version is already in winget-pkgs or has an open pull
 # request there (a community updater sometimes gets there first).
 #
-# A release that changes the installer's interface (switches, scopes, the
-# .NET dependency) must not go out this way, since Komac keeps the previous
-# switches: before publishing it, run gh variable set WINGET_AUTO --body false
-# and submit the manifests by hand (winget-todo.md); gh variable delete
-# WINGET_AUTO afterwards.
+# A release that changes the installer's switches, scopes or dependencies
+# needs its own winget/MDZip.Studio/<version>/ before it's tagged (see
+# winget-todo.md). To submit one by hand instead, run
+# gh variable set WINGET_AUTO --body false before publishing, and
+# gh variable delete WINGET_AUTO afterwards.
+#
+# To try it without submitting anything:
+#   gh workflow run winget.yml -f tag=v1.11.0 -f dry_run=true
 #
 # One-time setup: a classic PAT on the account that owns the winget-pkgs fork
 # (kylemwhite), scopes public_repo and workflow, stored here as the Actions
@@ -28,6 +32,10 @@ on:
         description: Release tag, e.g. v1.9.0
         required: true
         type: string
+      dry_run:
+        description: Make and validate the manifests, but don't submit them
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,9 +46,14 @@ concurrency:
 
 jobs:
   winget:
-    runs-on: ubuntu-latest
+    # Windows, for winget validate.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      DRY_RUN: ${{ inputs.dry_run || false }}
       PACKAGE: MDZip.Studio
       MANIFEST_PATH: manifests/m/MDZip/Studio
     steps:
@@ -52,7 +65,9 @@ jobs:
           WINGET_AUTO: ${{ vars.WINGET_AUTO }}
         run: |
           VERSION="${TAG#v}"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           if [ "$WINGET_AUTO" = "false" ]; then
             echo "::notice::The WINGET_AUTO variable is false; skipping the WinGet submission (submit by hand)."
             echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
@@ -74,22 +89,38 @@ jobs:
           fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
 
-      - name: Submit to winget-pkgs
-        id: submit
+      - uses: actions/checkout@v5
         if: steps.check.outputs.skip == 'false'
-        # Pinned to a commit: this action gets a token that opens pull requests.
-        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # main, 2026-10-07
-        with:
-          identifier: ${{ env.PACKAGE }}
-          version: ${{ steps.check.outputs.version }}
-          release-tag: ${{ env.TAG }}
-          installers-regex: 'MDZip-Studio-Setup-[0-9.]+\.exe$'
-          fork-user: kylemwhite
-          token: ${{ secrets.WINGET_TOKEN }}
 
-      - name: Report
-        if: steps.submit.outputs.pr-url != ''
+      - uses: actions/setup-node@v5
+        if: steps.check.outputs.skip == 'false'
+        with:
+          node-version: '22'
+
+      - name: Make the manifests
+        if: steps.check.outputs.skip == 'false'
         env:
-          PR_URL: ${{ steps.submit.outputs.pr-url }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "::notice::WinGet pull request: $PR_URL"
+          mkdir setup
+          gh release download "$TAG" --dir setup --pattern 'MDZip-Studio-Setup-*.exe'
+          PUBLISHED=$(gh release view "$TAG" --json publishedAt --jq '(.publishedAt // "")[0:10]')
+          node scripts/winget-manifests.mjs write "$TAG" "setup/MDZip-Studio-Setup-${TAG#v}.exe" manifests "$PUBLISHED"
+          cat manifests/*.yaml
+
+      - name: Validate them
+        if: steps.check.outputs.skip == 'false'
+        shell: pwsh
+        run: |
+          winget validate --manifest manifests --disable-interactivity
+          # 0x8A150028: valid, with warnings. The runner's winget can be older
+          # than the schema and warn about its header line.
+          if ($LASTEXITCODE -eq 0x8A150028) { Write-Output '::warning::winget validate had warnings (see the log).' }
+          elseif ($LASTEXITCODE -ne 0) { exit 1 }
+          exit 0
+
+      - name: Submit to winget-pkgs
+        if: steps.check.outputs.skip == 'false' && env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: node scripts/winget-manifests.mjs submit "$TAG" manifests
