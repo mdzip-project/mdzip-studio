@@ -113,7 +113,11 @@ jobs:
         shell: pwsh
         run: |
           winget validate --manifest manifests --disable-interactivity
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # 0x8A150028: valid, with warnings. The runner's winget can be older
+          # than the schema and warn about its header line.
+          if ($LASTEXITCODE -eq 0x8A150028) { Write-Output '::warning::winget validate had warnings (see the log).' }
+          elseif ($LASTEXITCODE -ne 0) { exit 1 }
+          exit 0
 
       - name: Submit to winget-pkgs
         if: steps.check.outputs.skip == 'false' && env.DRY_RUN != 'true'
