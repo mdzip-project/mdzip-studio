@@ -40,11 +40,18 @@ jobs:
       # one native DLL built from the sibling repo's Rust crate (rust/build.ps1,
       # GNU toolchain from its rust-toolchain.toml; the runner's rustup installs
       # it); publish-preview-handler.cjs honours MDZIP_WIN_PREV_DIR.
+      - name: Read which mdzip-win-prev commit to use (preview-versions.json)
+        id: preview
+        shell: bash
+        run: |
+          ref=$(node scripts/preview-versions.mjs ref mdzip-win-prev)
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
       - name: Check out mdzip-win-prev
         uses: actions/checkout@v5
         with:
           repository: mdzip-project/mdzip-win-prev
-          ref: main
+          ref: ${{ steps.preview.outputs.ref }}
           path: mdzip-win-prev
 
       - uses: actions/setup-node@v5
@@ -85,11 +92,18 @@ jobs:
       # The GNOME Files preview (a Sushi plugin) that the .deb and .rpm install;
       # stage-linux-files.cjs honours MDZIP_LINUX_PREV_DIR. Its built files are
       # committed there, so it needs no build of its own.
+      - name: Read which mdzip-linux-prev commit to use (preview-versions.json)
+        id: preview
+        shell: bash
+        run: |
+          ref=$(node scripts/preview-versions.mjs ref mdzip-linux-prev)
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
       - name: Check out mdzip-linux-prev
         uses: actions/checkout@v5
         with:
           repository: mdzip-project/mdzip-linux-prev
-          ref: main
+          ref: ${{ steps.preview.outputs.ref }}
           path: mdzip-linux-prev
 
       - run: npm ci
@@ -119,11 +133,18 @@ jobs:
 
       # The Quick Look preview that goes inside the app; build-quick-look.cjs
       # honours MDZIP_MAC_PREV_DIR.
+      - name: Read which mdzip-mac-prev commit to use (preview-versions.json)
+        id: preview
+        shell: bash
+        run: |
+          ref=$(node scripts/preview-versions.mjs ref mdzip-mac-prev)
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
       - name: Check out mdzip-mac-prev
         uses: actions/checkout@v5
         with:
           repository: mdzip-project/mdzip-mac-prev
-          ref: main
+          ref: ${{ steps.preview.outputs.ref }}
           path: mdzip-mac-prev
 
       - run: npm ci

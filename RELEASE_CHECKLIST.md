@@ -19,6 +19,12 @@ applies to the release as a whole.
 - Update the start screen's **What's new** (`WHATS_NEW` in
   `src/app/modules/welcome/start-panel-content.ts`) for a minor release: its
   version and three or four highlights. It shows only when the versions match.
+- Check the file previews: a release is built with the commits of
+  `mdzip-win-prev`, `mdzip-linux-prev` and `mdzip-mac-prev` recorded in
+  `preview-versions.json`, not with their newest. `node scripts/preview-versions.mjs`
+  shows whether any has changes that aren't recorded yet;
+  `node scripts/preview-versions.mjs update` records them (add a repo's name
+  for just that one). Commit the file, and test the previews it brings in.
 - Sanity-check `package.json` metadata (`description`, `author`, `build.publish`).
 
 ## 2. Bump the version and tag
@@ -40,9 +46,9 @@ workflow fails the build if the tag and `package.json` version disagree.
 
 - GitHub → Actions → **Release** run for the tag.
 - The **windows** job builds first (it also compiles the shell preview handler
-  from `mdzip-project/mdzip-win-prev@main` via `dotnet publish`), then **linux**
+  from `mdzip-project/mdzip-win-prev`, at the commit in `preview-versions.json`), then **linux**
   builds and uploads into the same draft release, then **macos** (on
-  `macos-15`; builds the Quick Look preview from `mdzip-project/mdzip-mac-prev@main`) runs `npm test`,
+  `macos-15`; builds the Quick Look preview from `mdzip-project/mdzip-mac-prev`, at its recorded commit) runs `npm test`,
   builds a universal app and uploads the same way. Its verify step checks
   `lipo -archs` shows both `x86_64` and `arm64` and that the ad-hoc
   signature is valid (`codesign --verify --deep --strict`), and that the app

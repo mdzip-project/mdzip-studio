@@ -28,8 +28,13 @@ build_on_mac() {
   case "$(node -v)" in v22.*) ;; *) echo "Node 22 is needed, as on GitHub; this is $(node -v)." >&2; exit 1 ;; esac
   rm -rf "$work"; mkdir -p "$work"; cd "$work"
   git clone --quiet --depth 1 --branch "$tag" https://github.com/mdzip-project/mdzip-studio.git studio
-  git clone --quiet --depth 1 https://github.com/mdzip-project/mdzip-mac-prev.git mdzip-mac-prev
   cd studio
+  # The preview commit this tag records (preview-versions.json), as on GitHub.
+  local preview
+  preview="$(node scripts/preview-versions.mjs ref mdzip-mac-prev)"
+  git init --quiet ../mdzip-mac-prev
+  git -C ../mdzip-mac-prev fetch --quiet --depth 1 https://github.com/mdzip-project/mdzip-mac-prev.git "$preview"
+  git -C ../mdzip-mac-prev checkout --quiet FETCH_HEAD
   [ "v$(node -p "require('./package.json').version")" = "$tag" ] || { echo "$tag doesn't match package.json." >&2; exit 1; }
   echo "Building $tag ($(git rev-parse --short HEAD)), preview $(git -C ../mdzip-mac-prev rev-parse --short HEAD), Node $(node -v)"
   # Ad-hoc signed: never look for a certificate in the keychain.
