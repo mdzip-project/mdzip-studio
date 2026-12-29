@@ -48,6 +48,12 @@ button {
   background: #999;
 }
 
+@media (prefers-color-scheme: dark) {
+  ::-webkit-scrollbar-track { background: #252526; }
+  ::-webkit-scrollbar-thumb { background: #555; }
+  ::-webkit-scrollbar-thumb:hover { background: #777; }
+}
+
 /* Tighten the @mdzip/editor reading/writing surface inside Studio.
    The editor package injects its own runtime CSS, so these overrides need
    !important to reliably beat the default content padding:

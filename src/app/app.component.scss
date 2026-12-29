@@ -402,6 +402,10 @@ p {
   .empty-main {
     overflow-y: auto;
     scrollbar-width: thin;
+
+    @media (prefers-color-scheme: dark) {
+      scrollbar-color: #555 #252526;
+    }
   }
 
   .empty-side {

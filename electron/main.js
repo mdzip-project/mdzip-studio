@@ -8,6 +8,7 @@ const os = require('os');
 const path = require('path');
 const { createHash, randomUUID } = require('crypto');
 const { pathToFileURL } = require('url');
+const { ignoreClosedOutput } = require('./lib/closed-output');
 const { documentPathFromArgs } = require('./lib/document-path');
 const { saveDialogFilters } = require('./lib/save-dialog');
 const { MARKDOWN_EXTENSIONS, MERMAID_EXTENSIONS, isMarkdownFile, withoutDocumentExtension } = require('./lib/markdown-extensions');
@@ -107,6 +108,8 @@ const isPortable = Boolean(portableDir);
 if (isPortable) {
   app.setPath('userData', path.join(portableDir, 'MDZip Studio Data'));
 }
+
+ignoreClosedOutput();
 
 // ProgID the installer registers for .md (see build/installer.nsh). Used to
 // detect whether Studio is already the default Markdown editor.
