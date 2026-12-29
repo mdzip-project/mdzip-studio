@@ -1,6 +1,5 @@
 # Hand-made, from the last hand-made version: no .NET dependency (the
-# preview no longer needs it). Fill in InstallerSha256 and ReleaseDate after
-# publishing; winget validate refuses the placeholders.
+# preview no longer needs it).
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
 
 PackageIdentifier: MDZip.Studio
