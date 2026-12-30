@@ -9,6 +9,7 @@
 import { ChangeDetectionStrategy, Component, NgZone, OnDestroy, effect, inject, input, signal, untracked } from '@angular/core';
 import type { MdzipColorSchemePreference, MdzipMarkdownRenderExtension } from '@mdzip/editor';
 import { MdzipWorkspaceComponent } from '@mdzip/editor-ng';
+import { WEB_IMAGE_BOX, boxWebImages, dropWebSources } from '../../core/web-image-box';
 import { mermaidFileAsMarkdown } from '../../mermaid-document';
 
 export type RecentPreviewResult =
@@ -26,8 +27,8 @@ interface PreviewPage {
   document: PreviewDocument | null;
   note: string | null;
   extensions: readonly MdzipMarkdownRenderExtension[];
-  // Has images from the web, which aren't loaded here.
-  webImages: boolean;
+  // The line about its images from the web, which aren't loaded here.
+  webImages: string | null;
   key: number;
   // Over the start panel, not over another page.
   first: boolean;
@@ -56,40 +57,19 @@ const KEPT_PREVIEWS = 5;
 // files take the whole width.
 const TWO_COLUMNS = '(min-width: 900px)';
 const RELATIVE_SOURCE = 'mdzip-preview-src';
-// The box shown for an image from the web, as in the file manager previews
-// (web-images.mjs in mdzip-win-prev).
-const WEB_IMAGE = 'recent-preview-web-image';
 
 const isRelative = (source: string) => !!source && !/^(?:[a-z][a-z0-9+.-]*:|[\\/])/i.test(source);
-const isWeb = (source: string) => /^\s*(?:https?:|[\\/]{2})/i.test(source);
-
-function webImageBox(doc: Document, image: Element): Element {
-  const box = doc.createElement('span');
-  const align = image.getAttribute('align')?.trim().toLowerCase();
-  const side = align === 'middle' ? 'center' : align;
-  box.className = WEB_IMAGE;
-  if (side === 'left' || side === 'right' || side === 'center') box.classList.add(`${WEB_IMAGE}-${side}`);
-  box.textContent = image.getAttribute('alt')?.trim() || 'Image from the web';
-  return box;
-}
 
 // Takes out everything the preview would fetch from the web, with a labeled
 // box in place of each image, and sets a .md
 // file's own pictures aside until they're read.
 export function preparePreviewHtml(html: string, markdown: boolean): string {
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  const webImages = new Set(Array.from(doc.querySelectorAll('img')).filter((image) => isWeb(image.getAttribute('src') ?? '')));
-  for (const element of Array.from(doc.querySelectorAll('img, source, video, audio, image, use'))) {
-    for (const attribute of ['src', 'srcset', 'poster', 'href', 'xlink:href']) {
-      const value = element.getAttribute(attribute);
-      if (value === null) continue;
-      if (attribute === 'srcset' ? /(?:^|[\s,])(?:https?:|\/\/)/i.test(value) : isWeb(value)) element.removeAttribute(attribute);
-    }
-    if (element.localName !== 'img') continue;
+  boxWebImages(doc);
+  dropWebSources(doc);
+  for (const element of Array.from(doc.querySelectorAll('img'))) {
     const source = element.getAttribute('src');
-    if (webImages.has(element as HTMLImageElement)) {
-      (element.closest('picture') ?? element).replaceWith(webImageBox(doc, element));
-    } else if (source === null) {
+    if (source === null) {
       const alt = element.getAttribute('alt');
       element.replaceWith(...(alt ? [doc.createTextNode(alt)] : []));
     } else if (markdown && isRelative(source)) {
@@ -113,7 +93,7 @@ export function preparePreviewHtml(html: string, markdown: boolean): string {
           @if (page.webImages) {
             <p class="recent-preview-web-images">
               <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="7.4" y="7" width="1.2" height="4.5" fill="currentColor"/><circle cx="8" cy="5" r="0.8" fill="currentColor"/></svg>
-              <span>Images from the web aren't shown in this preview.{{ showsWhenOpened ? ' Open the file to see them.' : '' }}</span>
+              <span>{{ page.webImages }}</span>
             </p>
           }
           <mdzip-workspace
@@ -172,20 +152,6 @@ export function preparePreviewHtml(html: string, markdown: boolean): string {
       border-bottom: 1px solid #b6d4f0;
     }
     .recent-preview-web-images svg { flex: none; width: 16px; height: 16px; margin-top: 1px; color: #0969da; }
-    .recent-preview-page ::ng-deep .recent-preview-web-image {
-      display: inline-block;
-      box-sizing: border-box;
-      max-width: 100%;
-      padding: 2px 8px;
-      border: 1px dashed rgba(128, 128, 128, 0.7);
-      border-radius: 4px;
-      font-size: 0.9em;
-      opacity: 0.85;
-      overflow-wrap: anywhere;
-    }
-    .recent-preview-page ::ng-deep .recent-preview-web-image-left { float: left; margin-right: 8px; }
-    .recent-preview-page ::ng-deep .recent-preview-web-image-right { float: right; margin-left: 8px; }
-    .recent-preview-page ::ng-deep .recent-preview-web-image-center { display: block; width: fit-content; margin-left: auto; margin-right: auto; }
     /* It doesn't scroll, so no scrollbar. */
     .recent-preview-page ::ng-deep .preview-pane { overflow: hidden !important; }
     .recent-preview-note {
@@ -225,8 +191,6 @@ export class RecentPreviewComponent implements OnDestroy {
 
   readonly controls = { preset: 'preview', toolbar: false, navigation: false, contextMenu: false, codeBlockTools: false } as const;
   readonly frontMatter = { enabled: false };
-  // Whether opening the file loads them (View > Load Remote Images).
-  readonly showsWhenOpened = window.mdzipStudio?.remoteImagesOn?.() ?? true;
 
   private readonly zone = inject(NgZone);
   private readonly bridge = window.mdzipStudio?.recentPreview;
@@ -314,7 +278,7 @@ export class RecentPreviewComponent implements OnDestroy {
       return;
     }
     const key = ++this.lastKey;
-    this.pages.set([...seen, { key, document, note, extensions: this.extensionsFor(key), webImages: false, first: !seen.length, ready: false, leaving: false }]);
+    this.pages.set([...seen, { key, document, note, extensions: this.extensionsFor(key), webImages: null, first: !seen.length, ready: false, leaving: false }]);
     if (document) this.pageTimer = setTimeout(() => this.reveal(key), DRAW_WAIT_MS);
     else this.reveal(key);
   }
@@ -337,14 +301,18 @@ export class RecentPreviewComponent implements OnDestroy {
       sanitize: { addAttr: [RELATIVE_SOURCE] },
       transformHtml: (html, context) => preparePreviewHtml(html, context.sourceFormat === 'markdown'),
       mount: (container) => {
-        if (container.querySelector(`.${WEB_IMAGE}`)) this.noteWebImages(key);
+        if (container.querySelector(`.${WEB_IMAGE_BOX}`)) this.noteWebImages(key);
         void this.loadPictures(container).finally(() => this.reveal(key));
       },
     }];
   }
 
   private noteWebImages(key: number): void {
-    this.pages.update((pages) => pages.map((page) => page.key === key && !page.webImages ? { ...page, webImages: true } : page));
+    if (this.pages().find((page) => page.key === key)?.webImages) return;
+    // Opening the file loads them only while View > Load Remote Images is on.
+    const webImages = "Images from the web aren't shown in this preview."
+      + ((window.mdzipStudio?.remoteImagesOn?.() ?? true) ? ' Open the file to see them.' : '');
+    this.pages.update((pages) => pages.map((page) => page.key === key ? { ...page, webImages } : page));
   }
 
   // A .md file's pictures, which are files beside it.

@@ -951,6 +951,7 @@ function toggleTrustFolder(win) {
   refreshAllWindowMenus();
 }
 
+// View > Load Remote Images: takes effect in every open window at once.
 function toggleRemoteImages() {
   const settings = { ...getSettings(), remoteImages: !getSettings().remoteImages };
   studioSettings = settings;
@@ -960,6 +961,12 @@ function toggleRemoteImages() {
     console.error('Could not save settings:', error);
   }
   refreshAllWindowMenus();
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed()) continue;
+    win.webContents.executeJavaScript(
+      `window.dispatchEvent(new CustomEvent('mdzip-studio:remote-images', { detail: ${JSON.stringify(settings.remoteImages)} }))`
+    ).catch(() => {});
+  }
 }
 
 app.on('ready', () => {

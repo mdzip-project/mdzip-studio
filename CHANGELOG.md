@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Documents open in **View**, to read them, instead of Split. The buttons at the top of the document switch to Split or Edit as before. New and empty documents still open in Split, ready to type, and so do Mermaid files, with the diagram beside its source. Reloading or converting a document keeps the view it's in.
 - The start screen's preview of a recent file shows each image from the web as a labeled box, and says they aren't loaded, as the File Explorer preview does.
+- With **View → Load Remote Images** off, a document shows each image from the web as a labeled box instead of a broken picture.
+
+### Fixed
+
+- Turning off **View → Load Remote Images** takes effect at once, in every open window. Images a window had already shown used to stay until Studio was restarted.
+- Pointing at a recent file on the start screen never loads a background image from the web that the file asks for.
 
 ## [1.11.0] - 2026-12-28
 

@@ -56,6 +56,7 @@ import {
   type WebImageBridge,
   type WebImageRun,
 } from './core/web-images';
+import { webImagesOffExtension } from './core/web-image-box';
 import { mdzipMermaidExtension, type MdzipMermaidApi } from '@mdzip/editor/mermaid';
 import { drawMermaidPictures, type MermaidPicture } from './core/services/mermaid-pictures';
 import { MdzipWorkspaceComponent } from '@mdzip/editor-ng';
@@ -775,7 +776,7 @@ interface ArchiveTreeData {
                 [controls]="readerView() ? reader.controls() : workspaceControls()"
                 [imageHydrationAnimation]="'initial'"
                 [imageInsertMode]="'ask'"
-                [markdownExtensions]="markdownExtensions"
+                [markdownExtensions]="documentExtensions()"
                 [frontMatter]="frontMatterOptions()"
                 [onConversionRequested]="handleConversionRequested"
                 [initialLayout]="readerView() ? 'preview' : startLayout()"
@@ -1254,7 +1255,7 @@ interface ArchiveTreeData {
           initialLayout="preview"
           initialColorScheme="light"
           [imageHydrationAnimation]="'off'"
-          [markdownExtensions]="markdownExtensions"
+          [markdownExtensions]="documentExtensions()"
           [frontMatter]="frontMatterOptions()"
           [navigationButtonActive]="false"
           [progressiveTextRendering]="false"
@@ -1544,6 +1545,14 @@ export class AppComponent implements OnDestroy {
       mount: (container) => this.mountCopyImagesInline(container),
     },
   ];
+
+  // View > Load Remote Images, as it is now. A change redraws the open document.
+  private readonly remoteImages = signal(window.mdzipStudio?.remoteImagesOn?.() ?? true);
+  readonly documentExtensions = computed(() => this.remoteImages()
+    ? this.markdownExtensions
+    : [...this.markdownExtensions, webImagesOffExtension]);
+  private readonly handleRemoteImagesCommand = (event: Event) =>
+    this.ngZone.run(() => this.remoteImages.set((event as CustomEvent<boolean>).detail === true));
 
   // The start screen's preview draws diagrams and picture sizes the same way;
   // the other extensions are for the open document.
@@ -2263,6 +2272,7 @@ export class AppComponent implements OnDestroy {
     window.addEventListener('mdzip-studio:outline-position', this.handleOutlinePositionCommand);
     window.addEventListener('mdzip-studio:color-scheme', this.handleColorSchemeCommand);
     window.addEventListener('mdzip-studio:document-styles', this.handleDocumentStylesCommand);
+    window.addEventListener('mdzip-studio:remote-images', this.handleRemoteImagesCommand);
     window.addEventListener('mdzip-studio:recent-previews', this.handleRecentPreviewsCommand);
     window.addEventListener('mdzip-studio:print', this.handlePrintCommand);
     window.addEventListener('mdzip-studio:open-reading-view', this.handleOpenReadingViewCommand);
@@ -2376,6 +2386,7 @@ export class AppComponent implements OnDestroy {
     window.removeEventListener('mdzip-studio:outline-position', this.handleOutlinePositionCommand);
     window.removeEventListener('mdzip-studio:color-scheme', this.handleColorSchemeCommand);
     window.removeEventListener('mdzip-studio:document-styles', this.handleDocumentStylesCommand);
+    window.removeEventListener('mdzip-studio:remote-images', this.handleRemoteImagesCommand);
     window.removeEventListener('mdzip-studio:recent-previews', this.handleRecentPreviewsCommand);
     window.removeEventListener('mdzip-studio:print', this.handlePrintCommand);
     window.removeEventListener('mdzip-studio:open-reading-view', this.handleOpenReadingViewCommand);
