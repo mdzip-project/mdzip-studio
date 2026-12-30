@@ -1213,7 +1213,11 @@ ng-icon {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
+}
+
+.recent-item + .recent-header {
+  margin-top: 12px;
 }
 
 .recent-files h3 {
@@ -1320,6 +1324,15 @@ ng-icon {
 .recent-item:hover .recent-action,
 .recent-action:focus-visible {
   opacity: 1;
+}
+
+/* A pinned file shows its pin, filled, without being pointed at. */
+.recent-pin.pinned {
+  opacity: 1;
+
+  ::ng-deep svg {
+    fill: currentColor;
+  }
 }
 
 .recent-action:hover {

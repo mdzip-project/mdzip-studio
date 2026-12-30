@@ -36,16 +36,18 @@ function recentLabel(filePath, platform = process.platform) {
 // state that decides shape (documentOpen/isDev/platform) plus a bag of click
 // handlers, and returns a plain template array — no Menu/BrowserWindow/app
 // references, so it's unit-testable without a running main process.
-function buildMenuTemplate({ documentOpen, isDev, platform, handlers, updateAvailableVersion = null, recentFiles = [], remoteImages = true, folderTrust = null, outlineLeft = false, documentStyles = true, recentPreviews = true, colorScheme = 'system' }) {
+function buildMenuTemplate({ documentOpen, isDev, platform, handlers, updateAvailableVersion = null, recentFiles = [], pinnedCount = 0, remoteImages = true, folderTrust = null, outlineLeft = false, documentStyles = true, recentPreviews = true, colorScheme = 'system' }) {
   // Electron's native Windows menu doesn't expose a styleable disabled state, so
   // the document-only items would look enabled until hovered. Instead of greying
   // them out, omit them entirely when no document is open — unambiguous, and they
   // reappear when one is. (The menu is rebuilt on the document-open IPC.)
   const isMac = platform === 'darwin';
+  // The pinned files (the first pinnedCount), then up to ten recent ones.
+  const recentItem = (filePath) => ({ label: recentLabel(filePath, platform), click: () => handlers.openRecentPath(filePath) });
+  const pinnedItems = recentFiles.slice(0, pinnedCount).map(recentItem);
+  const recentItems = recentFiles.slice(pinnedCount, pinnedCount + 10).map(recentItem);
   const openRecentSubmenu = recentFiles.length
-    ? recentFiles
-        .slice(0, 10)
-        .map((filePath) => ({ label: recentLabel(filePath, platform), click: () => handlers.openRecentPath(filePath) }))
+    ? [...pinnedItems, ...(pinnedItems.length && recentItems.length ? [{ type: 'separator' }] : []), ...recentItems]
     : [{ label: 'No Recent Documents', enabled: false }];
 
   const fileSubmenu = [

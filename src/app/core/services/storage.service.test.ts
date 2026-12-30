@@ -82,6 +82,29 @@ describe('StorageService', () => {
       service.clearRecentFiles();
       expect(service.getRecentFiles()).toEqual([]);
     });
+
+    it('keeps pinned files in place, apart from the ten recent ones', () => {
+      service.addRecentFile('/a.mdz');
+      service.addRecentFile('/b.mdz');
+      service.setRecentTitle('/a.mdz', 'Plan');
+      service.pinFile('/a.mdz');
+      service.pinFile('/b.mdz');
+      service.addRecentFile('/a.mdz');
+      for (let i = 0; i < 12; i++) service.addRecentFile(`/file${i}.mdz`);
+      service.setRecentTitle('/file11.mdz', 'Last');
+      expect(service.getPinnedFiles()).toEqual(['/a.mdz', '/b.mdz']);
+      expect(service.getRecentFiles()).toHaveLength(10);
+      expect(service.getRecentTitles()).toEqual({ '/a.mdz': 'Plan', '/file11.mdz': 'Last' });
+
+      service.clearRecentFiles();
+      expect(service.getRecentFiles()).toEqual([]);
+      expect(service.getPinnedFiles()).toEqual(['/a.mdz', '/b.mdz']);
+      expect(service.getRecentTitles()).toEqual({ '/a.mdz': 'Plan' });
+
+      service.unpinFile('/a.mdz');
+      expect(service.getPinnedFiles()).toEqual(['/b.mdz']);
+      expect(service.getRecentFiles()).toEqual(['/a.mdz']);
+    });
   });
 
   describe('theme', () => {

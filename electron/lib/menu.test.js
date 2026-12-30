@@ -172,6 +172,16 @@ describe('buildMenuTemplate', () => {
       expect(openRecentSubmenu(template)).toHaveLength(10);
     });
 
+    it('lists the pinned files first, apart from the ten recent ones', () => {
+      const menu = (recentFiles, pinnedCount) => openRecentSubmenu(buildMenuTemplate({
+        documentOpen: false, isDev: false, platform: 'win32', handlers: stubHandlers(), recentFiles, pinnedCount,
+      })).map((item) => item.type ?? item.label.split(' ')[0]);
+      const recent = Array.from({ length: 12 }, (_, i) => `C:/docs/r${i}.md`);
+      expect(menu(['C:/docs/p1.md', 'C:/docs/p2.md', ...recent], 2))
+        .toEqual(['p1.md', 'p2.md', 'separator', ...recent.slice(0, 10).map((p) => p.slice(8))]);
+      expect(menu(['C:/docs/p1.md'], 1)).toEqual(['p1.md']);
+    });
+
     it('is available whether or not a document is open', () => {
       const closed = buildMenuTemplate({ documentOpen: false, isDev: false, platform: 'win32', handlers: stubHandlers(), recentFiles: ['C:/docs/one.md'] });
       const open = buildMenuTemplate({ documentOpen: true, isDev: false, platform: 'win32', handlers: stubHandlers(), recentFiles: ['C:/docs/one.md'] });

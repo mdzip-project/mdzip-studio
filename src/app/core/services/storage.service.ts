@@ -51,7 +51,27 @@ export class StorageService {
     return this.getItem<string[]>('recentFiles', []) ?? [];
   }
 
+  // Files pinned on the start screen, in the order they were pinned. A path is
+  // here or in the recent files, never in both, so pins don't use up the ten.
+  getPinnedFiles(): string[] {
+    return this.getItem<string[]>('pinnedFiles', []) ?? [];
+  }
+
+  pinFile(path: string): void {
+    const pinned = this.getPinnedFiles();
+    if (!pinned.includes(path)) this.setItem('pinnedFiles', [...pinned, path]);
+    this.setItem('recentFiles', this.getRecentFiles().filter((f) => f !== path));
+  }
+
+  // An unpinned file goes back to the recent ones, first.
+  unpinFile(path: string): void {
+    this.setItem('pinnedFiles', this.getPinnedFiles().filter((f) => f !== path));
+    this.addRecentFile(path);
+  }
+
+  // A pinned file keeps its place.
   addRecentFile(path: string): void {
+    if (this.getPinnedFiles().includes(path)) return;
     const recent = this.getRecentFiles();
     const filtered = recent.filter((f) => f !== path);
     this.setItem('recentFiles', [path, ...filtered].slice(0, 10));
@@ -67,9 +87,13 @@ export class StorageService {
     }
   }
 
+  // Pinned files stay.
   clearRecentFiles(): void {
     this.removeItem('recentFiles');
-    this.removeItem('recentTitles');
+    const pinned = this.getPinnedFiles();
+    const titles = Object.entries(this.getRecentTitles()).filter(([path]) => pinned.includes(path));
+    if (titles.length) this.setItem('recentTitles', Object.fromEntries(titles));
+    else this.removeItem('recentTitles');
   }
 
   // Cache of recent-file path → display title (e.g. an .mdz manifest title), so
@@ -82,7 +106,7 @@ export class StorageService {
     const titles = this.getRecentTitles();
     titles[path] = title;
     // Drop titles whose path has aged out of the (capped) recents list.
-    const recent = new Set(this.getRecentFiles());
+    const recent = new Set([...this.getPinnedFiles(), ...this.getRecentFiles()]);
     for (const key of Object.keys(titles)) {
       if (!recent.has(key)) delete titles[key];
     }

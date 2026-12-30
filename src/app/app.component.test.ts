@@ -92,6 +92,29 @@ describe('AppComponent', () => {
     expect(localStorage.getItem('mdzip-studio:recentFiles')).toBeNull();
   });
 
+  it('pins a recent file, and keeps it when it is missing or the list is cleared', async () => {
+    const setRecentFiles = vi.fn();
+    const openDocumentByPath = vi.fn().mockResolvedValue({ canceled: true, error: 'not-found' });
+    vi.stubGlobal('mdzipStudio', { isElectron: true, platform: 'win32', setRecentFiles, openDocumentByPath });
+    localStorage.setItem('mdzip-studio:recentFiles', JSON.stringify(['C:/docs/a.md', 'C:/docs/b.md']));
+    component.recentFiles.set(['C:/docs/a.md', 'C:/docs/b.md']);
+    component.hoveredRecent.set('C:/docs/b.md');
+    component.togglePinned('C:/docs/b.md');
+    expect(component.startFiles()).toEqual(['C:/docs/b.md', 'C:/docs/a.md']);
+    expect(component.hoveredRecent()).toBeNull();
+    expect(setRecentFiles).toHaveBeenLastCalledWith(['C:/docs/b.md', 'C:/docs/a.md'], 1);
+
+    component.openRecent('C:/docs/b.md');
+    await vi.waitFor(() => expect(component.statusMessage()).toBe('File not found: b.md'));
+    component.clearRecentFiles();
+    expect(component.startFiles()).toEqual(['C:/docs/b.md']);
+
+    component.togglePinned('C:/docs/b.md');
+    expect(component.pinnedFiles()).toEqual([]);
+    expect(component.recentFiles()).toEqual(['C:/docs/b.md']);
+    localStorage.clear();
+  });
+
   it('shows a recent file in the file manager, and keeps one that is missing', async () => {
     const showInFolder = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal('mdzipStudio', { isElectron: true, platform: 'win32', showInFolder });
