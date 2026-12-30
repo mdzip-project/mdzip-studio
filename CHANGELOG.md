@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - File Explorer shows a thumbnail for each `.mdz` file: a page with the document's title and author (or page count), or its cover image when it has one. It comes with Windows Explorer integration, and **Help → System Integration** turns it on and off together with the preview.
+- On Mac, Finder shows a thumbnail for each `.mdz` file: a page with the document's title and author (or page count), or its cover image when it has one. Open Studio once after updating, so macOS finds it.
 - On the start screen, point at a recent file for a button that shows it in your file manager.
 
 ## [1.11.0] - 2026-12-28

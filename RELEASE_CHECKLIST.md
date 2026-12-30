@@ -48,11 +48,11 @@ workflow fails the build if the tag and `package.json` version disagree.
 - The **windows** job builds first (it also compiles the shell preview handler
   from `mdzip-project/mdzip-win-prev`, at the commit in `preview-versions.json`), then **linux**
   builds and uploads into the same draft release, then **macos** (on
-  `macos-15`; builds the Quick Look preview from `mdzip-project/mdzip-mac-prev`, at its recorded commit) runs `npm test`,
+  `macos-15`; builds the Quick Look preview and thumbnails from `mdzip-project/mdzip-mac-prev`, at its recorded commit) runs `npm test`,
   builds a universal app and uploads the same way. Its verify step checks
   `lipo -archs` shows both `x86_64` and `arm64` and that the ad-hoc
   signature is valid (`codesign --verify --deep --strict`), and that the app
-  contains the Quick Look preview with its entitlements.
+  contains the Quick Look preview and thumbnails with their entitlements.
 - All three jobs run `electron-builder --publish always`, whose GitHub publisher
   defaults to a **draft** release, so the two jobs converge on one draft (the jobs are chained with `needs:` so they never race to create it).
 - Last, the **checksums** job (`checksums.yml`) downloads the eight installers from the draft and attaches `SHA256SUMS.txt`, which the Studio page on mdzip.org tells people to check downloads against. If it fails, or you replace an installer on the draft by hand, rerun it: `gh workflow run checksums.yml -f tag=v<version>`.

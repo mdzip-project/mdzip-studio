@@ -88,6 +88,9 @@ preview. If another app also previews these files, macOS chooses between them;
 turn the other one off in **System Settings → General → Login Items &
 Extensions → Quick Look**.
 
+Finder also shows a thumbnail for each `.mdz` file: a page with the document's
+title and author (or page count), or its cover image when it has one.
+
 The **Make default Markdown editor** button in Settings is only on Windows. `.mdz` files open in Studio by
 double-click, and Studio is offered under **Open With** for `.md` files;
 to make it the default for `.md`, use Finder's **Get Info → Open with →
@@ -105,7 +108,7 @@ For building the Windows installer only (see below), you also need:
 
 For building the Linux `.deb` and `.rpm`, you also need the sibling [`mdzip-linux-prev`](https://github.com/mdzip-project/mdzip-linux-prev) repository checked out next to this one (or pointed to via `MDZIP_LINUX_PREV_DIR`), which provides the GNOME Files preview, and `rpmbuild` for the `.rpm`.
 
-For building the Mac app, you also need Xcode and the sibling [`mdzip-mac-prev`](https://github.com/mdzip-project/mdzip-mac-prev) repository checked out next to this one (or pointed to via `MDZIP_MAC_PREV_DIR`), which provides the Quick Look preview.
+For building the Mac app, you also need Xcode and the sibling [`mdzip-mac-prev`](https://github.com/mdzip-project/mdzip-mac-prev) repository checked out next to this one (or pointed to via `MDZIP_MAC_PREV_DIR`), which provides the Quick Look preview and thumbnails.
 
 ### Installation
 

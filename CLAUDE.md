@@ -24,12 +24,13 @@ own runner into one draft GitHub release; see `RELEASE_CHECKLIST.md`.
   `org.mdzip.mdz`, `.md` imported as an alternate handler) live in
   `mac.extendInfo`. Icons are `build/icon.icns` and `build/mdz.icns`, wrapped
   from the PNGs by `scripts/make-icns.cjs`.
-- The Mac app contains a Quick Look preview, `Contents/PlugIns/MDZipPreview.appex`.
-  `scripts/build-quick-look.cjs` builds it from the sibling `mdzip-mac-prev`
+- The Mac app contains a Quick Look preview and thumbnails for Finder,
+  `MDZipPreview.appex` and `MDZipThumbnails.appex` in `Contents/PlugIns`.
+  `scripts/build-quick-look.cjs` builds them from the sibling `mdzip-mac-prev`
   repo (`MDZIP_MAC_PREV_DIR`) in `prebuild`, on macOS only, and electron-builder's
-  `afterPack` hook, `scripts/add-quick-look.cjs`, puts it in the app. It keeps
-  its own signature: never sign the app with `--deep`, which drops the
-  extension's entitlements, and macOS then ignores it without an error.
+  `afterPack` hook, `scripts/add-quick-look.cjs`, puts them in the app. They keep
+  their own signatures: never sign the app with `--deep`, which drops the
+  extensions' entitlements, and macOS then ignores them without an error.
 - Releases build the previews from the commits of `mdzip-win-prev`,
   `mdzip-linux-prev` and `mdzip-mac-prev` recorded in `preview-versions.json`.
   A merged preview change ships only once `node scripts/preview-versions.mjs update`
