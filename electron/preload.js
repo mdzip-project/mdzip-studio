@@ -93,7 +93,8 @@ contextBridge.exposeInMainWorld('mdzipStudio', {
     read: (filePath, stamp) => ipcRenderer.invoke('mdzip:read-recent-preview', { filePath, stamp }),
     image: (filePath, relativePath) => ipcRenderer.invoke('mdzip:read-recent-preview-image', { filePath, relativePath }),
   },
-  setRecentFiles: (paths) => ipcRenderer.send('mdzip:set-recent-files', { paths }),
+  // The start screen's files: the pinned ones first, `pinnedCount` of them.
+  setRecentFiles: (paths, pinnedCount = 0) => ipcRenderer.send('mdzip:set-recent-files', { paths, pinnedCount }),
   // Tell the main process whether a document is open so it can enable/disable
   // document-only menu items (Save, Save As, Close, Show in File Manager).
   setDocumentOpen: (open) => ipcRenderer.send('mdzip:set-document-open', open),

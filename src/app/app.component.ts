@@ -79,6 +79,7 @@ import {
   lucideLayoutGrid,
   lucideList,
   lucidePalette,
+  lucidePin,
   lucideDownload,
   lucideInfo,
   lucidePlus,
@@ -368,7 +369,7 @@ interface ElectronBridge {
   openDocumentByPath?: (filePath: string) => Promise<ElectronDocumentOpenResult>;
   openDocumentInNewWindow?: () => void;
   openPathInNewWindow?: (filePath: string) => void;
-  setRecentFiles?: (paths: string[]) => void;
+  setRecentFiles?: (paths: string[], pinnedCount: number) => void;
   recentPreview?: RecentPreviewBridge;
   setDocumentOpen?: (open: boolean) => void;
   setCurrentDocumentPath?: (filePath?: string) => void;
@@ -531,6 +532,7 @@ interface ArchiveTreeData {
       lucideFilePen,
       lucideFileText,
       lucidePalette,
+      lucidePin,
       lucideFolder,
       lucideFolderOpen,
       lucideImage,
@@ -707,14 +709,19 @@ interface ArchiveTreeData {
                   <ng-template #icon><ng-icon name="lucideFolderOpen" size="14" /></ng-template>
                 </p-button>
               </div>
-              @if (recentFiles().length > 0) {
+              @if (startFiles().length > 0) {
                 <div class="recent-files">
-                  <div class="recent-header">
-                    <h3>Recent</h3>
-                    <button class="recent-clear" type="button" (click)="clearRecentDialogOpen.set(true)">Clear</button>
-                  </div>
                   <div class="recent-list">
-                    @for (path of recentFiles(); track path) {
+                    @for (path of startFiles(); track path) {
+                      @if ($index === 0 && pinnedFiles().length > 0) {
+                        <div class="recent-header"><h3>Pinned</h3></div>
+                      }
+                      @if ($index === pinnedFiles().length) {
+                        <div class="recent-header">
+                          <h3>Recent</h3>
+                          <button class="recent-clear" type="button" (click)="clearRecentDialogOpen.set(true)">Clear</button>
+                        </div>
+                      }
                       <div class="recent-item"
                         (mouseenter)="hoveredRecent.set(path)" (mouseleave)="hoveredRecent.set(null)"
                         (focusin)="focusedRecent.set(path)" (focusout)="focusedRecent.set(null)">
@@ -742,9 +749,18 @@ interface ArchiveTreeData {
                             <ng-icon name="lucideFolderOpen" size="14" />
                           </button>
                         }
-                        <button class="recent-action" type="button" (click)="removeRecent(path)" title="Remove from recent" aria-label="Remove from recent">
-                          <ng-icon name="lucideX" size="14" />
-                        </button>
+                        @if ($index < pinnedFiles().length) {
+                          <button class="recent-action recent-pin pinned" type="button" (click)="togglePinned(path, $event)" title="Unpin" aria-label="Unpin">
+                            <ng-icon name="lucidePin" size="14" />
+                          </button>
+                        } @else {
+                          <button class="recent-action recent-pin" type="button" (click)="togglePinned(path, $event)" title="Pin to the top" aria-label="Pin to the top">
+                            <ng-icon name="lucidePin" size="14" />
+                          </button>
+                          <button class="recent-action" type="button" (click)="removeRecent(path)" title="Remove from recent" aria-label="Remove from recent">
+                            <ng-icon name="lucideX" size="14" />
+                          </button>
+                        }
                       </div>
                     }
                   </div>
@@ -753,7 +769,7 @@ interface ArchiveTreeData {
               </div>
               <app-recent-preview class="empty-side" [path]="previewedRecent()" [colorScheme]="initialColorScheme()" [markdownExtensions]="recentPreviewExtensions">
                 <app-start-panel
-                  [hasRecents]="recentFiles().length > 0"
+                  [hasRecents]="startFiles().length > 0"
                   (openSample)="openSampleDocument()"
                   (importDocument)="importDialog?.start()"
                   (systemIntegration)="openSystemIntegration(null)"
@@ -873,7 +889,7 @@ interface ArchiveTreeData {
     </p-dialog>
 
     <p-dialog header="Clear recent files" [visible]="clearRecentDialogOpen()" (visibleChange)="clearRecentDialogOpen.set($event)" [modal]="true" [style]="{ width: 'min(92vw, 440px)' }">
-      <p class="unsaved-message">Clear the list of recent files? The files themselves aren't deleted.</p>
+      <p class="unsaved-message">Clear the list of recent files? {{ pinnedFiles().length > 0 ? 'Pinned files stay, and the' : 'The' }} files themselves aren't deleted.</p>
       <ng-template pTemplate="footer">
         <p-button label="Cancel" severity="secondary" [text]="true" (onClick)="clearRecentDialogOpen.set(false)" />
         <p-button label="Clear List" (onClick)="clearRecentFiles()" />
@@ -1315,6 +1331,9 @@ export class AppComponent implements OnDestroy {
   readonly validationIssues = signal<ValidationError[]>([]);
   readonly saveValidationState = signal<SaveValidationState>('unchecked');
   readonly recentFiles = signal<string[]>(this.storageService.getRecentFiles());
+  readonly pinnedFiles = signal<string[]>(this.storageService.getPinnedFiles());
+  // The start screen's tiles: the pinned files, then the recent ones.
+  readonly startFiles = computed(() => [...this.pinnedFiles(), ...this.recentFiles()]);
   // The start screen's preview (#30): the tile under the pointer, else the one
   // with the keyboard focus. A tile removed while pointed at sends no mouseleave.
   readonly recentPreviewsOn = signal(!!window.mdzipStudio?.recentPreview && window.mdzipStudio.viewSettings?.recentPreviews !== false);
@@ -1322,7 +1341,7 @@ export class AppComponent implements OnDestroy {
   readonly focusedRecent = signal<string | null>(null);
   readonly previewedRecent = computed(() => {
     if (!this.recentPreviewsOn()) return null;
-    const listed = (path: string | null) => (path && this.recentFiles().includes(path) ? path : null);
+    const listed = (path: string | null) => (path && this.startFiles().includes(path) ? path : null);
     return listed(this.hoveredRecent()) ?? listed(this.focusedRecent());
   });
   readonly recentTitles = signal<Record<string, string>>(this.storageService.getRecentTitles());
@@ -2351,7 +2370,7 @@ export class AppComponent implements OnDestroy {
     void this.maybePromptMarkdownDefault();
 
     // Seed the taskbar Jump List with the recents we loaded from storage.
-    window.mdzipStudio?.setRecentFiles?.(this.recentFiles());
+    window.mdzipStudio?.setRecentFiles?.(this.startFiles(), this.pinnedFiles().length);
   }
 
   ngOnDestroy(): void {
@@ -3071,6 +3090,11 @@ export class AppComponent implements OnDestroy {
       return;
     }
     if (result.error === 'not-found') {
+      // A pinned file stays: its drive may only be disconnected.
+      if (this.pinnedFiles().includes(path)) {
+        this.statusMessage.set(`File not found: ${this.recentFileName(path)}`);
+        return;
+      }
       this.storageService.removeRecentFile(path);
       this.syncRecentFiles();
       this.statusMessage.set(`File no longer exists: ${this.recentFileName(path)}`);
@@ -3106,19 +3130,31 @@ export class AppComponent implements OnDestroy {
     this.syncRecentFiles();
   }
 
+  // The tile moves to its new place. The pin button keeps the keyboard focus,
+  // and the preview waits for the next tile that's pointed at.
+  togglePinned(path: string, event?: Event): void {
+    if (this.pinnedFiles().includes(path)) this.storageService.unpinFile(path);
+    else this.storageService.pinFile(path);
+    this.syncRecentFiles();
+    this.hoveredRecent.set(null);
+    const item = (event?.currentTarget as HTMLElement | null)?.closest('.recent-item');
+    if (item) setTimeout(() => item.querySelector<HTMLElement>('.recent-pin')?.focus());
+  }
+
   // From the confirmation: the list can't be brought back.
   clearRecentFiles(): void {
     this.clearRecentDialogOpen.set(false);
     this.storageService.clearRecentFiles();
-    this.syncRecentFiles([]);
+    this.syncRecentFiles();
   }
 
   // Mirror the recents list into the renderer signal and, on the desktop shell,
   // the Windows taskbar Jump List so right-clicking the app icon reopens them.
-  private syncRecentFiles(files = this.storageService.getRecentFiles()): void {
-    this.recentFiles.set(files);
+  private syncRecentFiles(): void {
+    this.recentFiles.set(this.storageService.getRecentFiles());
+    this.pinnedFiles.set(this.storageService.getPinnedFiles());
     this.recentTitles.set(this.storageService.getRecentTitles());
-    window.mdzipStudio?.setRecentFiles?.(files);
+    window.mdzipStudio?.setRecentFiles?.(this.startFiles(), this.pinnedFiles().length);
   }
 
   // Add a just-saved file to the recents list (and cache an .mdz manifest title

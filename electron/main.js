@@ -153,7 +153,9 @@ const isDev = !app.isPackaged;
 if (isDev) app.commandLine.appendSwitch('disable-http-cache');
 // Mirrors the renderer's recent-files list (see mdzip:set-recent-files) so the
 // native "Open Recent" submenu can be built without round-tripping to a window.
+// The first latestPinnedCount of them are pinned.
 let latestRecentFiles = [];
+let latestPinnedCount = 0;
 
 function windowState(win) {
   return win ? windows.get(win) : undefined;
@@ -1497,6 +1499,7 @@ ipcMain.handle('mdzip:open-document-path', async (event, payload) => {
 
 ipcMain.on('mdzip:set-recent-files', (_event, payload) => {
   latestRecentFiles = Array.isArray(payload?.paths) ? payload.paths : [];
+  latestPinnedCount = Number.isInteger(payload?.pinnedCount) ? payload.pinnedCount : 0;
   updateJumpList(payload?.paths);
   refreshAllWindowMenus();
 });
@@ -3555,6 +3558,7 @@ function refreshWindowMenu(win) {
     handlers: menuHandlersFor(win),
     updateAvailableVersion: availableUpdateInfo?.version ?? null,
     recentFiles: latestRecentFiles,
+    pinnedCount: latestPinnedCount,
     remoteImages: getSettings().remoteImages,
     folderTrust: folderTrustFor(win),
     outlineLeft: getSettings().outlinePosition === 'left',
@@ -3607,6 +3611,7 @@ function applyDarwinMenu(win) {
       handlers: menuHandlersFor(target),
       updateAvailableVersion,
       recentFiles: latestRecentFiles,
+      pinnedCount: latestPinnedCount,
       remoteImages: getSettings().remoteImages,
       folderTrust: folderTrustFor(target),
       outlineLeft: getSettings().outlinePosition === 'left',
