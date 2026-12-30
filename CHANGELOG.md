@@ -12,6 +12,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - File Explorer shows a thumbnail for each `.mdz` file: a page with the document's title and author (or page count), or its cover image when it has one. It comes with Windows Explorer integration, and **Help → System Integration** turns it on and off together with the preview.
 - On Mac, Finder shows a thumbnail for each `.mdz` file: a page with the document's title and author (or page count), or its cover image when it has one. Open Studio once after updating, so macOS finds it.
 - On the start screen, point at a recent file for a button that shows it in your file manager.
+- On Windows, the File Explorer preview says when it hasn't loaded a document's images from the web, and shows each as a labeled box instead of a broken picture. Its links open the file in Studio, or go straight to saving the images in an `.mdz` file.
+
+### Changed
+
+- Documents open in **View**, to read them, instead of Split. The buttons at the top of the document switch to Split or Edit as before. New and empty documents still open in Split, ready to type, and so do Mermaid files, with the diagram beside its source. Reloading or converting a document keeps the view it's in.
+- The start screen's preview of a recent file shows each image from the web as a labeled box, and says they aren't loaded, as the File Explorer preview does.
+- With **View → Load Remote Images** off, a document shows each image from the web as a labeled box instead of a broken picture.
+
+### Fixed
+
+- Turning off **View → Load Remote Images** takes effect at once, in every open window. Images a window had already shown used to stay until Studio was restarted.
+- Pointing at a recent file on the start screen never loads a background image from the web that the file asks for.
 
 ## [1.11.0] - 2026-12-28
 

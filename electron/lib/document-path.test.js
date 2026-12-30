@@ -1,5 +1,5 @@
 const path = require('path');
-const { documentPathFromArgs } = require('./document-path');
+const { documentPathFromArgs, wantsSaveWebImages } = require('./document-path');
 
 describe('documentPathFromArgs', () => {
   it('finds an .mdz argument and resolves it to an absolute path', () => {
@@ -45,5 +45,18 @@ describe('documentPathFromArgs', () => {
 
   it('ignores non-string entries', () => {
     expect(documentPathFromArgs([42, null, undefined, 'notes.md'])).toBe(path.resolve('notes.md'));
+  });
+});
+
+describe('wantsSaveWebImages', () => {
+  it('finds the flag beside a file, which still opens', () => {
+    const args = ['--save-web-images', 'notes.md'];
+    expect(wantsSaveWebImages(args)).toBe(true);
+    expect(documentPathFromArgs(args)).toBe(path.resolve('notes.md'));
+  });
+
+  it('is off without the flag', () => {
+    expect(wantsSaveWebImages(['notes.md'])).toBe(false);
+    expect(wantsSaveWebImages(undefined)).toBe(false);
   });
 });

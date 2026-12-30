@@ -9,6 +9,7 @@
 import { ChangeDetectionStrategy, Component, NgZone, OnDestroy, effect, inject, input, signal, untracked } from '@angular/core';
 import type { MdzipColorSchemePreference, MdzipMarkdownRenderExtension } from '@mdzip/editor';
 import { MdzipWorkspaceComponent } from '@mdzip/editor-ng';
+import { WEB_IMAGE_BOX, boxWebImages, dropWebSources } from '../../core/web-image-box';
 import { mermaidFileAsMarkdown } from '../../mermaid-document';
 
 export type RecentPreviewResult =
@@ -26,6 +27,8 @@ interface PreviewPage {
   document: PreviewDocument | null;
   note: string | null;
   extensions: readonly MdzipMarkdownRenderExtension[];
+  // The line about its images from the web, which aren't loaded here.
+  webImages: string | null;
   key: number;
   // Over the start panel, not over another page.
   first: boolean;
@@ -56,19 +59,15 @@ const TWO_COLUMNS = '(min-width: 900px)';
 const RELATIVE_SOURCE = 'mdzip-preview-src';
 
 const isRelative = (source: string) => !!source && !/^(?:[a-z][a-z0-9+.-]*:|[\\/])/i.test(source);
-const isWeb = (source: string) => /^\s*(?:https?:|[\\/]{2})/i.test(source);
 
-// Takes out everything the preview would fetch from the web, and sets a .md
+// Takes out everything the preview would fetch from the web, with a labeled
+// box in place of each image, and sets a .md
 // file's own pictures aside until they're read.
 export function preparePreviewHtml(html: string, markdown: boolean): string {
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  for (const element of Array.from(doc.querySelectorAll('img, source, video, audio, image, use'))) {
-    for (const attribute of ['src', 'srcset', 'poster', 'href', 'xlink:href']) {
-      const value = element.getAttribute(attribute);
-      if (value === null) continue;
-      if (attribute === 'srcset' ? /(?:^|[\s,])(?:https?:|\/\/)/i.test(value) : isWeb(value)) element.removeAttribute(attribute);
-    }
-    if (element.localName !== 'img') continue;
+  boxWebImages(doc);
+  dropWebSources(doc);
+  for (const element of Array.from(doc.querySelectorAll('img'))) {
     const source = element.getAttribute('src');
     if (source === null) {
       const alt = element.getAttribute('alt');
@@ -91,6 +90,12 @@ export function preparePreviewHtml(html: string, markdown: boolean): string {
     @for (page of pages(); track page.key) {
       @if (page.document; as doc) {
         <div class="recent-preview-page" [class.ready]="page.ready" [class.leaving]="page.leaving" [class.first]="page.first" inert aria-hidden="true">
+          @if (page.webImages) {
+            <p class="recent-preview-web-images">
+              <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="7.4" y="7" width="1.2" height="4.5" fill="currentColor"/><circle cx="8" cy="5" r="0.8" fill="currentColor"/></svg>
+              <span>{{ page.webImages }}</span>
+            </p>
+          }
           <mdzip-workspace
             [bytes]="doc.bytes"
             [fileName]="doc.fileName"
@@ -121,6 +126,8 @@ export function preparePreviewHtml(html: string, markdown: boolean): string {
     .recent-preview-page {
       position: absolute;
       inset: 0;
+      display: flex;
+      flex-direction: column;
       overflow: hidden;
       opacity: 0;
       transition: opacity 180ms ease-out, transform 180ms ease-out;
@@ -131,6 +138,20 @@ export function preparePreviewHtml(html: string, markdown: boolean): string {
     .recent-preview-page.first { transform: translateY(8px); }
     .recent-preview-page.ready { opacity: 1; transform: none; }
     .recent-preview-page.leaving { opacity: 0; }
+    .recent-preview-page mdzip-workspace { flex: 1 1 auto; min-height: 0; }
+    .recent-preview-web-images {
+      flex: none;
+      display: flex;
+      gap: 8px;
+      margin: 0;
+      padding: 5px 12px;
+      font-size: 12px;
+      line-height: 18px;
+      color: #1f2328;
+      background: #e8f2fc;
+      border-bottom: 1px solid #b6d4f0;
+    }
+    .recent-preview-web-images svg { flex: none; width: 16px; height: 16px; margin-top: 1px; color: #0969da; }
     /* It doesn't scroll, so no scrollbar. */
     .recent-preview-page ::ng-deep .preview-pane { overflow: hidden !important; }
     .recent-preview-note {
@@ -151,6 +172,8 @@ export function preparePreviewHtml(html: string, markdown: boolean): string {
     @media (prefers-color-scheme: dark) {
       .recent-preview-page { border-color: #3c3c3c; background: #1e1e1e; }
       .recent-preview-note { color: #9aa0a6; }
+      .recent-preview-web-images { color: #d4d4d4; background: #1b2b3a; border-bottom-color: #2f4a63; }
+      .recent-preview-web-images svg { color: #6cb6ff; }
     }
   `,
 })
@@ -255,7 +278,7 @@ export class RecentPreviewComponent implements OnDestroy {
       return;
     }
     const key = ++this.lastKey;
-    this.pages.set([...seen, { key, document, note, extensions: this.extensionsFor(key), first: !seen.length, ready: false, leaving: false }]);
+    this.pages.set([...seen, { key, document, note, extensions: this.extensionsFor(key), webImages: null, first: !seen.length, ready: false, leaving: false }]);
     if (document) this.pageTimer = setTimeout(() => this.reveal(key), DRAW_WAIT_MS);
     else this.reveal(key);
   }
@@ -277,8 +300,19 @@ export class RecentPreviewComponent implements OnDestroy {
       name: 'studio-recent-preview',
       sanitize: { addAttr: [RELATIVE_SOURCE] },
       transformHtml: (html, context) => preparePreviewHtml(html, context.sourceFormat === 'markdown'),
-      mount: (container) => { void this.loadPictures(container).finally(() => this.reveal(key)); },
+      mount: (container) => {
+        if (container.querySelector(`.${WEB_IMAGE_BOX}`)) this.noteWebImages(key);
+        void this.loadPictures(container).finally(() => this.reveal(key));
+      },
     }];
+  }
+
+  private noteWebImages(key: number): void {
+    if (this.pages().find((page) => page.key === key)?.webImages) return;
+    // Opening the file loads them only while View > Load Remote Images is on.
+    const webImages = "Images from the web aren't shown in this preview."
+      + ((window.mdzipStudio?.remoteImagesOn?.() ?? true) ? ' Open the file to see them.' : '');
+    this.pages.update((pages) => pages.map((page) => page.key === key ? { ...page, webImages } : page));
   }
 
   // A .md file's pictures, which are files beside it.

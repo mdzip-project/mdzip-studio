@@ -150,8 +150,14 @@ describe('preparePreviewHtml', () => {
       + '<picture><source srcset="a.png 1x, https://x.test/c.png 2x"><img src="blob:1"></picture>'
       + '<video src="http://x.test/v.mp4" poster="https://x.test/p.png"></video></p>', false);
     expect(html).not.toContain('x.test');
-    expect(html).toContain('A chart');
+    expect(html).toContain('<span class="web-image-box">A chart</span>');
+    expect(html).toContain('<span class="web-image-box">Image from the web</span>');
     expect(html).toContain('<img src="blob:1">');
+  });
+
+  it('keeps the side an image from the web is on, and the link around it', () => {
+    expect(preparePreviewHtml('<a href="#x"><img src="https://x.test/a.png" alt="Logo" align="right"></a>', true))
+      .toBe('<a href="#x"><span class="web-image-box web-image-box-right">Logo</span></a>');
   });
 
   it("sets a .md file's own pictures aside, and leaves an .mdz's to the editor", () => {

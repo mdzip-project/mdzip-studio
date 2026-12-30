@@ -30,4 +30,12 @@ function documentPathFromArgs(args) {
   return path.resolve(candidate);
 }
 
-module.exports = { documentPathFromArgs };
+// With a file: open it, then go to File > Download Web Images… (for a .md, the
+// Convert dialog). The file previews' "save them in an .mdz file" link passes it.
+const SAVE_WEB_IMAGES_FLAG = '--save-web-images';
+
+function wantsSaveWebImages(args) {
+  return Array.isArray(args) && args.includes(SAVE_WEB_IMAGES_FLAG);
+}
+
+module.exports = { documentPathFromArgs, wantsSaveWebImages };
