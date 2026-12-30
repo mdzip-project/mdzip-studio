@@ -265,6 +265,9 @@ interface ElectronDocumentOpenResult {
   name?: string;
   bytes?: number[];
   readOnly?: boolean;
+  // Opened from a file preview's link to save its web images: once it's open,
+  // go to File > Download Web Images….
+  saveWebImages?: boolean;
   error?: string;
 }
 
@@ -3232,6 +3235,7 @@ export class AppComponent implements OnDestroy {
     this.isLoading.set(true);
     await this.yieldForPaint();
     await this.openDocumentBytes(new Uint8Array(result.bytes), result.name, result.filePath, result.readOnly ?? false);
+    if (result.saveWebImages) void this.downloadWebImages();
     return true;
   }
 

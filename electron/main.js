@@ -9,7 +9,7 @@ const path = require('path');
 const { createHash, randomUUID } = require('crypto');
 const { pathToFileURL } = require('url');
 const { ignoreClosedOutput } = require('./lib/closed-output');
-const { documentPathFromArgs } = require('./lib/document-path');
+const { documentPathFromArgs, wantsSaveWebImages } = require('./lib/document-path');
 const { saveDialogFilters } = require('./lib/save-dialog');
 const { MARKDOWN_EXTENSIONS, MERMAID_EXTENSIONS, isMarkdownFile, withoutDocumentExtension } = require('./lib/markdown-extensions');
 const { AI_TOOLS, NODE_URL, aiToolStatus, claudeCodeCommand, nodeStatus, setToolConnected } = require('./lib/ai-tools');
@@ -246,8 +246,9 @@ async function runQuitCloseFlow() {
 
 // Open filePath in whichever window already has it open (just focus it — no
 // duplicate), otherwise in a brand-new window. A null filePath just surfaces
-// an existing window, or creates one if none exist.
-function openOrFocus(filePath) {
+// an existing window, or creates one if none exist. `saveWebImages`: then go
+// to File > Download Web Images….
+function openOrFocus(filePath, { saveWebImages = false } = {}) {
   if (!filePath) {
     const win = anyWindow();
     if (win) {
@@ -260,6 +261,7 @@ function openOrFocus(filePath) {
   const existing = findWindowForPath(filePath);
   if (existing) {
     focusWindow(existing);
+    if (saveWebImages) dispatchAppEvent(existing, 'mdzip-studio:download-web-images');
     return;
   }
   // macOS (Finder): a window that's still empty (e.g. the one launch created)
@@ -268,6 +270,7 @@ function openOrFocus(filePath) {
     const emptyWin = emptyWindow();
     if (emptyWin) {
       windowState(emptyWin).pendingOpenPath = filePath;
+      windowState(emptyWin).pendingSaveWebImages = saveWebImages;
       emptyWin.webContents.send('mdzip:open-document-requested');
       focusWindow(emptyWin);
       return;
@@ -275,7 +278,7 @@ function openOrFocus(filePath) {
   }
   // Don't focus a brand-new window here — it's created hidden and shows
   // itself via 'ready-to-show' once loaded, avoiding a blank-window flash.
-  createWindow({ pendingOpenPath: filePath });
+  createWindow({ pendingOpenPath: filePath, pendingSaveWebImages: saveWebImages });
 }
 
 // A window with no document, nothing queued for it and no startup action.
@@ -1203,7 +1206,7 @@ function dispatchAppEvent(win, name) {
 // has initialized — { kind: 'open-dialog' } or { kind: 'new-document', format }.
 // Pulled by the renderer (mdzip:take-startup-action) rather than pushed, so it
 // can't arrive before Angular has registered anything to receive it.
-function createWindow({ pendingOpenPath = null, startupAction = null, readerSource = null } = {}) {
+function createWindow({ pendingOpenPath = null, pendingSaveWebImages = false, startupAction = null, readerSource = null } = {}) {
   const reading = startupAction?.kind === 'help' || startupAction?.kind === 'reader';
   const win = new BrowserWindow({
     show: false,
@@ -1229,6 +1232,8 @@ function createWindow({ pendingOpenPath = null, startupAction = null, readerSour
     documentPath: startupAction?.kind === 'reader' ? startupAction.filePath ?? null : null,
     documentOpen: false,
     pendingOpenPath,
+    // Once that file is open: go to File > Download Web Images….
+    pendingSaveWebImages,
     startupAction,
     lastPackFolder: null,
     documentStat: null,
@@ -1395,7 +1400,7 @@ if (!hasSingleInstanceLock) {
       createWindow({ startupAction });
       return;
     }
-    openOrFocus(documentPathFromArgs(args));
+    openOrFocus(documentPathFromArgs(args), { saveWebImages: wantsSaveWebImages(args) });
   });
 
   app.on('ready', () => {
@@ -1413,6 +1418,7 @@ if (!hasSingleInstanceLock) {
     }
     createWindow({
       pendingOpenPath: initialDocumentPath,
+      pendingSaveWebImages: wantsSaveWebImages(process.argv.slice(1)),
       startupAction: startupActionFromArgs(process.argv.slice(1)),
     });
     // From now on 'open-file' goes straight to openOrFocus (which reuses this
@@ -1622,7 +1628,11 @@ ipcMain.handle('mdzip:take-pending-open-document', async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   const state = windowState(win);
   const filePath = state?.pendingOpenPath ?? null;
-  if (state) state.pendingOpenPath = null;
+  const saveWebImages = state?.pendingSaveWebImages ?? false;
+  if (state) {
+    state.pendingOpenPath = null;
+    state.pendingSaveWebImages = false;
+  }
   if (!filePath) {
     return { canceled: true };
   }
@@ -1631,7 +1641,7 @@ ipcMain.handle('mdzip:take-pending-open-document', async (event) => {
   // the renderer accepts the replacement breaks document-relative image reads
   // because mdzip:read-markdown-asset only serves assets for this window's
   // current document path.
-  return readDocument(win, filePath, { activate: false });
+  return { ...await readDocument(win, filePath, { activate: false }), saveWebImages };
 });
 
 ipcMain.handle('mdzip:save-document', async (event, payload) => {
