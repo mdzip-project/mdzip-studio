@@ -12,6 +12,9 @@ const MDZ_PREVIEW_CLSID = '{CA7A244F-7A83-4B5E-9D7A-9F13EF5E8B3A}';
 const MDZ_PROGID = 'MDZip.Studio.Document';
 // IPreviewHandler's shell extension key.
 const PREVIEW_HANDLER_IID = '{8895b1c6-b41f-4c1c-a562-0d564250836f}';
+// The .mdz thumbnails that come with the preview, and IThumbnailProvider's key.
+const MDZ_THUMBNAIL_CLSID = '{BCF97231-E9B4-4860-8093-C871C0F4CB6D}';
+const THUMBNAIL_PROVIDER_IID = '{e357fccd-a995-4576-b01f-234630154e96}';
 // Classic Outlook versions (16.0 covers 2016, 2019, 2021, 2024 and Microsoft 365).
 const OUTLOOK_VERSIONS = Object.freeze(['16.0', '15.0']);
 
@@ -183,7 +186,8 @@ async function previewHandlerStatus({ reg, isPortable, fileExists }) {
 }
 
 const isClsid = (value) => /^\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}$/i.test(String(value ?? '').trim());
-const isStudioHandler = (value) => String(value ?? '').trim().toUpperCase() === MDZ_PREVIEW_CLSID.toUpperCase();
+const isHandler = (value, clsid) => String(value ?? '').trim().toUpperCase() === clsid.toUpperCase();
+const isStudioHandler = (value) => isHandler(value, MDZ_PREVIEW_CLSID);
 
 // Where the installer registers the preview: on the extension, on Studio's
 // file type (used while Studio is the default), and under
@@ -193,13 +197,15 @@ const EXTENSION_PREVIEW_KEY = `HKLM\\Software\\Classes\\.mdz\\ShellEx\\${PREVIEW
 const PROGID_PREVIEW_KEY = `HKLM\\Software\\Classes\\${MDZ_PROGID}\\ShellEx\\${PREVIEW_HANDLER_IID}`;
 const SYSTEM_PREVIEW_KEY = `HKLM\\Software\\Classes\\SystemFileAssociations\\.mdz\\ShellEx\\${PREVIEW_HANDLER_IID}`;
 const PREVIEW_SERVER_KEY = `HKLM\\Software\\Classes\\CLSID\\${MDZ_PREVIEW_CLSID}\\InprocServer32`;
+const THUMBNAIL_SERVER_KEY = `HKLM\\Software\\Classes\\CLSID\\${MDZ_THUMBNAIL_CLSID}\\InprocServer32`;
 // Remembers "off" for the installer: an upgrade runs the old version's
 // uninstaller, which removes every preview entry, so the entries alone can't
 // say the preview was turned off. Uninstallers before this didn't know it, so
 // it survives them.
 const PREVIEW_SETTING = { key: 'HKLM\\Software\\MDZip\\Studio', name: 'ExplorerPreview' };
 
-// Turning the preview off or on, for everyone on the computer: File Explorer
+// Turning the preview off or on, and .mdz thumbnails with it (where the
+// installed Studio has them), for everyone on the computer: File Explorer
 // ignores per-user (HKCU) preview entries, so only the machine-wide ones
 // count. Off removes the entries that name Studio's handler (another
 // program's, under SystemFileAssociations, then shows); on puts them back,
@@ -210,14 +216,23 @@ const PREVIEW_SETTING = { key: 'HKLM\\Software\\MDZip\\Studio', name: 'ExplorerP
 // (or, with a name, the value).
 async function previewMachineChanges(reg, on) {
   const changes = [];
-  for (const key of [EXTENSION_PREVIEW_KEY, PROGID_PREVIEW_KEY, SYSTEM_PREVIEW_KEY]) {
+  const entries = [EXTENSION_PREVIEW_KEY, PROGID_PREVIEW_KEY, SYSTEM_PREVIEW_KEY]
+    .map((key) => ({ key, clsid: MDZ_PREVIEW_CLSID, onFileType: key === PROGID_PREVIEW_KEY }));
+  if (!on || (await reg.keyExists(THUMBNAIL_SERVER_KEY))) {
+    entries.push(...entries.map((entry) => ({
+      ...entry,
+      key: entry.key.replace(PREVIEW_HANDLER_IID, THUMBNAIL_PROVIDER_IID),
+      clsid: MDZ_THUMBNAIL_CLSID,
+    })));
+  }
+  for (const { key, clsid, onFileType } of entries) {
     const current = await reg.read(key, null);
     if (!on) {
-      if (isStudioHandler(current)) changes.push({ key, value: null });
+      if (isHandler(current, clsid)) changes.push({ key, value: null });
     } else if (!current || !current.trim()) {
       // Studio's file type only when it's there; another program's entry stays.
-      if (key === PROGID_PREVIEW_KEY && !(await reg.keyExists(`HKLM\\Software\\Classes\\${MDZ_PROGID}`))) continue;
-      changes.push({ key, value: MDZ_PREVIEW_CLSID });
+      if (onFileType && !(await reg.keyExists(`HKLM\\Software\\Classes\\${MDZ_PROGID}`))) continue;
+      changes.push({ key, value: clsid });
     }
   }
   const setting = await reg.read(PREVIEW_SETTING.key, PREVIEW_SETTING.name);
@@ -1139,7 +1154,9 @@ module.exports = {
   whereIs,
   wingetOffByPolicy,
   MDZ_PREVIEW_CLSID,
+  MDZ_THUMBNAIL_CLSID,
   PREVIEW_HANDLER_IID,
+  THUMBNAIL_PROVIDER_IID,
   compareVersions,
   createRegistry,
   extensionList,

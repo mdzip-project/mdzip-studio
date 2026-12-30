@@ -1173,7 +1173,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       case 'installed':
         return {
           id: 'preview', title, tone: 'good', status: 'On',
-          detail: 'Select an .mdz file in File Explorer to see it in the preview pane. If the pane is hidden, press Alt+P (or View → Show → Preview pane). Turning it off applies to everyone who uses this computer, and Windows asks for an administrator’s permission.',
+          detail: 'Select an .mdz file in File Explorer to see it in the preview pane. If the pane is hidden, press Alt+P (or View → Show → Preview pane). With larger icons, each file shows a thumbnail. Turning it off turns off both, applies to everyone who uses this computer, and Windows asks for an administrator’s permission.',
           action: { label: 'Turn Off…', secondary: true, run: () => void this.runAndRefresh('preview-off') },
         };
       case 'off': {
@@ -1182,7 +1182,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
           id: 'preview', title, tone: 'off', status: 'Off',
           detail: (other
             ? `File Explorer shows ${other.name ? `“${other.name}”` : 'another program’s preview'} for .mdz files instead. `
-            : 'File Explorer doesn’t preview .mdz files. ')
+            : 'File Explorer doesn’t preview .mdz files or show their thumbnails. ')
             + 'Turning it on or off applies to everyone who uses this computer, and Windows asks for an administrator’s permission.',
           action: { label: 'Turn On…', run: () => void this.runAndRefresh('preview-on') },
         };

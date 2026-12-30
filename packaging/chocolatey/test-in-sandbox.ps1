@@ -82,6 +82,8 @@ $mdClsid = '{5B4B0C7E-2B53-4E43-9C3E-3F7C1A6D2E91}'
 $iid = '{8895b1c6-b41f-4c1c-a562-0d564250836f}'
 $dll = 'C:\Program Files\MDZip Studio\resources\preview-handler\mdz_win_prev.dll'
 function Server($id) { (Get-ItemProperty -LiteralPath "HKLM:\Software\Classes\CLSID\$id\InprocServer32" -ErrorAction SilentlyContinue).'(default)' }
+$thumbClsid = '{BCF97231-E9B4-4860-8093-C871C0F4CB6D}'
+$thumbKey = 'HKLM:\Software\Classes\SystemFileAssociations\.mdz\ShellEx\{e357fccd-a995-4576-b01f-234630154e96}'
 function Preview($key) { (Get-ItemProperty -LiteralPath "HKLM:\Software\Classes\$key\ShellEx\$iid" -ErrorAction SilentlyContinue).'(default)' }
 
 Set-ExecutionPolicy Bypass -Scope Process -Force
@@ -101,6 +103,7 @@ Check 'Studio installed for all users' (Test-Path $exe)
 Check '.mdz opens with Studio' ((Get-ItemProperty 'HKLM:\Software\Classes\.mdz' -ErrorAction SilentlyContinue).'(default)' -eq 'MDZip.Studio.Document')
 Check 'Explorer preview registered' ($null -ne (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\PreviewHandlers' -ErrorAction SilentlyContinue).$clsid)
 Check 'Explorer preview whatever app opens .mdz' ((Preview 'SystemFileAssociations\.mdz') -eq $clsid)
+Check 'thumbnails whatever app opens .mdz' ((Get-ItemProperty -LiteralPath $thumbKey -ErrorAction SilentlyContinue).'(default)' -eq $thumbClsid -and (Server $thumbClsid) -eq $dll)
 Check 'Markdown preview for .md' ((Preview '.md') -eq $mdClsid)
 Check 'both previews on the native DLL' ((Server $clsid) -eq $dll -and (Server $mdClsid) -eq $dll -and (Test-Path $dll))
 Check 'no .NET installed' (-not (Test-Path $dotnet))
@@ -114,6 +117,7 @@ Run 'choco uninstall mdzip-studio' { & $choco uninstall mdzip-studio -y --no-pro
 Check 'Studio removed' (-not (Test-Path $exe))
 Check 'Explorer preview removed' ($null -eq (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\PreviewHandlers' -ErrorAction SilentlyContinue).$clsid)
 Check 'SystemFileAssociations preview removed' (-not (Test-Path -LiteralPath "HKLM:\Software\Classes\SystemFileAssociations\.mdz\ShellEx\$iid"))
+Check 'thumbnails removed' (-not (Test-Path -LiteralPath $thumbKey) -and -not (Test-Path "HKLM:\Software\Classes\CLSID\$thumbClsid"))
 Check 'Markdown preview removed' ($null -eq (Preview '.md') -and -not (Test-Path "HKLM:\Software\Classes\CLSID\$mdClsid"))
 Check 'preview DLL removed' (-not (Test-Path $dll))
 Say 'done'

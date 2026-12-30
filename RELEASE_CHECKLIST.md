@@ -150,7 +150,8 @@ on each platform you can reach:
 - Open and save a sample archive.
 - DevTools shows no `ERR_FILE_NOT_FOUND` for JS/CSS bundles.
 - **(Windows)** right-click a `.mdz` in Explorer → the preview pane renders
-  (the bundled preview handler registered on install).
+  (the bundled preview handler registered on install), and Large icons show
+  its thumbnail.
 
 If a smoke test fails: delete the draft release, delete the tag
 (`git push --delete origin v<version>` and `git tag -d v<version>`), fix, and

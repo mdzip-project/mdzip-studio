@@ -248,7 +248,9 @@ mdzip-studio (Electron + Angular)
 - `.md` files list MDZip Studio under **Open with**; an optional installer
   checkbox can also make it the default `.md` editor (Windows protects an
   existing default, so it applies only when `.md` has no current association)
-- Optional Explorer **preview handler** for `.mdz` files (all-users install)
+- Optional Explorer **preview handler** for `.mdz` files (all-users install),
+  with thumbnails: the title and author, or the cover image when the manifest
+  names one
 - Native Open/Save dialogs and menus
 
 ### Desktop integration (Linux)
