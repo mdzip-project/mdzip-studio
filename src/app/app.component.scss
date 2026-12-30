@@ -1299,12 +1299,11 @@ ng-icon {
   }
 }
 
-.recent-remove {
+.recent-action {
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  margin-right: 6px;
   padding: 4px;
   border: none;
   border-radius: 5px;
@@ -1314,12 +1313,16 @@ ng-icon {
   opacity: 0;
 }
 
-.recent-item:hover .recent-remove,
-.recent-remove:focus-visible {
+.recent-action:last-child {
+  margin-right: 6px;
+}
+
+.recent-item:hover .recent-action,
+.recent-action:focus-visible {
   opacity: 1;
 }
 
-.recent-remove:hover {
+.recent-action:hover {
   background: #e4e7eb;
   color: #1a1a1a;
 }
@@ -1626,8 +1629,8 @@ p-button {
   .recent-item { background: #2d2d2d; border-color: #3c3c3c; color: #d4d4d4; }
   .recent-item ng-icon { color: #8c8c8c; }
   .recent-item:hover { border-color: #555a62; background: #33363d; }
-  .recent-remove { color: #8c8c8c; }
-  .recent-remove:hover { background: #3c4047; color: #f3f3f3; }
+  .recent-action { color: #8c8c8c; }
+  .recent-action:hover { background: #3c4047; color: #f3f3f3; }
   .recent-path { color: #8c8c8c; }
 
   /* Internals / manifest view */

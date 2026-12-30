@@ -733,7 +733,12 @@ interface ArchiveTreeData {
                             <span class="recent-path">{{ recentFilePath(path) }}</span>
                           </div>
                         </button>
-                        <button class="recent-remove" type="button" (click)="removeRecent(path)" title="Remove from recent" aria-label="Remove from recent">
+                        @if (canShowInFolder) {
+                          <button class="recent-action" type="button" (click)="showRecentInFolder(path)" [title]="showInFolderLabel()" [attr.aria-label]="showInFolderLabel()">
+                            <ng-icon name="lucideFolderOpen" size="14" />
+                          </button>
+                        }
+                        <button class="recent-action" type="button" (click)="removeRecent(path)" title="Remove from recent" aria-label="Remove from recent">
                           <ng-icon name="lucideX" size="14" />
                         </button>
                       </div>
@@ -3054,6 +3059,24 @@ export class AppComponent implements OnDestroy {
       return;
     }
     await this.openElectronDocumentResult(result);
+  }
+
+  readonly canShowInFolder = !!window.mdzipStudio?.showInFolder;
+
+  showInFolderLabel(): string {
+    return this.isMac() ? 'Reveal in Finder' : 'Show in File Manager';
+  }
+
+  // A missing file stays listed: its drive may only be disconnected.
+  async showRecentInFolder(path: string): Promise<void> {
+    const name = this.recentFileName(path);
+    try {
+      const result = await window.mdzipStudio?.showInFolder?.(path);
+      if (result?.error === 'not-found') this.statusMessage.set(`File not found: ${name}`);
+      else if (result?.error) this.statusMessage.set(`Could not show ${name}`);
+    } catch {
+      this.statusMessage.set(`Could not show ${name}`);
+    }
   }
 
   removeRecent(path: string): void {
