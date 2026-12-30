@@ -92,6 +92,25 @@ describe('AppComponent', () => {
     expect(localStorage.getItem('mdzip-studio:recentFiles')).toBeNull();
   });
 
+  it('shows a recent file in the file manager, and keeps one that is missing', async () => {
+    const showInFolder = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal('mdzipStudio', { isElectron: true, platform: 'win32', showInFolder });
+    component.recentFiles.set(['C:/docs/a.md']);
+    const before = component.statusMessage();
+    await component.showRecentInFolder('C:/docs/a.md');
+    expect(showInFolder).toHaveBeenCalledWith('C:/docs/a.md');
+    expect(component.statusMessage()).toBe(before);
+    expect(component.showInFolderLabel()).toBe('Show in File Manager');
+
+    showInFolder.mockResolvedValue({ error: 'not-found' });
+    await component.showRecentInFolder('C:/docs/a.md');
+    expect(component.statusMessage()).toBe('File not found: a.md');
+    expect(component.recentFiles()).toEqual(['C:/docs/a.md']);
+
+    vi.stubGlobal('mdzipStudio', { isElectron: true, platform: 'darwin', showInFolder });
+    expect(component.showInFolderLabel()).toBe('Reveal in Finder');
+  });
+
   it('opens the sample as a copy, with nothing to save until it is changed', async () => {
     component.isDesktopShell.set(true);
     const built = await MdzPackagerCore.buildArchive([{ path: 'index.md', text: '# Welcome\n' }], 'Welcome', { createIndex: false, mapFiles: false, filters: ['**/*'], title: 'Welcome', mode: 'document', entryPoint: 'index.md' });
