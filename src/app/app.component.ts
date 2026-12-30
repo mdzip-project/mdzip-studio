@@ -778,7 +778,7 @@ interface ArchiveTreeData {
                 [markdownExtensions]="markdownExtensions"
                 [frontMatter]="frontMatterOptions()"
                 [onConversionRequested]="handleConversionRequested"
-                [initialLayout]="readerView() ? 'preview' : 'split'"
+                [initialLayout]="readerView() ? 'preview' : startLayout()"
                 [navigationButtonActive]="navigationActive()"
                 [progressiveTextRendering]="true"
                 [initialColorScheme]="initialColorScheme()"
@@ -1333,6 +1333,14 @@ export class AppComponent implements OnDestroy {
   // added to it) keeps you on the file you were on; another document starts at
   // its own entry point, even if it has a file of the same name.
   readonly keepSelectionOnReopen = signal(false);
+  // The layout a document opens in: View, to read it; Split when there's
+  // something to type first (a new or empty document) or, for a Mermaid file,
+  // the diagram beside its source. A new value rebuilds the workspace, so it's
+  // set together with workspaceBytes.
+  readonly startLayout = signal<'preview' | 'split' | 'source'>('preview');
+  // The next openDocumentBytes is the open document again (converted, images
+  // added): stay in the layout it's in.
+  private keepLayoutOnReopen = false;
   readonly workspaceFileName = computed(() => {
     const archive = this.currentArchive();
     const name = archive ? this.toSafeFilename(archive.name) : 'document';
@@ -3577,6 +3585,7 @@ export class AppComponent implements OnDestroy {
     }
     this.sourceFormat.set(format);
     this.mermaidExtension.set(null);
+    this.startLayout.set('split');
     this.workspaceBytes.set(bytes);
     this.navigationActive.set(false);
     this.currentMarkdownPath = null;
@@ -3768,6 +3777,15 @@ export class AppComponent implements OnDestroy {
   private async openDocumentBytes(bytes: Uint8Array, name: string, filePath?: string, readOnly = false, recordRecent = true, showNavigation = false, reading = false, afterLoad?: () => void): Promise<void> {
     this.afterWorkspaceLoad = afterLoad ?? null;
     this.keepSelectionOnReopen.set(!reading && !!filePath && filePath === this.currentArchive()?.path);
+    const keptLayout = !reading && (this.keepLayoutOnReopen || this.keepSelectionOnReopen()) ? this.currentLayout() : null;
+    this.keepLayoutOnReopen = false;
+    if (keptLayout) {
+      // Not through startLayout: rebuilding the workspace would lose the place in it.
+      this.afterWorkspaceLoad = () => {
+        if (this.currentLayout() !== keptLayout) void this.workspaceEditor?.setLayout(keptLayout);
+        afterLoad?.();
+      };
+    }
     this.readOnly.set(readOnly);
     this.readerView.set(reading);
     if (!reading) this.readerCopy = null;
@@ -3807,6 +3825,7 @@ export class AppComponent implements OnDestroy {
         }
         this.archiveService.loadArchive(archive);
         this.sourceFormat.set('mdz');
+        if (!keptLayout) this.startLayout.set(this.headingAutoInserted() ? 'split' : 'preview');
         this.workspaceBytes.set(bytes);
         // parseMdzBytes falls back to the file name when the manifest has no
         // title; only cache a real manifest title (one that differs from it).
@@ -3848,6 +3867,7 @@ export class AppComponent implements OnDestroy {
         }
         this.sourceFormat.set('markdown');
         this.mermaidExtension.set(mermaid);
+        if (!keptLayout) this.startLayout.set(mermaid || this.headingAutoInserted() ? 'split' : 'preview');
         this.workspaceBytes.set(bytes);
       } else {
         const archive = this.parseArchiveDraft(new TextDecoder().decode(bytes), name, filePath);
@@ -3872,6 +3892,11 @@ export class AppComponent implements OnDestroy {
     } finally {
       if (!this.workspaceLoadPending) this.isLoading.set(false);
     }
+  }
+
+  // The layout on screen.
+  private currentLayout(): 'preview' | 'split' | 'source' {
+    return this.workspaceEditor?.['view']?.layoutMode ?? this.startLayout();
   }
 
   private armWorkspaceLoadTimeout(): void {
@@ -4045,11 +4070,13 @@ export class AppComponent implements OnDestroy {
             this.archiveService.updateDocument(firstDocument.id, markdownContent);
           }
           this.sourceFormat.set('mdz');
+          this.startLayout.set(this.currentLayout());
           this.workspaceBytes.set(mdzBytes);
           this.latestWorkspaceBytes.set(null);
           this.latestWorkspaceSnapshot.set(null);
         } else if (markdownBytes && isMarkdownFileName(result.filePath ?? result.name)) {
           this.mermaidExtension.set(null);
+          this.startLayout.set(this.currentLayout());
           this.workspaceBytes.set(markdownBytes);
           this.latestWorkspaceBytes.set(null);
           this.latestWorkspaceSnapshot.set(null);
@@ -4787,6 +4814,7 @@ export class AppComponent implements OnDestroy {
       // convertPendingMarkdownToMdz, force a Save As next time.
       this.archiveService.currentArchive.update((current) => (current ? { ...current, path: undefined } : current));
       this.sourceFormat.set('mdz');
+      this.startLayout.set(this.currentLayout());
       this.workspaceBytes.set(bytes);
       this.latestWorkspaceBytes.set(bytes);
       this.markUnsavedAfterReload();
@@ -4847,6 +4875,7 @@ export class AppComponent implements OnDestroy {
       const name = archive.path ? this.recentFileName(archive.path) : `${this.toSafeFilename(archive.name)}.mdz`;
       this.isLoading.set(true);
       await this.yieldForPaint();
+      this.keepLayoutOnReopen = true;
       await this.openDocumentBytes(nextBytes, name, archive.path, false, false, this.navigationActive());
       this.markUnsavedAfterReload();
       this.statusMessage.set(
@@ -5072,6 +5101,7 @@ export class AppComponent implements OnDestroy {
       this.webImagesUndo = { bytes, name, path: archive.path, dirty: this.isDirty(), navigation: this.navigationActive() };
       this.isLoading.set(true);
       await this.yieldForPaint();
+      this.keepLayoutOnReopen = true;
       await this.openDocumentBytes(result.bytes, name, archive.path, false, false, this.navigationActive());
       this.markUnsavedAfterReload();
       this.statusMessage.set(`Added ${imageCount(added)} from the web · not saved yet`);
@@ -5094,6 +5124,7 @@ export class AppComponent implements OnDestroy {
     if (!undo) return;
     this.isLoading.set(true);
     await this.yieldForPaint();
+    this.keepLayoutOnReopen = true;
     await this.openDocumentBytes(undo.bytes, undo.name, undo.path, false, false, undo.navigation);
     if (undo.dirty) this.markUnsavedAfterReload();
     else this.markClean();
@@ -5202,6 +5233,8 @@ export class AppComponent implements OnDestroy {
   private async convertPendingMarkdownToMdz(revealNav = false, downloadWebImages = false): Promise<void> {
     const context = this.pendingConversionContext;
     const editor = this.workspaceEditor;
+    // Read first: the editor's own conversion goes back to the starting layout.
+    const layout = this.currentLayout();
     let convertedBytes: Uint8Array | null = null;
     try {
       // Capture the current Markdown first so we can embed its loose relative
@@ -5234,6 +5267,7 @@ export class AppComponent implements OnDestroy {
           archive ? { ...archive, path: undefined } : archive
         );
         this.sourceFormat.set('mdz');
+        this.startLayout.set(layout);
         this.workspaceBytes.set(bytes);
         this.latestWorkspaceBytes.set(bytes);
         this.latestWorkspaceSnapshot.set(null);

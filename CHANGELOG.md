@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On the start screen, point at a recent file for a button that shows it in your file manager.
 - On Windows, the File Explorer preview says when it hasn't loaded a document's images from the web, and shows each as a labeled box instead of a broken picture. Its links open the file in Studio, or go straight to saving the images in an `.mdz` file.
 
+### Changed
+
+- Documents open in **View**, to read them, instead of Split. The buttons at the top of the document switch to Split or Edit as before. New and empty documents still open in Split, ready to type, and so do Mermaid files, with the diagram beside its source. Reloading or converting a document keeps the view it's in.
+
 ## [1.11.0] - 2026-12-28
 
 ### Added

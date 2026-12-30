@@ -1997,6 +1997,24 @@ describe('AppComponent', () => {
     expect(component.keepSelectionOnReopen()).toBe(false);
   });
 
+  it('opens documents in View, and in Split when there is something to type', async () => {
+    const open = (text: string, name: string) => (component as unknown as {
+      openDocumentBytes(bytes: Uint8Array, name: string, filePath?: string, readOnly?: boolean, recordRecent?: boolean): Promise<void>;
+    }).openDocumentBytes(new TextEncoder().encode(text), name, `C:/jobs/${name}`, false, false);
+
+    await open('# Patio\n', 'Patio.md');
+    expect(component.startLayout()).toBe('preview');
+    await open('', 'Empty.md');
+    expect(component.startLayout()).toBe('split');
+    await open('# Deck\n', 'Deck.md');
+    expect(component.startLayout()).toBe('preview');
+    await open('flowchart LR\n  A --> B\n', 'orders.mmd');
+    expect(component.startLayout()).toBe('split');
+    await open('# Deck\n', 'Deck.md');
+    await component.createNewDocument('markdown');
+    expect(component.startLayout()).toBe('split');
+  });
+
   describe('a Mermaid file (.mmd)', () => {
     const source = '---\ntitle: Orders\n---\nflowchart LR\n  A --> B\n';
     const text = (bytes: ArrayLike<number> | null | undefined) => new TextDecoder().decode(new Uint8Array(Array.from(bytes ?? [])));
