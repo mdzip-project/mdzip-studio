@@ -2,11 +2,12 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-// The Quick Look preview for Finder: an app extension built from
-// mdzip-mac-prev (Swift), universal and signed with its own entitlements.
-// scripts/add-quick-look.cjs puts it into the packaged app. macOS only.
+// The Quick Look preview and the thumbnails for Finder: two app extensions
+// built from mdzip-mac-prev (Swift), universal and signed with their own
+// entitlements. scripts/add-quick-look.cjs puts them into the packaged app.
+// macOS only.
 if (process.platform !== 'darwin') {
-  console.log(`Skipping the Quick Look preview on ${process.platform}.`);
+  console.log(`Skipping the Quick Look extensions on ${process.platform}.`);
   process.exit(0);
 }
 
@@ -19,7 +20,7 @@ const output = path.join(root, 'build', 'quick-look');
 
 if (!fs.existsSync(buildScript)) {
   throw new Error(
-    `MDZip's Quick Look preview not found: no ${buildScript}. `
+    `MDZip's Quick Look extensions not found: no ${buildScript}. `
     + 'Set MDZIP_MAC_PREV_DIR to the mdzip-mac-prev repository.'
   );
 }
@@ -34,5 +35,7 @@ if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status ?? 1);
 
 fs.rmSync(output, { recursive: true, force: true });
-fs.cpSync(path.join(macPrev, 'build', 'MDZipPreview.appex'), path.join(output, 'MDZipPreview.appex'), { recursive: true });
-console.log(`Quick Look preview copied to ${output}`);
+for (const name of ['MDZipPreview.appex', 'MDZipThumbnails.appex']) {
+  fs.cpSync(path.join(macPrev, 'build', name), path.join(output, name), { recursive: true });
+}
+console.log(`Quick Look extensions copied to ${output}`);
