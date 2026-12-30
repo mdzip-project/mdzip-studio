@@ -28,11 +28,11 @@ An MDZip (`.mdz`) file is a standard ZIP archive with a defined structure: your 
 - Pasted and dragged-in images are stored inside the document
 - Mermaid diagrams, highlighted code, footnotes and task lists
 - Print or save to PDF, or copy as formatted text for Word or email
-- `.mdz` files open with a double-click and preview in File Explorer
+- `.mdz` files open with a double-click and preview in File Explorer, with thumbnails
 
 ## Package parameters
 
-- `/NoExplorerIntegration` - install the app only: no `.mdz` double-click and no File Explorer preview.
+- `/NoExplorerIntegration` - install the app only: no `.mdz` double-click, and no File Explorer preview or thumbnails.
 - `/NoMarkdownPreview` - File Explorer previews `.mdz` files but not Markdown (`.md` and the like).
 
 Example: `choco install mdzip-studio --params "/NoExplorerIntegration"`

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- File Explorer shows a thumbnail for each `.mdz` file: a page with the document's title and author (or page count), or its cover image when it has one. It comes with Windows Explorer integration, and **Help → System Integration** turns it on and off together with the preview.
+
 ## [1.11.0] - 2026-12-28
 
 ### Added

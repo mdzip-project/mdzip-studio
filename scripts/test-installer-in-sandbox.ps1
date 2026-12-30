@@ -24,6 +24,9 @@
 #    also removes a registration left naming the old .NET DLL.
 # 4. Silent with /mdzipNoMarkdownPreview, then an upgrade without it: no
 #    Markdown preview either time; a real uninstall forgets that.
+# Along the way it asks Windows for a thumbnail of a new .mdz, as File Explorer
+# does, just before an upgrade and an uninstall: the dllhost.exe that draws it
+# keeps the DLL locked, and the installer has to end it.
 # Both runs log when each process the installer starts begins and ends, so
 # slow steps show up.
 # Results land in result.txt in the work folder this script prints; close the
@@ -72,7 +75,47 @@ function CheckHandlerLoads {
     Check "$($pair[1]) loads on a bare Windows" ($made -and ($lines -match "\[rust\] $($pair[1]) constructed"))
   }
 }
+$thumbClsid = '{BCF97231-E9B4-4860-8093-C871C0F4CB6D}'
+$thumbKeys = @('.mdz', 'MDZip.Studio.Document', 'SystemFileAssociations\.mdz') |
+  ForEach-Object { "HKLM:\Software\Classes\$_\ShellEx\{e357fccd-a995-4576-b01f-234630154e96}" }
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Thumb {
+  [StructLayout(LayoutKind.Sequential)] public struct Size { public int X, Y; }
+  [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IShellItemImageFactory { [PreserveSig] int GetImage(Size size, int flags, out IntPtr bitmap); }
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+  static extern void SHCreateItemFromParsingName(string path, IntPtr context, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory item);
+  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr handle);
+  // 0 when there's a thumbnail; only the icon is an error (SIIGBF_THUMBNAILONLY).
+  public static int Get(string path) {
+    Guid iid = typeof(IShellItemImageFactory).GUID; IShellItemImageFactory item; IntPtr bitmap;
+    SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out item);
+    int result = item.GetImage(new Size { X = 256, Y = 256 }, 8, out bitmap);
+    if (result == 0) DeleteObject(bitmap);
+    return result;
+  }
+}
+"@
+# A new file each time, so Windows can't answer from its thumbnail cache.
+function HasThumbnail {
+  $file = Join-Path $env:TEMP "thumb-$([guid]::NewGuid()).mdz"
+  $zip = [IO.Compression.ZipFile]::Open($file, 'Create')
+  $writer = New-Object IO.StreamWriter ($zip.CreateEntry('index.md').Open()); $writer.Write('# A title'); $writer.Dispose(); $zip.Dispose()
+  $result = [Thumb]::Get($file)
+  Say ('  thumbnail: 0x{0:X8}' -f $result)
+  $result -eq 0
+}
+function ThumbnailHosts { @(Get-Process dllhost -ErrorAction SilentlyContinue | Where-Object { $_.Modules.ModuleName -contains 'mdz_win_prev.dll' }) }
+function CheckThumbnail {
+  Check 'a new .mdz gets a thumbnail' (HasThumbnail)
+  $script:hosts = @(ThumbnailHosts).Id
+  Check 'dllhost.exe has the DLL loaded' ($script:hosts.Count -gt 0)
+}
+function CheckHostsEnded { Check 'the installer ended that dllhost.exe' (-not (Get-Process -Id $script:hosts -ErrorAction SilentlyContinue)) }
 function CheckInstall {
+  Check 'thumbnails registered' ((Server $thumbClsid) -eq $dll -and -not ($thumbKeys | Where-Object { (Get-ItemProperty -LiteralPath $_ -ErrorAction SilentlyContinue).'(default)' -ne $thumbClsid }))
   Check 'Studio installed for all users' (Test-Path $exe)
   Check 'no .NET installed' (-not (Test-Path "$dotnetDir\shared"))
   Check 'preview registered to the native DLL' ((Server $clsid) -eq $dll -and (Server $mdClsid) -eq $dll -and (Test-Path $dll))
@@ -150,12 +193,16 @@ CheckHandlerLoads
 
 # Reset: remove Studio.
 Say '== Reset: uninstall Studio'
+CheckThumbnail
 $un = Get-ChildItem 'C:\Program Files\MDZip Studio' -Filter 'Uninstall*.exe' | Select-Object -First 1
 if ($un) { Start-Process $un.FullName -ArgumentList '/S /allusers' -Wait; Start-Sleep -Seconds 10 }
 Check 'Studio removed' (-not (Test-Path $exe))
 Check 'SystemFileAssociations preview removed' (-not (Test-Path -LiteralPath 'HKLM:\Software\Classes\SystemFileAssociations\.mdz\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}'))
 Check '.mdz preview handler removed' (-not (Test-Path "HKLM:\Software\Classes\CLSID\$clsid"))
 Check 'preview DLL removed' (-not (Test-Path $dll))
+CheckHostsEnded
+Check 'thumbnails removed' (-not ($thumbKeys | Where-Object { Test-Path -LiteralPath $_ }) -and -not (Test-Path "HKLM:\Software\Classes\CLSID\$thumbClsid"))
+Check 'no thumbnail any more' (-not (HasThumbnail))
 Check 'Open with no longer offers Studio for .mkd' ($null -eq (Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\.mkd\OpenWithProgids' -ErrorAction SilentlyContinue).'MDZip.Studio.Markdown')
 Check 'Mermaid entries removed' ($null -eq (Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\.mmd\OpenWithProgids' -ErrorAction SilentlyContinue).'MDZip.Studio.Mermaid' -and -not (Test-Path 'HKLM:\Software\Classes\MDZip.Studio.Mermaid'))
 Check 'Markdown preview removed' ($null -eq (MdPreview '.mkd') -and -not (Test-Path "HKLM:\Software\Classes\CLSID\$mdClsid"))
@@ -181,22 +228,26 @@ Check "didn't wait for Windows Installer" ($p.ExitCode -eq 0 -and -not $holder.H
 CheckInstall
 Check "another program's .markdown preview left alone" ((MdPreview '.markdown') -eq $other)
 Say '== Run 2b: silent upgrade without /mdzipExplorerIntegration (/S /allusers --updated)'
+CheckThumbnail
 $p = Start-Process 'C:\pkg\setup.exe' -ArgumentList '/S /allusers --updated' -PassThru -Wait
 Say "exit code $($p.ExitCode)"
 CheckInstall
+CheckHostsEnded
+Check 'still a thumbnail after the upgrade' (HasThumbnail)
 
 # Run 3: Studio's switch turned the preview off; an upgrade keeps it off.
 Say '== Run 3: preview turned off in Studio, then an upgrade (silent)'
 $iid = '{8895b1c6-b41f-4c1c-a562-0d564250836f}'
 $previewKeys = @(".mdz\ShellEx\$iid", "MDZip.Studio.Document\ShellEx\$iid", "SystemFileAssociations\.mdz\ShellEx\$iid") |
   ForEach-Object { "HKLM:\Software\Classes\$_" }
-foreach ($key in $previewKeys) { Remove-Item -LiteralPath $key -Force -ErrorAction SilentlyContinue }
+foreach ($key in $previewKeys + $thumbKeys) { Remove-Item -LiteralPath $key -Force -ErrorAction SilentlyContinue }
 New-Item -Path 'HKLM:\Software\MDZip\Studio' -Force | Out-Null
 Set-ItemProperty -Path 'HKLM:\Software\MDZip\Studio' -Name ExplorerPreview -Value off
 $p = Start-Process 'C:\pkg\setup.exe' -ArgumentList '/S /allusers /mdzipExplorerIntegration' -PassThru -Wait
 Say "exit code $($p.ExitCode)"
 Check 'Studio installed for all users' (Test-Path $exe)
-Check 'preview still off after the upgrade' (-not ($previewKeys | Where-Object { Test-Path -LiteralPath $_ }))
+Check 'preview and thumbnails still off after the upgrade' (-not ($previewKeys + $thumbKeys | Where-Object { Test-Path -LiteralPath $_ }))
+Check 'no thumbnail while off' (-not (HasThumbnail))
 Check 'off setting kept' ((Get-ItemProperty 'HKLM:\Software\MDZip\Studio' -ErrorAction SilentlyContinue).ExplorerPreview -eq 'off')
 Check 'preview handler still registered' (Test-Path "HKLM:\Software\Classes\CLSID\$clsid\InprocServer32")
 # As left by 1.10 or earlier, whose preview was a .NET DLL.

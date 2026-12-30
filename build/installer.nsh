@@ -7,6 +7,10 @@
 ; Markdown never gets .mdz behaviour.
 !define MDZIP_MD_CLSID "{5B4B0C7E-2B53-4E43-9C3E-3F7C1A6D2E91}"
 !define MDZIP_PREVIEW_IID "{8895b1c6-b41f-4c1c-a562-0D564250836F}"
+; The .mdz thumbnail provider, in the same DLL. Windows runs it in a
+; dllhost.exe, so it needs no AppID.
+!define MDZIP_THUMB_CLSID "{BCF97231-E9B4-4860-8093-C871C0F4CB6D}"
+!define MDZIP_THUMB_IID "{e357fccd-a995-4576-b01f-234630154e96}"
 !define MDZIP_PROGID "MDZip.Studio.Document"
 ; Separate ProgID for .md so plain Markdown does NOT inherit the .mdz preview handler.
 !define MDZIP_MD_PROGID "MDZip.Studio.Markdown"
@@ -72,6 +76,46 @@
     DeleteRegKey HKLM "Software\Classes\${EXT}\ShellEx\${MDZIP_PREVIEW_IID}"
     DeleteRegKey /ifempty HKLM "Software\Classes\${EXT}\ShellEx"
   ${EndIf}
+!macroend
+
+; Studio's shell extension for .mdz files, preview or thumbnail, in the places
+; Windows looks for it. SystemFileAssociations is where it looks whichever app
+; is the default for .mdz: another app that takes over .mdz can replace the
+; .mdz key, ShellEx and all, and Studio's file type is only consulted while
+; Studio is the default. Left alone there if another program's is already set.
+!macro AddMdzShellEx IID CLSID
+  WriteRegStr HKLM "Software\Classes\.mdz\ShellEx\${IID}" "" "${CLSID}"
+  WriteRegStr HKLM "Software\Classes\${MDZIP_PROGID}\ShellEx\${IID}" "" "${CLSID}"
+  ReadRegStr $0 HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx\${IID}" ""
+  ${If} $0 == ""
+  ${OrIf} $0 == "${CLSID}"
+    WriteRegStr HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx\${IID}" "" "${CLSID}"
+  ${EndIf}
+!macroend
+
+; (Those of Studio's file type go with its key.)
+!macro RemoveMdzShellEx IID CLSID
+  ReadRegStr $0 HKLM "Software\Classes\.mdz\ShellEx\${IID}" ""
+  ${If} $0 == "${CLSID}"
+    DeleteRegKey HKLM "Software\Classes\.mdz\ShellEx\${IID}"
+  ${EndIf}
+  ReadRegStr $0 HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx\${IID}" ""
+  ${If} $0 == "${CLSID}"
+    DeleteRegKey HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx\${IID}"
+    DeleteRegKey /ifempty HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx"
+    DeleteRegKey /ifempty HKLM "Software\Classes\SystemFileAssociations\.mdz"
+  ${EndIf}
+!macroend
+
+; Ends the processes Windows runs the DLL in, which keep it locked: previews'
+; prevhost.exe, and the dllhost.exe that has it loaded for thumbnails (others
+; belong to other programs). By Sysnative, as this installer is 32-bit, and a
+; 32-bit taskkill can't see what a 64-bit process has loaded.
+!macro EndPreviewHosts
+  nsExec::ExecToLog '"$WINDIR\Sysnative\taskkill.exe" /F /IM prevhost.exe'
+  Pop $0
+  nsExec::ExecToLog '"$WINDIR\Sysnative\taskkill.exe" /F /IM dllhost.exe /FI "MODULES eq mdz_win_prev.dll"'
+  Pop $0
 !macroend
 
 !ifndef BUILD_UNINSTALLER
@@ -170,7 +214,7 @@ FunctionEnd
     ${NSD_OnClick} $ExplorerIntegrationCheckbox ExplorerIntegrationClicked
 
     ${NSD_CreateLabel} 14u 15u 94% 24u \
-      "Adds .mdz and Markdown file registration and previews of .mdz files."
+      "Adds .mdz and Markdown file registration, and previews and thumbnails of .mdz files."
     Pop $0
 
     ${NSD_CreateCheckbox} 14u 44u 94% 14u \
@@ -236,8 +280,8 @@ FunctionEnd
 
   ${If} $InstallExplorerIntegration == "1"
   ${AndIf} $installMode == "all"
-    ; Release any loaded preview-handler binaries before an upgrade replaces them.
-    nsExec::ExecToLog 'taskkill /F /IM prevhost.exe'
+    ; End what still runs an earlier version's DLL, so the new one is used.
+    !insertmacro EndPreviewHosts
 
     WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_CLSID}" "" "MDZip Preview Handler"
     WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_CLSID}" "AppID" "${MDZIP_CLSID}"
@@ -248,6 +292,11 @@ FunctionEnd
 
     WriteRegStr HKLM "Software\Classes\AppID\${MDZIP_CLSID}" "" "MDZip Preview Handler"
     WriteRegStr HKLM "Software\Classes\AppID\${MDZIP_CLSID}" "DllSurrogate" "Prevhost.exe"
+
+    WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_THUMB_CLSID}" "" "MDZip Thumbnail Provider"
+    WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_THUMB_CLSID}\InprocServer32" "" \
+      "$INSTDIR\resources\preview-handler\mdz_win_prev.dll"
+    WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_THUMB_CLSID}\InprocServer32" "ThreadingModel" "Apartment"
 
     ; Markdown previews: the same DLL, its own class and AppID (one preview
     ; host process per class). Remembered when turned off, so an upgrade,
@@ -269,21 +318,13 @@ FunctionEnd
       WriteRegStr HKLM "Software\MDZip\Studio" "MarkdownPreview" "off"
     ${EndIf}
 
-    ; Studio's Help > System Integration can turn the preview off for
-    ; everyone; it records that here, and an upgrade keeps it off (the
+    ; Studio's Help > System Integration can turn the preview, and thumbnails
+    ; with it, off for everyone; it records that here, and an upgrade keeps it off (the
     ; entries themselves are removed by the old version's uninstaller).
     ReadRegStr $1 HKLM "Software\MDZip\Studio" "ExplorerPreview"
     ${If} $1 != "off"
-      WriteRegStr HKLM "Software\Classes\.mdz\ShellEx\${MDZIP_PREVIEW_IID}" "" "${MDZIP_CLSID}"
-      ; Also where Windows looks whichever app is the default for .mdz: another
-      ; app that takes over .mdz can replace the .mdz key, ShellEx and all, and
-      ; Studio's file type is only consulted while Studio is the default. Left
-      ; alone if another program's preview is already there.
-      ReadRegStr $0 HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx\${MDZIP_PREVIEW_IID}" ""
-      ${If} $0 == ""
-      ${OrIf} $0 == "${MDZIP_CLSID}"
-        WriteRegStr HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx\${MDZIP_PREVIEW_IID}" "" "${MDZIP_CLSID}"
-      ${EndIf}
+      !insertmacro AddMdzShellEx "${MDZIP_PREVIEW_IID}" "${MDZIP_CLSID}"
+      !insertmacro AddMdzShellEx "${MDZIP_THUMB_IID}" "${MDZIP_THUMB_CLSID}"
     ${EndIf}
     WriteRegStr HKLM "Software\Classes\.mdz\OpenWithProgids" "${MDZIP_PROGID}" ""
     ; System fallback default for .mdz (our own extension, no incumbent to
@@ -293,9 +334,8 @@ FunctionEnd
     WriteRegStr HKLM "Software\Classes\${MDZIP_PROGID}" "" "MDZip Document"
     WriteRegStr HKLM "Software\Classes\${MDZIP_PROGID}\DefaultIcon" "" \
       "$INSTDIR\resources\file-icons\mdz.ico"
-    ${If} $1 != "off"
-      WriteRegStr HKLM "Software\Classes\${MDZIP_PROGID}\ShellEx\${MDZIP_PREVIEW_IID}" "" "${MDZIP_CLSID}"
-    ${EndIf}
+    ; Empty: Windows would otherwise put Studio's icon over a thumbnail's corner.
+    WriteRegStr HKLM "Software\Classes\${MDZIP_PROGID}" "TypeOverlay" ""
     WriteRegStr HKLM "Software\Classes\${MDZIP_PROGID}\shell\open\command" "" \
       '$\"$INSTDIR\${APP_EXECUTABLE_FILENAME}$\" $\"%1$\"'
 
@@ -329,16 +369,8 @@ FunctionEnd
 !macroend
 
 !macro RemoveExplorerIntegration
-  ReadRegStr $0 HKLM "Software\Classes\.mdz\ShellEx\${MDZIP_PREVIEW_IID}" ""
-  ${If} $0 == "${MDZIP_CLSID}"
-    DeleteRegKey HKLM "Software\Classes\.mdz\ShellEx\${MDZIP_PREVIEW_IID}"
-  ${EndIf}
-  ReadRegStr $0 HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx\${MDZIP_PREVIEW_IID}" ""
-  ${If} $0 == "${MDZIP_CLSID}"
-    DeleteRegKey HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx\${MDZIP_PREVIEW_IID}"
-    DeleteRegKey /ifempty HKLM "Software\Classes\SystemFileAssociations\.mdz\ShellEx"
-    DeleteRegKey /ifempty HKLM "Software\Classes\SystemFileAssociations\.mdz"
-  ${EndIf}
+  !insertmacro RemoveMdzShellEx "${MDZIP_PREVIEW_IID}" "${MDZIP_CLSID}"
+  !insertmacro RemoveMdzShellEx "${MDZIP_THUMB_IID}" "${MDZIP_THUMB_CLSID}"
   DeleteRegValue HKLM "Software\Classes\.mdz\OpenWithProgids" "${MDZIP_PROGID}"
   !insertmacro ForEachMarkdownExtension RemoveMarkdownOpenWith
   !insertmacro ForEachMermaidExtension RemoveMermaidOpenWith
@@ -391,6 +423,11 @@ FunctionEnd
     DeleteRegKey HKLM "Software\Classes\AppID\${MDZIP_CLSID}"
   ${EndIf}
 
+  ReadRegStr $0 HKLM "Software\Classes\CLSID\${MDZIP_THUMB_CLSID}\InprocServer32" ""
+  ${If} $0 == "$INSTDIR\resources\preview-handler\mdz_win_prev.dll"
+    DeleteRegKey HKLM "Software\Classes\CLSID\${MDZIP_THUMB_CLSID}"
+  ${EndIf}
+
   !insertmacro ForEachMarkdownExtension RemoveMarkdownPreview
   ReadRegStr $0 HKLM "Software\Microsoft\Windows\CurrentVersion\PreviewHandlers" "${MDZIP_MD_CLSID}"
   ${If} $0 == "MDZip Markdown Preview Handler"
@@ -407,8 +444,10 @@ FunctionEnd
 
 !macro customUnInstall
   SetRegView 64
-  nsExec::ExecToLog 'taskkill /F /IM prevhost.exe'
+  ; Unregistered first, so File Explorer can't start the hosts again before
+  ; the DLL is removed.
   !insertmacro RemoveExplorerIntegration
+  !insertmacro EndPreviewHosts
   ; A real uninstall forgets the preview's on/off setting; an upgrade keeps it.
   ${IfNot} ${isUpdated}
     DeleteRegValue HKLM "Software\MDZip\Studio" "ExplorerPreview"

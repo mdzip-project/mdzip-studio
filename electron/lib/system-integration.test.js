@@ -16,7 +16,9 @@ const {
   whereIs,
   wingetOffByPolicy,
   MDZ_PREVIEW_CLSID,
+  MDZ_THUMBNAIL_CLSID,
   PREVIEW_HANDLER_IID,
+  THUMBNAIL_PROVIDER_IID,
   compareVersions,
   createRegistry,
   latestVersion,
@@ -263,6 +265,48 @@ describe('previewHandlerStatus', () => {
     await apply(reg, on);
     expect(await base(reg)).toEqual({ state: 'installed', other: null });
     expect(await previewMachineChanges(reg, true)).toEqual([]);
+  });
+
+  it('turns thumbnails off and on with the preview, where the installed Studio has them', async () => {
+    const thumbnail = (key) => key.replace(PREVIEW_HANDLER_IID, THUMBNAIL_PROVIDER_IID);
+    const reg = fakeRegistry({
+      [handlerKey]: { '': MDZ_PREVIEW_CLSID },
+      [serverKey]: { '': dll },
+      [thumbnail(handlerKey)]: { '': MDZ_THUMBNAIL_CLSID },
+      [thumbnail(progIdKey)]: { '': MDZ_THUMBNAIL_CLSID },
+      [thumbnail(systemKey)]: { '': OTHER },
+      [`HKLM\\Software\\Classes\\CLSID\\${MDZ_THUMBNAIL_CLSID}\\InprocServer32`]: { '': dll },
+      'HKLM\\Software\\Classes\\MDZip.Studio.Document': { '': 'MDZip Document' },
+    });
+    const off = await previewMachineChanges(reg, false);
+    expect(off).toEqual([
+      { key: handlerKey, value: null },
+      { key: thumbnail(handlerKey), value: null },
+      { key: thumbnail(progIdKey), value: null },
+      { ...setting, value: 'off' },
+    ]);
+    await apply(reg, off);
+    // Another program's thumbnails stay its own.
+    expect(await previewMachineChanges(reg, true)).toEqual([
+      { key: handlerKey, value: MDZ_PREVIEW_CLSID },
+      { key: progIdKey, value: MDZ_PREVIEW_CLSID },
+      { key: systemKey, value: MDZ_PREVIEW_CLSID },
+      { key: thumbnail(handlerKey), value: MDZ_THUMBNAIL_CLSID },
+      { key: thumbnail(progIdKey), value: MDZ_THUMBNAIL_CLSID },
+      { ...setting, value: null },
+    ]);
+  });
+
+  it('names the classes the installer registers', () => {
+    const installer = fs.readFileSync(path.join(__dirname, '..', '..', 'build', 'installer.nsh'), 'utf8').toLowerCase();
+    for (const [name, id] of [
+      ['MDZIP_CLSID', MDZ_PREVIEW_CLSID],
+      ['MDZIP_PREVIEW_IID', PREVIEW_HANDLER_IID],
+      ['MDZIP_THUMB_CLSID', MDZ_THUMBNAIL_CLSID],
+      ['MDZIP_THUMB_IID', THUMBNAIL_PROVIDER_IID],
+    ]) {
+      expect(installer).toContain(`!define ${name} "${id}"`.toLowerCase());
+    }
   });
 
   it("leaves another program's SystemFileAssociations preview alone, and names it while Studio's is off", async () => {

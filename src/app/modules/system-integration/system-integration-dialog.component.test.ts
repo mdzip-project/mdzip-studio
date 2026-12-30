@@ -214,7 +214,7 @@ describe('SystemIntegrationDialogComponent', () => {
     const { dialog, setStatus, action } = await open(windowsStatus());
     const preview = () => dialog.windowsRows().find((row) => row.id === 'preview')!;
     expect(preview().action?.label).toBe('Turn Off…');
-    expect(preview().detail).toMatch(/applies to everyone who uses this computer/);
+    expect(preview().detail).toMatch(/shows a thumbnail\. Turning it off turns off both, applies to everyone who uses this computer/);
 
     setStatus(windowsStatus({
       previewHandler: { state: 'off', other: { clsid: '{6F3A5A7E-9B2C-4D1E-8F0A-2B3C4D5E6F7A}', name: 'MarkdownZip Preview Handler' } },
