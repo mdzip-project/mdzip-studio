@@ -6,7 +6,8 @@
 //   node scripts/make-icns.cjs build/file-icons/mdz.png build/mdz.icns
 //
 // Full set (every size the PNGs supply, including the @2x types):
-//   node scripts/make-icns.cjs --set build/icon.icns build/icon-src/mdzip-mark-square-*.png
+//   node scripts/make-icns.cjs --set build/icon.icns <PNGs of each size>
+//   (scripts/make-app-icons.cjs does this for the app icon)
 //
 // Pixel size -> icns types. A 32px PNG is written as both icp5 (32) and ic11
 // (16@2x), and so on for 64, 256 and 512. 1024px is ic10 (512@2x).

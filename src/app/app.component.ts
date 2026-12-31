@@ -567,10 +567,7 @@ interface ArchiveTreeData {
         @if (!isDesktopShell()) {
         <div class="menubar">
           <div class="menubar-brand">
-            <picture>
-              <source srcset="assets/mdzip-mark/mdzip-mark-square-dark.svg" media="(prefers-color-scheme: dark)" />
-              <img class="brand-icon" src="assets/mdzip-mark/mdzip-mark-square.svg" alt="" />
-            </picture>
+            <img class="brand-icon" src="assets/studio-icon.svg" alt="" />
             <span class="doc-title" [title]="currentArchive()?.path ?? ''">{{ documentTitleDisplay() || 'MDZip Studio' }}</span>
           </div>
           <nav class="menu-nav">
@@ -1149,10 +1146,7 @@ interface ArchiveTreeData {
         <p-tabpanels>
           <p-tabpanel value="about">
             <div class="about-dialog">
-              <picture>
-                <source srcset="assets/mdzip-mark/mdzip-mark-square-dark.svg" media="(prefers-color-scheme: dark)" />
-                <img class="about-mark" src="assets/mdzip-mark/mdzip-mark-square.svg" alt="MDZip" />
-              </picture>
+              <img class="about-mark" src="assets/studio-icon.svg" alt="" />
               <div class="about-body">
                 <h2>MDZip Studio</h2>
                 <p class="about-version">Version {{ appVersion }}@if (installKind) { · {{ installKind }}}</p>
