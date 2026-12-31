@@ -6,6 +6,7 @@
 // 'checking', 'current', 'available', 'downloading', 'downloaded', 'error'.
 // kind: how this copy updates: 'install' (Studio does it), 'mac' (a .dmg to
 // open), 'homebrew' (a command to run) or 'portable' (the download page).
+// automatic: whether Check for updates automatically is on.
 // beta: whether Get beta versions is on.
 
 const { isPrerelease } = require('./updater');
@@ -47,6 +48,7 @@ function createUpdateState({ supported, kind = 'install', asksPassword = false, 
     status: supported ? 'idle' : 'unavailable',
     kind,
     asksPassword,
+    automatic: true,
     beta: false,
     version: null,
     url: null,
@@ -60,14 +62,20 @@ function createUpdateState({ supported, kind = 'install', asksPassword = false, 
     state = next;
     onChange(state);
   };
+  const canCheck = () => !['unavailable', 'checking', 'downloading', 'downloaded'].includes(state.status);
   return {
     get: () => state,
     // Whether a check may start: not twice at once, and not over a download.
-    canCheck: () => !['unavailable', 'checking', 'downloading', 'downloaded'].includes(state.status),
+    canCheck,
+    // The same for a check nobody asked for.
+    canCheckAutomatically: () => state.automatic && canCheck(),
     canDownload: () => state.status === 'available',
     checking: () => set({ status: 'checking', message: null }),
     current: () => set({ status: 'current', version: null, url: null, notes: [], message: null }),
+    setAutomatic: (automatic) => set({ automatic }),
     setBeta: (beta) => set({ beta }),
+    // What the last check found no longer holds, and there's no new one yet.
+    unchecked: () => set({ status: 'idle', version: null, url: null, notes: [], message: null }),
     // `updateKind` when this one update works differently (a beta over a
     // Homebrew install, which Homebrew doesn't have).
     available: (version, notes, updateKind = kind) => set({ status: 'available', kind: updateKind, version, url: releaseUrl(version), notes, message: null }),

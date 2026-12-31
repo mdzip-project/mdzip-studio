@@ -38,15 +38,22 @@
 
 .update-progress progress { flex: 1; max-width: 260px; }
 
-.update-beta label {
+.update-choices {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.update-choices label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
 }
 
-.update-beta input { margin: 0; }
-.update-beta p { padding-left: 19px; font-size: 12px; }
+.update-choices input { margin: 0; }
+.update-choices p { padding-left: 19px; font-size: 12px; }
 
 .update-notes-heading {
   display: flex;

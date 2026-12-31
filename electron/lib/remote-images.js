@@ -15,6 +15,9 @@ const DEFAULT_SETTINGS = Object.freeze({
   documentStyles: true,
   // The start screen's preview of a recent file (View > Preview Recent Files).
   recentPreviews: true,
+  // Help > About > Check for updates automatically. Off, Studio asks GitHub only
+  // when told to.
+  updateChecks: true,
   // Help > About > Get beta versions. Null until chosen: then a beta gets betas
   // and a full release doesn't.
   betaUpdates: null,
@@ -87,6 +90,7 @@ function loadSettings(file) {
         outlineWidth: isValidViewSetting('outlineWidth', parsed.outlineWidth) ? parsed.outlineWidth : DEFAULT_SETTINGS.outlineWidth,
         documentStyles: isValidViewSetting('documentStyles', parsed.documentStyles) ? parsed.documentStyles : DEFAULT_SETTINGS.documentStyles,
         recentPreviews: typeof parsed.recentPreviews === 'boolean' ? parsed.recentPreviews : DEFAULT_SETTINGS.recentPreviews,
+        updateChecks: typeof parsed.updateChecks === 'boolean' ? parsed.updateChecks : DEFAULT_SETTINGS.updateChecks,
         betaUpdates: typeof parsed.betaUpdates === 'boolean' ? parsed.betaUpdates : DEFAULT_SETTINGS.betaUpdates,
         trustedFolders: Array.isArray(parsed.trustedFolders)
           ? parsed.trustedFolders.filter((folder) => typeof folder === 'string' && folder !== '')
