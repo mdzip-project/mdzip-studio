@@ -25,7 +25,8 @@ own runner into one draft GitHub release; see `RELEASE_CHECKLIST.md`.
   `mac.extendInfo`. Icons are `build/icon.icns` and `build/mdz.icns`, wrapped
   from the PNGs by `scripts/make-icns.cjs`.
 - The Mac app contains a Quick Look preview and thumbnails for Finder,
-  `MDZipPreview.appex` and `MDZipThumbnails.appex` in `Contents/PlugIns`.
+  `MDZipPreview.appex` and `MDZipThumbnails.appex` in `Contents/PlugIns`, and
+  Spotlight's importer, `MDZip.mdimporter` in `Contents/Library/Spotlight`.
   `scripts/build-quick-look.cjs` builds them from the sibling `mdzip-mac-prev`
   repo (`MDZIP_MAC_PREV_DIR`) in `prebuild`, on macOS only, and electron-builder's
   `afterPack` hook, `scripts/add-quick-look.cjs`, puts them in the app. They keep

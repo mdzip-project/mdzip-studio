@@ -34,14 +34,13 @@ export const WHATS_NEW: { version: string; highlights: readonly Highlight[] } = 
     },
     {
       platform: 'darwin',
-      title: 'Thumbnails in Finder',
-      text: 'Each .mdz shows its title and author, or its cover image.',
+      title: 'Find and spot your .mdz files',
+      text: 'Spotlight looks inside them, and Finder shows a thumbnail of each.',
     },
     {
       platform: 'linux',
-      title: 'Previews say what they leave out',
-      text: 'A bar says when images from the web aren’t shown, with a link to open the file here.',
-      help: { page: 'system-integration.md', anchor: 'linux-previews' },
+      title: 'Find .mdz files by what’s inside',
+      text: 'Search in GNOME Files, or search content in Nemo, looks inside your documents.',
     },
     {
       title: 'Pin your recent files',

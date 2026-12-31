@@ -35,3 +35,12 @@ for name in MDZipPreview MDZipThumbnails; do
     echo "$name $key: $(plutil -extract "$key" raw "$appex/Contents/Info.plist")"
   done
 done
+
+# The Spotlight importer.
+importer="$app/Contents/Library/Spotlight/MDZip.mdimporter"
+[[ -d "$importer" ]] || { echo "::error::The app lacks MDZip.mdimporter"; exit 1; }
+codesign --verify --strict "$importer"
+case "$(lipo -archs "$importer/Contents/MacOS/MDZip")" in
+  *x86_64*arm64*|*arm64*x86_64*) ;;
+  *) echo "::error::MDZip.mdimporter isn't universal"; exit 1 ;;
+esac
