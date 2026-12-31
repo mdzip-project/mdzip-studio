@@ -2,6 +2,8 @@
 //   studio-icon.svg        32 pixels and up
 //   studio-icon-small.svg  20 and 24 pixels
 //   studio-icon-16.svg     16 pixels, drawn to whole pixels
+// and the installer's side picture from installer-sidebar.svg (run it on
+// Windows, which has the font the picture uses).
 //
 //   npx electron scripts/make-app-icons.cjs
 //
@@ -38,6 +40,31 @@ function ico(pngs) {
   return Buffer.concat([header, ...pngs.map(({ png }) => png)]);
 }
 
+// 24-bit BMP, the format NSIS takes, from a canvas's RGBA pixels.
+function bmp(width, height, rgba) {
+  const row = Math.ceil((width * 3) / 4) * 4;
+  const out = Buffer.alloc(54 + row * height);
+  out.write('BM');
+  out.writeUInt32LE(out.length, 2);
+  out.writeUInt32LE(54, 10);
+  out.writeUInt32LE(40, 14);
+  out.writeInt32LE(width, 18);
+  out.writeInt32LE(height, 22);
+  out.writeUInt16LE(1, 26);
+  out.writeUInt16LE(24, 28);
+  out.writeUInt32LE(row * height, 34);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const from = (y * width + x) * 4;
+      const to = 54 + (height - 1 - y) * row + x * 3;
+      out[to] = rgba[from + 2];
+      out[to + 1] = rgba[from + 1];
+      out[to + 2] = rgba[from];
+    }
+  }
+  return out;
+}
+
 async function main() {
   const win = new BrowserWindow({ show: false });
   await win.loadURL('about:blank');
@@ -67,6 +94,18 @@ async function main() {
   const large = await render(512);
   fs.writeFileSync(at('build', 'icon.png'), large);
   fs.writeFileSync(at('electron', 'icons', 'studio.png'), large);
+
+  const sidebar = fs.readFileSync(at('build', 'icon-src', 'installer-sidebar.svg')).toString('base64');
+  const pixels = await win.webContents.executeJavaScript(`(async () => {
+    const image = new Image();
+    image.src = 'data:image/svg+xml;base64,${sidebar}';
+    await image.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: 164, height: 314 });
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    return Array.from(context.getImageData(0, 0, 164, 314).data);
+  })()`);
+  fs.writeFileSync(at('build', 'installerSidebar.bmp'), bmp(164, 314, pixels));
 
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-icons-'));
   const mac = [];
