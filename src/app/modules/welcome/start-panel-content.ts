@@ -28,8 +28,8 @@ export const WHATS_NEW: { version: string; highlights: readonly Highlight[] } = 
   highlights: [
     {
       platform: 'win32',
-      title: 'Thumbnails in File Explorer',
-      text: 'Each .mdz shows its title and author, or its cover image.',
+      title: 'Find and spot your .mdz files',
+      text: 'Windows Search looks inside them, and File Explorer shows a thumbnail of each.',
       help: { page: 'system-integration.md', anchor: 'explorer-previews' },
     },
     {
