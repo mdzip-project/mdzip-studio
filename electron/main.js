@@ -121,19 +121,12 @@ ignoreClosedOutput();
 // detect whether Studio is already the default Markdown editor.
 const MD_PROGID = 'MDZip.Studio.Markdown';
 
-// Window icons (bundled under electron/, so available in dev and in the packaged
-// asar). Windows uses light/dark .ico files and swaps them with the OS theme
-// (see the nativeTheme handler below). Electron on Linux/macOS can't load .ico
-// via nativeImage — `win.setIcon()` throws — so those platforms use a single PNG
-// (the real per-platform branding comes from the Linux .desktop entry / macOS
-// .icns bundle, not the per-window icon).
-const LIGHT_WINDOW_ICON = path.join(__dirname, 'icons', 'mdzip-mark-light.ico');
-const DARK_WINDOW_ICON = path.join(__dirname, 'icons', 'mdzip-mark-dark.ico');
-const PNG_WINDOW_ICON = path.join(__dirname, 'icons', 'mdzip-mark.png');
-const windowIconForTheme = () => {
-  if (process.platform !== 'win32') return PNG_WINDOW_ICON;
-  return nativeTheme.shouldUseDarkColors ? DARK_WINDOW_ICON : LIGHT_WINDOW_ICON;
-};
+// Window icon (bundled under electron/, so available in dev and in the packaged
+// asar), made by scripts/make-app-icons.cjs. Electron on Linux/macOS can't load
+// .ico via nativeImage, so those platforms use a PNG (the real per-platform
+// branding comes from the Linux .desktop entry / macOS .icns bundle, not the
+// per-window icon).
+const WINDOW_ICON = path.join(__dirname, 'icons', process.platform === 'win32' ? 'studio.ico' : 'studio.png');
 
 // macOS delivers Finder double-clicks, Dock drops and "Open With" through the
 // 'open-file' event, which can fire before the app is ready (a launch by
@@ -1320,7 +1313,7 @@ function createWindow({ pendingOpenPath = null, pendingSaveWebImages = false, st
     // A help or reader window is narrower: a page to read next to the window you're working in.
     width: reading ? 900 : 1200,
     height: 800,
-    icon: windowIconForTheme(),
+    icon: WINDOW_ICON,
     title: 'MDZip Studio',
     webPreferences: {
       nodeIntegration: false,
@@ -2815,7 +2808,7 @@ function showPdfPreview(pdfPath, title) {
     width: 900,
     height: 1000,
     title: windowTitle,
-    icon: windowIconForTheme(),
+    icon: WINDOW_ICON,
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
@@ -3757,17 +3750,3 @@ if (process.platform === 'darwin') {
   });
 }
 
-// Swap the window/taskbar icon when the theme changes, the system's or the one
-// chosen in View > Appearance (each BrowserWindow is
-// created with the correct one for the current theme). Windows-only: it's the
-// only platform with per-theme .ico variants, and `setIcon` with the PNG the
-// other platforms use would just be a no-op reassignment.
-if (process.platform === 'win32') {
-  app.on('ready', () => {
-    nativeTheme.on('updated', () => {
-      for (const win of windows.keys()) {
-        if (!win.isDestroyed()) win.setIcon(windowIconForTheme());
-      }
-    });
-  });
-}
