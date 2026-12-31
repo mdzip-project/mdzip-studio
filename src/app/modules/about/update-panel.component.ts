@@ -4,6 +4,7 @@
 import { Component, NgZone, OnDestroy, computed, inject, signal } from '@angular/core';
 import { MdzipRenderingService, sanitizeMdzipHtml } from '@mdzip/editor';
 import { ButtonModule } from 'primeng/button';
+import { APP_VERSION } from '../../app-version';
 
 export interface UpdateNotes {
   version: string;
@@ -15,6 +16,7 @@ export interface UpdateState {
   status: 'unavailable' | 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'downloaded' | 'error';
   kind: 'install' | 'mac' | 'homebrew' | 'portable';
   asksPassword: boolean;
+  beta: boolean;
   version: string | null;
   url: string | null;
   notes: UpdateNotes[];
@@ -27,6 +29,7 @@ export type UpdateAction = 'check' | 'download' | 'install';
 export interface UpdatesBridge {
   get: () => Promise<UpdateState>;
   act: (action: UpdateAction) => Promise<void>;
+  setBeta: (on: boolean) => Promise<void>;
   onChange: (callback: (state: UpdateState) => void) => () => void;
 }
 
@@ -84,6 +87,12 @@ export class UpdatePanelComponent implements OnDestroy {
     return null;
   });
 
+  readonly betaHint = computed(() => {
+    if (this.state()?.beta) return 'New features before everyone else gets them. A beta may have bugs, so keep copies of important files.';
+    return this.version.includes('-') ? 'You keep this beta until a newer full release is out.' : null;
+  });
+
+  protected version = APP_VERSION;
   private readonly zone = inject(NgZone);
   private readonly bridge: UpdatesBridge | undefined = window.mdzipStudio?.updates;
   private readonly stopListening = this.bridge?.onChange((state) => this.zone.run(() => this.state.set(state)));
@@ -102,6 +111,10 @@ export class UpdatePanelComponent implements OnDestroy {
     if (!state) return;
     this.state.set(state);
     if (state.status === 'idle') this.act('check');
+  }
+
+  setBeta(event: Event): void {
+    void this.bridge?.setBeta((event.target as HTMLInputElement).checked).catch(() => undefined);
   }
 
   act(action: UpdateAction): void {

@@ -140,7 +140,8 @@ function parseVersion(text) {
 }
 
 // True when `candidate` is a newer release than `current`. A prerelease sorts
-// below the same x.y.z release; two prereleases compare as strings.
+// below the same x.y.z release; two prereleases compare part by part, numbers
+// as numbers (beta.10 is newer than beta.9).
 function isNewerVersion(candidate, current) {
   const a = parseVersion(candidate);
   const b = parseVersion(current);
@@ -151,7 +152,51 @@ function isNewerVersion(candidate, current) {
   if (a.pre === b.pre) return false;
   if (a.pre === null) return true;
   if (b.pre === null) return false;
-  return a.pre > b.pre;
+  const [x, y] = [a.pre.split('.'), b.pre.split('.')];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    if (x[i] === y[i]) continue;
+    if (x[i] === undefined || y[i] === undefined) return y[i] === undefined;
+    const [xNumber, yNumber] = [/^\d+$/.test(x[i]), /^\d+$/.test(y[i])];
+    if (xNumber && yNumber) return Number(x[i]) > Number(y[i]);
+    if (xNumber !== yNumber) return yNumber;
+    return x[i] > y[i];
+  }
+  return false;
+}
+
+// "1.12.0-beta.1", as opposed to "1.12.0".
+function isPrerelease(version) {
+  return Boolean(parseVersion(version)?.pre);
+}
+
+// --- Beta versions ---
+// With Help > About > Get beta versions on, the check reads GitHub's list of
+// releases, betas included (drafts aren't in it). electron-updater's own
+// allowPrerelease isn't used: it reads the releases feed, which also has tags
+// whose release is still a draft, and takes the first entry, not the newest version.
+const RELEASES_API_URL = 'https://api.github.com/repos/mdzip-project/mdzip-studio/releases?per_page=30';
+
+const versionOf = (release) => String(release?.tag_name ?? '').replace(/^v/i, '');
+
+// The releases newer than `current`, newest version first.
+function newerReleases(releases, current) {
+  return (Array.isArray(releases) ? releases : [])
+    .filter((release) => release && !release.draft && isNewerVersion(versionOf(release), current))
+    .sort((a, b) => (isNewerVersion(versionOf(a), versionOf(b)) ? -1 : 1));
+}
+
+// The beta to offer, or null when there's no newer version or the newest is a
+// full release, which the usual check finds. `feedUrl` is the folder with its
+// latest*.yml; `releases` is it and the others it brings, for the notes.
+function betaToOffer(releases, current) {
+  const newer = newerReleases(releases, current);
+  const version = versionOf(newer[0]);
+  if (!isPrerelease(version)) return null;
+  return {
+    version,
+    feedUrl: `https://github.com/mdzip-project/mdzip-studio/releases/download/${encodeURIComponent(newer[0].tag_name)}/`,
+    releases: newer.map((release) => ({ version: versionOf(release), body: release.body })),
+  };
 }
 
 // What the mac update flow needs from the latest-release JSON, or null when
@@ -190,6 +235,10 @@ function macUpdateErrorDialog(error, hasReleasePage = true) {
 }
 
 module.exports = {
+  RELEASES_API_URL,
+  isPrerelease,
+  newerReleases,
+  betaToOffer,
   MAC_RELEASE_API_URL,
   parseVersion,
   isNewerVersion,

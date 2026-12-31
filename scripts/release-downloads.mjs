@@ -8,7 +8,7 @@
 // draft. It rewrites only the part between its markers, so the rest of the
 // notes stay as written; run it again after editing them if the table went
 // missing. With no notes yet, it starts them with the version's CHANGELOG.md
-// section.
+// section, or for a beta what's under [Unreleased] so far.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -85,6 +85,12 @@ export function changelogSection(changelog, version) {
   return (next === -1 ? rest : rest.slice(0, next)).join('\n').trim();
 }
 
+// What a release's notes start with.
+export function startingNotes(changelog, version) {
+  const own = changelogSection(changelog, version);
+  return own || !version.includes('-') ? own : changelogSection(changelog, 'Unreleased');
+}
+
 function main(tag) {
   const repo = process.env.GITHUB_REPOSITORY || 'mdzip-project/mdzip-studio';
   const gh = (args) => execFileSync('gh', args, { encoding: 'utf8' });
@@ -92,7 +98,7 @@ function main(tag) {
   let body = release.body ?? '';
   if (!body.trim()) {
     const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-    body = changelogSection(readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8'), tag.replace(/^v/, ''));
+    body = startingNotes(readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8'), tag.replace(/^v/, ''));
   }
   const notes = withDownloads(body, downloadsTable(tag, release.assets.map((asset) => asset.name), repo));
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'notes-')), 'notes.md');

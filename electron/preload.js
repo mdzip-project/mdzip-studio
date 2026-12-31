@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('mdzipStudio', {
   updates: {
     get: () => ipcRenderer.invoke('mdzip:get-update-state'),
     act: (action) => ipcRenderer.invoke('mdzip:update-action', action),
+    // Get beta versions, on or off.
+    setBeta: (on) => ipcRenderer.invoke('mdzip:set-beta-updates', on),
     onChange: (callback) => {
       const listener = (_event, state) => callback(state);
       ipcRenderer.on('mdzip:update-state', listener);

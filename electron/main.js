@@ -72,12 +72,16 @@ const {
   PORTABLE_DOWNLOAD_URL,
   HOMEBREW_UPGRADE_COMMAND,
   MAC_RELEASE_API_URL,
+  RELEASES_API_URL,
+  betaToOffer,
   isHomebrewInstall,
+  isPrerelease,
   macDownloadPath,
   macUpdateAvailableDialog,
   macUpdateDownloadedDialog,
   macUpdateErrorDialog,
   macUpdateFromRelease,
+  newerReleases,
   homebrewUpdateDialog,
   portableUpdateAvailableDialog,
   updateAvailableDialog,
@@ -86,7 +90,7 @@ const {
   updateDownloadingDialog,
   updateErrorDialog,
 } = require('./lib/updater');
-const { createUpdateState, markdownNotes, releaseNotesOf } = require('./lib/update-state');
+const { createUpdateState, markdownNotes, releaseNotesOf, releaseUrl } = require('./lib/update-state');
 const { portableDirFor } = require('./lib/portable');
 const { buildMenuTemplate, buildPreviewMenuTemplate, buildDockMenuTemplate } = require('./lib/menu');
 const { isRecentFile, readRecentPreview } = require('./lib/recent-preview');
@@ -447,6 +451,7 @@ function updateKind() {
 }
 
 // What About shows, in every window that has it open.
+let recheckForUpdates = false;
 const updates = createUpdateState({
   supported: app.isPackaged,
   kind: updateKind(),
@@ -455,6 +460,11 @@ const updates = createUpdateState({
   onChange: (state) => {
     for (const win of windows.keys()) {
       if (!win.isDestroyed()) win.webContents.send('mdzip:update-state', state);
+    }
+    // Get beta versions changed during a check: look again with the new choice.
+    if (recheckForUpdates && state.status !== 'checking') {
+      recheckForUpdates = false;
+      setImmediate(checkForUpdatesInBackground);
     }
   },
 });
@@ -470,11 +480,13 @@ function wireAutoUpdater() {
   updaterWired = true;
   // Never fetch or apply an update without explicit user action.
   autoUpdater.autoDownload = false;
+  // On by itself in a beta build; pointUpdaterAtBeta finds the betas instead.
+  autoUpdater.allowPrerelease = false;
   // Release notes for every version since this one, not just the newest.
   autoUpdater.fullChangelog = true;
 
   autoUpdater.on('update-available', (info) => {
-    updates.available(info.version, releaseNotesOf(info));
+    updates.available(info.version, offeredBeta ? betaNotes(offeredBeta) : releaseNotesOf(info));
     availableUpdateInfo = info;
     refreshAllWindowMenus();
     // Background check: just the menu marker, no interruption.
@@ -482,7 +494,7 @@ function wireAutoUpdater() {
     if (isPortable) {
       showAppDialog(updateDialogParent, portableUpdateAvailableDialog(info, app.getVersion()))
         .then(({ response }) => {
-          if (response === 0) void shell.openExternal(PORTABLE_DOWNLOAD_URL);
+          if (response === 0) void shell.openExternal(downloadPageOf(info.version));
         });
       return;
     }
@@ -521,6 +533,64 @@ function wireAutoUpdater() {
   });
 }
 
+// Help > About > Get beta versions. Someone who installed a beta gets the next
+// ones without having to find the setting.
+function betaUpdatesOn() {
+  return getSettings().betaUpdates ?? isPrerelease(app.getVersion());
+}
+
+function setBetaUpdates(on) {
+  if (typeof on !== 'boolean' || on === betaUpdatesOn()) return;
+  studioSettings = { ...getSettings(), betaUpdates: on };
+  try {
+    saveSettings(settingsFile(), studioSettings);
+  } catch (error) {
+    console.error('Could not save settings:', error);
+  }
+  updates.setBeta(on);
+  if (updates.get().status === 'checking') recheckForUpdates = true;
+  else checkForUpdatesInBackground();
+}
+
+async function fetchReleaseJson(url) {
+  const response = await net.fetch(url, {
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MDZip-Studio' },
+  });
+  if (!response.ok) throw new Error(`GitHub returned ${response.status}.`);
+  return response.json();
+}
+
+const betaNotes = (beta) => beta.releases.flatMap(({ version, body }) => markdownNotes(version, body));
+
+// The portable version's page to download from: "latest" is never a beta.
+const downloadPageOf = (version) => (isPrerelease(version) ? releaseUrl(version) : PORTABLE_DOWNLOAD_URL);
+
+// The beta electron-updater is pointed at, or null while it reads the usual
+// feed, as it always does with Get beta versions off.
+let offeredBeta = null;
+
+async function pointUpdaterAtBeta() {
+  const beta = betaUpdatesOn() ? betaToOffer(await fetchReleaseJson(RELEASES_API_URL), app.getVersion()) : null;
+  if (beta) autoUpdater.setFeedURL({ provider: 'generic', url: beta.feedUrl, useMultipleRangeRequest: false });
+  else if (offeredBeta) autoUpdater.setFeedURL({ provider: 'github', owner: 'mdzip-project', repo: 'mdzip-studio' });
+  offeredBeta = beta;
+}
+
+// The 'error' event reports what goes wrong in electron-updater's own check, so
+// its rejection is swallowed here; finding the beta comes before that.
+async function runUpdateCheck() {
+  wireAutoUpdater();
+  updates.checking();
+  try {
+    await pointUpdaterAtBeta();
+  } catch (error) {
+    updates.failed(error);
+    if (updateCheckIsUserInitiated) showAppDialog(updateDialogParent, updateErrorDialog(error));
+    return;
+  }
+  await autoUpdater.checkForUpdates().catch(() => {});
+}
+
 function showUpdateReadyDialog(info) {
   showAppDialog(updateDialogParent, updateDownloadedDialog(info))
     .then(({ response }) => {
@@ -549,11 +619,11 @@ let macUpdateFound = null;
 let macUpdateDmgPath = null;
 
 async function fetchMacUpdateInfo() {
-  const response = await net.fetch(MAC_RELEASE_API_URL, {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MDZip-Studio' },
-  });
-  if (!response.ok) throw new Error(`GitHub returned ${response.status}.`);
-  return macUpdateFromRelease(await response.json(), app.getVersion());
+  if (betaUpdatesOn()) {
+    const [newest] = newerReleases(await fetchReleaseJson(RELEASES_API_URL), app.getVersion());
+    return newest ? macUpdateFromRelease(newest, app.getVersion()) : null;
+  }
+  return macUpdateFromRelease(await fetchReleaseJson(MAC_RELEASE_API_URL), app.getVersion());
 }
 
 async function checkForUpdatesMac(userInitiated) {
@@ -578,12 +648,14 @@ async function checkForUpdatesMac(userInitiated) {
     return;
   }
   macUpdateFound = found;
-  updates.available(found.version, markdownNotes(found.version, found.notes));
+  // Homebrew has no betas, so one comes as a .dmg.
+  const kind = updateKind() === 'homebrew' && isPrerelease(found.version) ? 'mac' : updateKind();
+  updates.available(found.version, markdownNotes(found.version, found.notes), kind);
   availableUpdateInfo = { version: found.version };
   refreshAllWindowMenus();
   if (!userInitiated) return; // background: just the menu marker
   const info = { version: found.version };
-  if (isHomebrewInstall(existsSync)) {
+  if (kind === 'homebrew') {
     const { response } = await showAppDialog(parent, homebrewUpdateDialog(info, app.getVersion()));
     if (response === 0) clipboard.writeText(HOMEBREW_UPGRADE_COMMAND);
     else if (response === 1) void shell.openExternal(found.releaseUrl);
@@ -695,11 +767,7 @@ function checkForUpdates(win) {
     showUpdateReadyDialog(updates.get());
     return;
   }
-  wireAutoUpdater();
-  updates.checking();
-  // The 'error' event handles user-facing messaging; swallow the rejection so
-  // an unreachable feed never produces an unhandled promise rejection.
-  autoUpdater.checkForUpdates().catch(() => {});
+  void runUpdateCheck();
 }
 
 // The background check, and About's own: no dialogs, whatever the outcome.
@@ -711,19 +779,18 @@ function checkForUpdatesInBackground() {
     void checkForUpdatesMac(false);
     return;
   }
-  wireAutoUpdater();
-  updates.checking();
-  autoUpdater.checkForUpdates().catch(() => {});
+  void runUpdateCheck();
 }
 
 // Help > About's update panel (src/app/modules/about).
 ipcMain.handle('mdzip:get-update-state', () => updates.get());
+ipcMain.handle('mdzip:set-beta-updates', (_event, on) => setBetaUpdates(on));
 ipcMain.handle('mdzip:update-action', (event, action) => {
-  const { status, kind } = updates.get();
+  const { status, kind, version } = updates.get();
   if (action === 'check') {
     checkForUpdatesInBackground();
   } else if (action === 'download' && status === 'available') {
-    if (kind === 'portable') void shell.openExternal(PORTABLE_DOWNLOAD_URL);
+    if (kind === 'portable') void shell.openExternal(downloadPageOf(version));
     else if (kind === 'homebrew') clipboard.writeText(HOMEBREW_UPGRADE_COMMAND);
     else if (kind === 'mac') void downloadMacUpdate(macUpdateFound, BrowserWindow.fromWebContents(event.sender), false);
     else startUpdateDownload(false);
@@ -749,6 +816,7 @@ function applyColorScheme() {
   nativeTheme.themeSource = getSettings().colorScheme;
 }
 app.on('ready', applyColorScheme);
+app.on('ready', () => updates.setBeta(betaUpdatesOn()));
 
 function setColorScheme(colorScheme) {
   if (!isValidViewSetting('colorScheme', colorScheme) || getSettings().colorScheme === colorScheme) return;

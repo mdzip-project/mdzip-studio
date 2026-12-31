@@ -36,13 +36,13 @@ describe('settings file', () => {
   });
 
   it('defaults to remote images on, System colors, the default page width and a closed outline on the right when there is no file', () => {
-    expect(loadSettings(path.join(dir, 'missing.json'))).toEqual({ remoteImages: true, colorScheme: 'system', previewWidth: 'default', outlineVisible: false, outlinePosition: 'right', outlineWidth: null, documentStyles: true, recentPreviews: true, trustedFolders: [] });
+    expect(loadSettings(path.join(dir, 'missing.json'))).toEqual({ remoteImages: true, colorScheme: 'system', previewWidth: 'default', outlineVisible: false, outlinePosition: 'right', outlineWidth: null, documentStyles: true, recentPreviews: true, betaUpdates: null, trustedFolders: [] });
   });
 
   it('round-trips and keeps unknown keys', () => {
     const file = path.join(dir, 'settings.json');
     saveSettings(file, { remoteImages: false, colorScheme: 'dark', previewWidth: 'full', theme: 'dark' });
-    expect(loadSettings(file)).toEqual({ remoteImages: false, colorScheme: 'dark', previewWidth: 'full', outlineVisible: false, outlinePosition: 'right', outlineWidth: null, documentStyles: true, recentPreviews: true, trustedFolders: [], theme: 'dark' });
+    expect(loadSettings(file)).toEqual({ remoteImages: false, colorScheme: 'dark', previewWidth: 'full', outlineVisible: false, outlinePosition: 'right', outlineWidth: null, documentStyles: true, recentPreviews: true, betaUpdates: null, trustedFolders: [], theme: 'dark' });
     saveSettings(file, { outlineVisible: true, outlinePosition: 'left', outlineWidth: 320 });
     expect(loadSettings(file)).toMatchObject({ outlineVisible: true, outlinePosition: 'left', outlineWidth: 320 });
   });
@@ -73,5 +73,14 @@ describe('isValidViewSetting', () => {
     expect(isValidViewSetting('outlineWidth', 320.5)).toBe(false);
     expect(isValidViewSetting('outlineWidth', '320')).toBe(false);
     expect(isValidViewSetting('__proto__', 'x')).toBe(false);
+  });
+
+  it('keeps Get beta versions unchosen until it is on or off', () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mdzip-beta-')), 'settings.json');
+    expect(loadSettings(file).betaUpdates).toBeNull();
+    fs.writeFileSync(file, '{"betaUpdates":"yes"}');
+    expect(loadSettings(file).betaUpdates).toBeNull();
+    fs.writeFileSync(file, '{"betaUpdates":false}');
+    expect(loadSettings(file).betaUpdates).toBe(false);
   });
 });
