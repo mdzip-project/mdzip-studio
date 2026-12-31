@@ -89,7 +89,8 @@ turn the other one off in **System Settings → General → Login Items &
 Extensions → Quick Look**.
 
 Finder also shows a thumbnail for each `.mdz` file: a page with the document's
-title and author (or page count), or its cover image when it has one.
+title and author (or page count), or its cover image when it has one. Spotlight
+and Finder's search find `.mdz` files by the words inside them.
 
 The **Make default Markdown editor** button in Settings is only on Windows. `.mdz` files open in Studio by
 double-click, and Studio is offered under **Open With** for `.md` files;
@@ -273,6 +274,9 @@ The `.deb` and `.rpm` (not the AppImage, which can't install system files) add:
   recommends `python3-gi-cairo`, which draws their text best.
 - a preview in Nemo on Linux Mint (Cinnamon): select a `.mdz` or Markdown
   file and press Space. It's the same repo's viewer for nemo-preview.
+- search inside `.mdz` files, in Nemo's content search and in GNOME Files (in
+  the folders GNOME indexes). GNOME reads files from before the installation
+  once they're saved again, or after `localsearch reset -f FOLDER`.
 
 ## References
 

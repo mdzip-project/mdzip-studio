@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 // The files the .deb and .rpm install outside /opt/MDZip Studio, staged in
 // build/linux-root as they go on disk; `deb.fpm` and `rpm.fpm` in
@@ -18,7 +19,10 @@ const path = require('path');
 // - the Nemo preview (Space in Nemo, on Linux Mint's Cinnamon): the same
 //   repo's viewer for nemo-preview, in /usr/share/nemo-preview/js/viewers,
 //   with its shared files in /usr/share/nemo-preview/mdzip-preview. Without
-//   nemo-preview it does nothing.
+//   nemo-preview it does nothing;
+// - search inside .mdz files: the same repo's helper for Nemo's content
+//   search, which runs /usr/bin/mdzip-text, and its module for LocalSearch,
+//   the indexer behind GNOME Files, compiled here (it needs only cc).
 //
 // Linux only, like the packages; the AppImage can't install system files.
 if (process.platform !== 'linux') {
@@ -42,7 +46,13 @@ const sushi50Loader = path.join(linuxPrev, 'sushi-viewers', 'mdzip.js');
 const nemoViewer = path.join(linuxPrev, 'nemo', 'mdzip.js');
 const thumbnailer = path.join(linuxPrev, 'thumbnailer', 'mdzip-thumbnailer');
 const thumbnailerEntry = path.join(linuxPrev, 'thumbnailer', 'mdzip.thumbnailer');
-for (const file of [...pluginFiles.map((file) => path.join(plugin, file)), sushi50Loader, nemoViewer, thumbnailer, thumbnailerEntry]) {
+const search = path.join(linuxPrev, 'search');
+const searchText = path.join(search, 'mdzip-text');
+const nemoSearch = path.join(search, 'mdzip.nemo_search_helper');
+const gnomeSearchBuild = path.join(search, 'gnome', 'build.sh');
+const gnomeSearchRule = path.join(search, 'gnome', '10-mdzip.rule');
+for (const file of [...pluginFiles.map((file) => path.join(plugin, file)), sushi50Loader, nemoViewer, thumbnailer, thumbnailerEntry,
+  searchText, nemoSearch, gnomeSearchBuild, gnomeSearchRule]) {
   if (!fs.existsSync(file)) {
     throw new Error(
       `MDZip's Linux preview files not found: no ${file}. `
@@ -83,5 +93,13 @@ copy(nemoViewer, path.join(nemoPreview, 'js', 'viewers', 'mdzip.js'));
 for (const file of sharedFiles) {
   copy(path.join(plugin, 'mdzip-preview', file), path.join(nemoPreview, 'mdzip-preview', file));
 }
+copy(searchText, path.join(output, 'usr', 'bin', 'mdzip-text'), 0o755);
+copy(nemoSearch, path.join(output, 'usr', 'share', 'nemo', 'search-helpers', 'mdzip.nemo_search_helper'));
+copy(gnomeSearchRule, path.join(output, 'usr', 'share', 'localsearch3', 'extract-rules', '10-mdzip.rule'));
+// Where the rule says it is.
+const gnomeSearch = path.join(output, 'usr', 'lib', 'mdzip-studio', 'localsearch-mdzip.so');
+fs.mkdirSync(path.dirname(gnomeSearch), { recursive: true });
+execFileSync('sh', [gnomeSearchBuild, gnomeSearch], { stdio: 'inherit' });
+fs.chmodSync(gnomeSearch, 0o755);
 
 console.log(`Linux system files staged in ${output}`);

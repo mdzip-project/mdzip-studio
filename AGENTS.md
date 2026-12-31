@@ -38,7 +38,8 @@ own runner into one draft GitHub release; see `RELEASE_CHECKLIST.md`.
   `mac.extendInfo`. Icons are `build/icon.icns` and `build/mdz.icns`, wrapped
   from the PNGs by `scripts/make-icns.cjs`.
 - The Mac app contains a Quick Look preview and thumbnails for Finder,
-  `MDZipPreview.appex` and `MDZipThumbnails.appex` in `Contents/PlugIns`.
+  `MDZipPreview.appex` and `MDZipThumbnails.appex` in `Contents/PlugIns`, and
+  Spotlight's importer, `MDZip.mdimporter` in `Contents/Library/Spotlight`.
   `scripts/build-quick-look.cjs` builds them from the sibling `mdzip-mac-prev`
   repo (`MDZIP_MAC_PREV_DIR`) in `prebuild`, on macOS only, and electron-builder's
   `afterPack` hook, `scripts/add-quick-look.cjs`, puts them in the app. They keep
@@ -55,7 +56,8 @@ own runner into one draft GitHub release; see `RELEASE_CHECKLIST.md`.
   `prebuild`, on Linux only) and `deb.fpm` / `rpm.fpm` map to `/`: the `.mdz`
   file type with its icon (`build/linux`), the GNOME Files preview (a
   Sushi plugin, and its viewer for Sushi 50 and earlier), the Nemo preview
-  (a nemo-preview viewer) and the thumbnailer, all copied
+  (a nemo-preview viewer), the thumbnailer and search inside `.mdz` files (a
+  Nemo helper, and a LocalSearch module compiled with `cc`), all copied
   from the sibling `mdzip-linux-prev` repo (`MDZIP_LINUX_PREV_DIR`). Linux has no `fileAssociations`: electron-builder
   would write the file type itself, always with the generic document icon.
 

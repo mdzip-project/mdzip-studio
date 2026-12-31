@@ -2,8 +2,9 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-// The Quick Look preview and the thumbnails for Finder: two app extensions
-// built from mdzip-mac-prev (Swift), universal and signed with their own
+// The Quick Look preview and the thumbnails for Finder, two app extensions,
+// and the importer that lets Spotlight search inside .mdz files. Built from
+// mdzip-mac-prev (Swift), universal and signed, the extensions with their own
 // entitlements. scripts/add-quick-look.cjs puts them into the packaged app.
 // macOS only.
 if (process.platform !== 'darwin') {
@@ -35,7 +36,7 @@ if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status ?? 1);
 
 fs.rmSync(output, { recursive: true, force: true });
-for (const name of ['MDZipPreview.appex', 'MDZipThumbnails.appex']) {
+for (const name of ['MDZipPreview.appex', 'MDZipThumbnails.appex', 'MDZip.mdimporter']) {
   fs.cpSync(path.join(macPrev, 'build', name), path.join(output, name), { recursive: true });
 }
 console.log(`Quick Look extensions copied to ${output}`);
