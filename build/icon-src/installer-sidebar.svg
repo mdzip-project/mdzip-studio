@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="164" height="314" viewBox="0 0 164 314">
+<defs><linearGradient id="panel" x1="0" y1="0" x2="0.5" y2="1"><stop stop-color="#5f768f"/><stop offset="1" stop-color="#25344a"/></linearGradient></defs>
+<rect width="164" height="314" fill="url(#panel)"/>
+<svg x="17" y="30" width="98" height="93.7" viewBox="33 46 205 196"><defs><mask id="k" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256"><rect width="256" height="256" fill="#fff"/><path transform="translate(192 186) rotate(45) scale(0.56)" d="M-20 -76a12 12 0 0 1 12-12H8a12 12 0 0 1 12 12V44L0 84L-20 44Z" stroke="#000" stroke-width="40" stroke-linejoin="round"/></mask></defs><g mask="url(#k)"><g transform="translate(35 58) scale(0.88)"><path d="M15 -2.8H65.5A10 10 0 0 1 73 .6L96.2 27H193a10 10 0 0 1 10 10V135a10 10 0 0 1-10 10H15a10 10 0 0 1-10-10V7.2A10 10 0 0 1 15 -2.8Z" fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path transform="translate(0 22)" d="m30 98v-68h20l20 25 20-25h20v68h-20v-39l-20 25-20-25v39zm125 0-30-33h20v-35h20v35h20z" fill="#2b3d54"/></g></g><g transform="translate(192 186) rotate(45) scale(0.56)"><path d="M-20 -76a12 12 0 0 1 12-12H8a12 12 0 0 1 12 12V44L0 84L-20 44Z" fill="#ffb921"/><path d="M-20 -58H20" stroke="#2b3d54" stroke-width="8"/><path d="M-20 44L0 84L20 44Z" fill="#fff0cc"/><path d="M-8 68L0 84L8 68Z" fill="#2b3d54"/></g></svg>
+<g fill="#fff" font-family="Segoe UI">
+<text x="18" y="158" font-size="24" font-weight="700">MDZip</text>
+<text x="18" y="183" font-size="21" fill-opacity=".7">Studio</text>
+<rect x="18" y="252" width="41" height="1" fill-opacity=".4"/>
+<g font-size="11" fill-opacity=".8"><text x="18" y="274">Markdown with its</text><text x="18" y="289">images, in one file</text></g>
+</g>
+</svg>
