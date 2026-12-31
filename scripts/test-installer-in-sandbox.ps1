@@ -27,6 +27,9 @@
 # Along the way it asks Windows for a thumbnail of a new .mdz, as File Explorer
 # does, just before an upgrade and an uninstall: the dllhost.exe that draws it
 # keeps the DLL locked, and the installer has to end it.
+# The Windows Search filter's DLL is held open the same way (loaded in a
+# process of the test's own, as the search service doesn't run in Sandbox):
+# the installer must leave that process alone and still replace the DLL.
 # Both runs log when each process the installer starts begins and ends, so
 # slow steps show up.
 # Results land in result.txt in the work folder this script prints; close the
@@ -114,7 +117,24 @@ function CheckThumbnail {
   Check 'dllhost.exe has the DLL loaded' ($script:hosts.Count -gt 0)
 }
 function CheckHostsEnded { Check 'the installer ended that dllhost.exe' (-not (Get-Process -Id $script:hosts -ErrorAction SilentlyContinue)) }
+$searchHandler = '{A3D5E1C2-6B7F-4E08-8C19-5F20B4D7E63A}'
+$searchClsid = '{7C0F2E5B-4D36-4B0A-9E57-2A6D81C3F94E}'
+$searchKey = 'HKLM:\Software\Classes\.mdz\PersistentHandler'
+$searchDll = 'C:\Program Files\MDZip Studio\resources\preview-handler\mdz_win_search.dll'
+function SearchHandler { (Get-ItemProperty -LiteralPath $searchKey -ErrorAction SilentlyContinue).'(default)' }
+# Loads the filter as COM does and keeps it loaded.
+function HoldSearchDll {
+  $script:holder = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList "-NoProfile -Command `"`$f = [Activator]::CreateInstance([Type]::GetTypeFromCLSID([guid]'$searchClsid')); Start-Sleep 600`""
+  Start-Sleep -Seconds 4
+  $holding = Get-Process -Id $script:holder.Id -ErrorAction SilentlyContinue
+  Check 'the search filter loads on a bare Windows' ($holding -and $holding.Modules.ModuleName -contains 'mdz_win_search.dll')
+}
+function CheckSearchHolderLeft {
+  Check 'the installer left the process using the search DLL alone' ($null -ne (Get-Process -Id $script:holder.Id -ErrorAction SilentlyContinue))
+  Stop-Process -Id $script:holder.Id -Force -ErrorAction SilentlyContinue
+}
 function CheckInstall {
+  Check 'Windows Search filter registered' ((SearchHandler) -eq $searchHandler -and (Server $searchClsid) -eq $searchDll -and (Test-Path $searchDll))
   Check 'thumbnails registered' ((Server $thumbClsid) -eq $dll -and -not ($thumbKeys | Where-Object { (Get-ItemProperty -LiteralPath $_ -ErrorAction SilentlyContinue).'(default)' -ne $thumbClsid }))
   Check 'Studio installed for all users' (Test-Path $exe)
   Check 'no .NET installed' (-not (Test-Path "$dotnetDir\shared"))
@@ -194,12 +214,16 @@ CheckHandlerLoads
 # Reset: remove Studio.
 Say '== Reset: uninstall Studio'
 CheckThumbnail
+HoldSearchDll
 $un = Get-ChildItem 'C:\Program Files\MDZip Studio' -Filter 'Uninstall*.exe' | Select-Object -First 1
 if ($un) { Start-Process $un.FullName -ArgumentList '/S /allusers' -Wait; Start-Sleep -Seconds 10 }
 Check 'Studio removed' (-not (Test-Path $exe))
 Check 'SystemFileAssociations preview removed' (-not (Test-Path -LiteralPath 'HKLM:\Software\Classes\SystemFileAssociations\.mdz\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}'))
 Check '.mdz preview handler removed' (-not (Test-Path "HKLM:\Software\Classes\CLSID\$clsid"))
 Check 'preview DLL removed' (-not (Test-Path $dll))
+Check 'search filter removed' (-not (Test-Path $searchKey) -and -not (Test-Path "HKLM:\Software\Classes\CLSID\$searchClsid") -and -not (Test-Path "HKLM:\Software\Classes\CLSID\$searchHandler"))
+Check "Studio's folder removed, search DLL in use or not" (-not (Test-Path 'C:\Program Files\MDZip Studio'))
+CheckSearchHolderLeft
 CheckHostsEnded
 Check 'thumbnails removed' (-not ($thumbKeys | Where-Object { Test-Path -LiteralPath $_ }) -and -not (Test-Path "HKLM:\Software\Classes\CLSID\$thumbClsid"))
 Check 'no thumbnail any more' (-not (HasThumbnail))
@@ -229,9 +253,13 @@ CheckInstall
 Check "another program's .markdown preview left alone" ((MdPreview '.markdown') -eq $other)
 Say '== Run 2b: silent upgrade without /mdzipExplorerIntegration (/S /allusers --updated)'
 CheckThumbnail
+HoldSearchDll
+$oldSearchDll = (Get-Item $searchDll).CreationTimeUtc
 $p = Start-Process 'C:\pkg\setup.exe' -ArgumentList '/S /allusers --updated' -PassThru -Wait
 Say "exit code $($p.ExitCode)"
 CheckInstall
+Check 'the search DLL was replaced while in use' ((Get-Item $searchDll -ErrorAction SilentlyContinue).CreationTimeUtc -gt $oldSearchDll)
+CheckSearchHolderLeft
 CheckHostsEnded
 Check 'still a thumbnail after the upgrade' (HasThumbnail)
 
@@ -243,10 +271,13 @@ $previewKeys = @(".mdz\ShellEx\$iid", "MDZip.Studio.Document\ShellEx\$iid", "Sys
 foreach ($key in $previewKeys + $thumbKeys) { Remove-Item -LiteralPath $key -Force -ErrorAction SilentlyContinue }
 New-Item -Path 'HKLM:\Software\MDZip\Studio' -Force | Out-Null
 Set-ItemProperty -Path 'HKLM:\Software\MDZip\Studio' -Name ExplorerPreview -Value off
+Remove-Item -LiteralPath $searchKey -Force
+Set-ItemProperty -Path 'HKLM:\Software\MDZip\Studio' -Name WindowsSearch -Value off
 $p = Start-Process 'C:\pkg\setup.exe' -ArgumentList '/S /allusers /mdzipExplorerIntegration' -PassThru -Wait
 Say "exit code $($p.ExitCode)"
 Check 'Studio installed for all users' (Test-Path $exe)
 Check 'preview and thumbnails still off after the upgrade' (-not ($previewKeys + $thumbKeys | Where-Object { Test-Path -LiteralPath $_ }))
+Check 'Windows Search still off after the upgrade' (-not (Test-Path $searchKey) -and (Get-ItemProperty 'HKLM:\Software\MDZip\Studio' -ErrorAction SilentlyContinue).WindowsSearch -eq 'off')
 Check 'no thumbnail while off' (-not (HasThumbnail))
 Check 'off setting kept' ((Get-ItemProperty 'HKLM:\Software\MDZip\Studio' -ErrorAction SilentlyContinue).ExplorerPreview -eq 'off')
 Check 'preview handler still registered' (Test-Path "HKLM:\Software\Classes\CLSID\$clsid\InprocServer32")
@@ -255,11 +286,14 @@ Set-Item -LiteralPath "HKLM:\Software\Classes\CLSID\$clsid\InprocServer32" -Valu
 $un = Get-ChildItem 'C:\Program Files\MDZip Studio' -Filter 'Uninstall*.exe' | Select-Object -First 1
 if ($un) { Start-Process $un.FullName -ArgumentList '/S /allusers' -Wait; Start-Sleep -Seconds 10 }
 Check 'uninstall forgets the off setting' ($null -eq (Get-ItemProperty 'HKLM:\Software\MDZip\Studio' -ErrorAction SilentlyContinue).ExplorerPreview)
+Check 'uninstall forgets that search was off' ($null -eq (Get-ItemProperty 'HKLM:\Software\MDZip\Studio' -ErrorAction SilentlyContinue).WindowsSearch)
 Check 'uninstall removes a registration naming the .NET DLL' (-not (Test-Path "HKLM:\Software\Classes\CLSID\$clsid"))
 Check "uninstall leaves another program's .markdown preview" ((MdPreview '.markdown') -eq $other)
 
 # Run 4: Markdown previews left out; an upgrade without the switch keeps them out.
 Say '== Run 4: /mdzipNoMarkdownPreview, then an upgrade without it (silent)'
+New-Item -Path $searchKey -Force | Out-Null
+Set-Item -LiteralPath $searchKey -Value $other
 $p = Start-Process 'C:\pkg\setup.exe' -ArgumentList '/S /allusers /mdzipExplorerIntegration /mdzipNoMarkdownPreview' -PassThru -Wait
 Say "exit code $($p.ExitCode)"
 Check 'no Markdown preview' ($null -eq (MdPreview '.md') -and -not (Test-Path "HKLM:\Software\Classes\CLSID\$mdClsid"))
@@ -269,6 +303,7 @@ Check 'still no Markdown preview after the upgrade' ($null -eq (MdPreview '.md')
 Check 'Markdown off setting kept' ((Get-ItemProperty 'HKLM:\Software\MDZip\Studio' -ErrorAction SilentlyContinue).MarkdownPreview -eq 'off')
 $un = Get-ChildItem 'C:\Program Files\MDZip Studio' -Filter 'Uninstall*.exe' | Select-Object -First 1
 if ($un) { Start-Process $un.FullName -ArgumentList '/S /allusers' -Wait; Start-Sleep -Seconds 10 }
+Check "another program's search filter for .mdz left alone" ((SearchHandler) -eq $other)
 Check 'uninstall forgets the Markdown off setting' ($null -eq (Get-ItemProperty 'HKLM:\Software\MDZip\Studio' -ErrorAction SilentlyContinue).MarkdownPreview)
 Say 'done'
 '@ | Set-Content (Join-Path $work 'run.ps1') -Encoding utf8

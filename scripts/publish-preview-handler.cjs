@@ -4,7 +4,9 @@ const { spawnSync } = require('child_process');
 
 // The preview handler is a Windows shell (COM) component: one native DLL,
 // mdz_win_prev.dll, built from mdzip-win-prev's Rust crate. It needs no
-// runtime of its own (only Windows and the WebView2 runtime). It has no
+// runtime of its own (only Windows and the WebView2 runtime). Beside it goes
+// mdz_win_search.dll, which gives Windows Search the words in .mdz files; it's
+// separate because Windows Search keeps it loaded. They have no
 // meaning on other platforms and is only bundled into the Windows build (see
 // `win.extraResources` in package.json), so skip it elsewhere and
 // `npm run build` works on Linux/macOS.
@@ -18,7 +20,8 @@ const previewRoot = path.resolve(
   process.env.MDZIP_WIN_PREV_DIR || path.join(root, '..', 'mdzip-win-prev')
 );
 const buildScript = path.join(previewRoot, 'rust', 'build.ps1');
-const built = path.join(previewRoot, 'rust', 'target', 'release', 'mdz_win_prev.dll');
+const DLLS = ['mdz_win_prev.dll', 'mdz_win_search.dll'];
+const built = DLLS.map((name) => path.join(previewRoot, 'rust', 'target', 'release', name));
 const output = path.join(root, 'build', 'preview-handler');
 
 if (!fs.existsSync(buildScript)) {
@@ -37,12 +40,12 @@ const result = spawnSync(
 
 if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status ?? 1);
-if (!fs.existsSync(built)) {
-  throw new Error(`Preview handler build did not produce ${built}.`);
+for (const file of built) {
+  if (!fs.existsSync(file)) throw new Error(`Preview handler build did not produce ${file}.`);
 }
 
 fs.rmSync(output, { recursive: true, force: true });
 fs.mkdirSync(output, { recursive: true });
-fs.copyFileSync(built, path.join(output, 'mdz_win_prev.dll'));
+for (const file of built) fs.copyFileSync(file, path.join(output, path.basename(file)));
 
 console.log(`Preview handler copied to ${output}`);

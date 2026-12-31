@@ -94,7 +94,8 @@
         }
       ],
       "signExts": [
-        "mdz_win_prev.dll"
+        "mdz_win_prev.dll",
+        "mdz_win_search.dll"
       ],
       "artifactName": "MDZip-Studio-${version}-portable.${ext}"
     },

@@ -17,6 +17,8 @@ const {
   wingetOffByPolicy,
   MDZ_PREVIEW_CLSID,
   MDZ_THUMBNAIL_CLSID,
+  MDZ_SEARCH_CLSID,
+  MDZ_SEARCH_HANDLER,
   PREVIEW_HANDLER_IID,
   THUMBNAIL_PROVIDER_IID,
   compareVersions,
@@ -46,6 +48,9 @@ const {
   setSushi50Preview,
   previewMachineChanges,
   setPreviewForEveryone,
+  searchFilterStatus,
+  searchMachineChanges,
+  setSearchForEveryone,
   clearUserPreviewOverrides,
   regFileFor,
   setOutlookAllowed,
@@ -304,6 +309,8 @@ describe('previewHandlerStatus', () => {
       ['MDZIP_PREVIEW_IID', PREVIEW_HANDLER_IID],
       ['MDZIP_THUMB_CLSID', MDZ_THUMBNAIL_CLSID],
       ['MDZIP_THUMB_IID', THUMBNAIL_PROVIDER_IID],
+      ['MDZIP_SEARCH_CLSID', MDZ_SEARCH_CLSID],
+      ['MDZIP_SEARCH_HANDLER', MDZ_SEARCH_HANDLER],
     ]) {
       expect(installer).toContain(`!define ${name} "${id}"`.toLowerCase());
     }
@@ -417,6 +424,46 @@ describe('previewHandlerStatus', () => {
     expect(await base(fakeRegistry({ [handlerKey]: { '': '{OTHER}' } }))).toEqual({ state: 'other', handler: '{OTHER}' });
     const registered = fakeRegistry({ [handlerKey]: { '': MDZ_PREVIEW_CLSID }, [serverKey]: { '': 'C:\\gone.dll' } });
     expect(await base(registered)).toEqual({ state: 'broken', reason: 'files' });
+  });
+});
+
+describe('Windows Search', () => {
+  const typeKey = 'HKLM\\Software\\Classes\\.mdz\\PersistentHandler';
+  const serverKey = `HKLM\\Software\\Classes\\CLSID\\${MDZ_SEARCH_CLSID}\\InprocServer32`;
+  const setting = { key: 'HKLM\\Software\\MDZip\\Studio', name: 'WindowsSearch' };
+  const dll = 'C:\\Program Files\\MDZip Studio\\resources\\preview-handler\\mdz_win_search.dll';
+  const status = async (entries, overrides = {}) => (await searchFilterStatus({
+    reg: fakeRegistry(entries), isPortable: false, fileExists: (file) => file === dll, ...overrides,
+  })).state;
+
+  it('says whether it is set up, and by whom', async () => {
+    const ours = { [typeKey]: { '': MDZ_SEARCH_HANDLER.toLowerCase() }, [serverKey]: { '': dll } };
+    expect(await status(ours)).toBe('installed');
+    expect(await status(ours, { fileExists: () => false })).toBe('broken');
+    expect(await status(ours, { isPortable: true })).toBe('portable');
+    expect(await status({ [serverKey]: { '': dll } })).toBe('off');
+    expect(await status({})).toBe('not-installed');
+    expect(await status({ ...ours, [typeKey]: { '': '{6F3A5A7E-9B2C-4D1E-8F0A-2B3C4D5E6F7A}' } })).toBe('other');
+  });
+
+  it('turns off and on, remembering off, and never touches another program’s filter', async () => {
+    const on = fakeRegistry({ [typeKey]: { '': MDZ_SEARCH_HANDLER }, [serverKey]: { '': dll } });
+    expect(await searchMachineChanges(on, true)).toEqual([]);
+    expect(await searchMachineChanges(on, false)).toEqual([{ key: typeKey, value: null }, { ...setting, value: 'off' }]);
+    const off = fakeRegistry({ [serverKey]: { '': dll }, [setting.key]: { WindowsSearch: 'off' } });
+    expect(await searchMachineChanges(off, false)).toEqual([]);
+    expect(await searchMachineChanges(off, true)).toEqual([{ key: typeKey, value: MDZ_SEARCH_HANDLER }, { ...setting, value: null }]);
+    const other = fakeRegistry({ [typeKey]: { '': '{6F3A5A7E-9B2C-4D1E-8F0A-2B3C4D5E6F7A}' }, [serverKey]: { '': dll } });
+    expect(await searchMachineChanges(other, false)).toEqual([{ ...setting, value: 'off' }]);
+    expect(await searchMachineChanges(other, true)).toEqual([]);
+  });
+
+  it('asks for permission only when something changes', async () => {
+    const run = vi.fn(async () => ({ code: 1223 }));
+    const reg = fakeRegistry({ [typeKey]: { '': MDZ_SEARCH_HANDLER }, [serverKey]: { '': dll } });
+    expect(await setSearchForEveryone({ reg, run, tmpdir: os.tmpdir() }, true)).toEqual({ ok: true });
+    expect(run).not.toHaveBeenCalled();
+    expect(await setSearchForEveryone({ reg, run, tmpdir: os.tmpdir() }, false)).toEqual({ ok: false, error: expect.stringMatching(/administrator/) });
   });
 });
 

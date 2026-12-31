@@ -13,6 +13,7 @@ function windowsStatus(overrides: Partial<SystemIntegrationStatus> = {}): System
     portable: false,
     markdownDefault: { state: 'not-default' },
     previewHandler: { state: 'installed' },
+    search: { state: 'installed' },
     outlook: { state: 'blocked', version: '16.0', managed: false },
     helpers,
     ...overrides,
@@ -26,12 +27,13 @@ function fakeBridge(initial: SystemIntegrationStatus) {
   const getCards = vi.fn(async () => ({
     platform: status.platform,
     portable: status.portable,
-    windows: status.platform === 'win32' ? [...(status.portable ? ['studio'] : []), 'markdown', 'preview', 'outlook'] : [],
+    windows: status.platform === 'win32' ? [...(status.portable ? ['studio'] : []), 'markdown', 'preview', 'search', 'outlook'] : [],
     helpers: status.helpers.map(({ installed: _installed, version: _version, missingReaders: _missing, requirementMissing: _requirement, ...card }) => card),
   }));
   const check = vi.fn(async (id: string) => {
     if (id === 'markdown') return status.markdownDefault;
     if (id === 'preview') return status.previewHandler;
+    if (id === 'search') return status.search;
     if (id === 'outlook') return status.outlook;
     if (id === 'studio') return status.studio;
     const helper = status.helpers.find((candidate) => candidate.id === id)!;
@@ -89,6 +91,7 @@ describe('SystemIntegrationDialogComponent', () => {
     expect(dialog.windowsRows().map((row) => [row.id, row.status])).toEqual([
       ['markdown', 'Another app opens .md files'],
       ['preview', 'On'],
+      ['search', 'On'],
       ['outlook', 'Blocked'],
     ]);
   });
@@ -155,7 +158,7 @@ describe('SystemIntegrationDialogComponent', () => {
     const winget = 'winget install --id MDZip.Studio --exact --source winget --scope machine';
     const { dialog, action } = await open(portable({ installed: null, via: 'winget', command: winget }));
     const rows = dialog.windowsRows();
-    expect(rows.map((row) => row.id)).toEqual(['studio', 'markdown', 'preview', 'outlook']);
+    expect(rows.map((row) => row.id)).toEqual(['studio', 'markdown', 'preview', 'search', 'outlook']);
     expect(rows[0]).toMatchObject({ title: 'Install MDZip Studio', status: 'This is the portable version', command: winget });
     expect(rows[0].detail).toMatch(/install a new version when you choose to.*with winget/);
     expect(rows[0].action?.label).toBe('Install');
@@ -230,6 +233,21 @@ describe('SystemIntegrationDialogComponent', () => {
     preview().action!.run();
     await vi.waitFor(() => expect(preview().status).toBe('On'));
     expect(action).toHaveBeenCalledWith({ action: 'preview-on', id: undefined });
+  });
+
+  it('turns Windows Search off and on, and leaves another program’s filter alone', async () => {
+    const { dialog, setStatus, action } = await open(windowsStatus());
+    const search = () => dialog.windowsRows().find((row) => row.id === 'search')!;
+    expect(search().detail).toMatch(/keeps those words in its index on this computer/);
+    setStatus(windowsStatus({ search: { state: 'off' } }));
+    search().action!.run();
+    await vi.waitFor(() => expect(search().status).toBe('Off'));
+    expect(action).toHaveBeenCalledWith({ action: 'search-off', id: undefined });
+    setStatus(windowsStatus({ search: { state: 'other' } }));
+    search().action!.run();
+    await vi.waitFor(() => expect(search().status).toBe('Set up by another program'));
+    expect(action).toHaveBeenCalledWith({ action: 'search-on', id: undefined });
+    expect(search().action).toBeUndefined();
   });
 
   it('offers no Outlook button when the organization manages it', async () => {
@@ -516,10 +534,11 @@ describe('SystemIntegrationDialogComponent', () => {
     vi.stubGlobal('mdzipStudio', { getSystemIntegrationCards: bridge.getCards, checkSystemIntegration: slow });
     const dialog = new SystemIntegrationDialogComponent();
     void dialog.refresh();
-    await vi.waitFor(() => expect(slow).toHaveBeenCalledTimes(5));
+    await vi.waitFor(() => expect(slow).toHaveBeenCalledTimes(6));
     expect(dialog.windowsRows().map((row) => [row.title, row.tone])).toEqual([
       ['Open .md files with MDZip Studio', 'checking'],
       ['Previews in File Explorer', 'checking'],
+      ['Search inside .mdz files', 'checking'],
       ['.mdz attachments in Outlook', 'checking'],
     ]);
     expect(dialog.helperRows().map((row) => [row.helper.name, row.status])).toEqual([['Pandoc', 'Checking…'], ['Typst', 'Checking…']]);
@@ -529,13 +548,13 @@ describe('SystemIntegrationDialogComponent', () => {
     answers.get('outlook')!({ state: 'blocked', version: '16.0', managed: false });
     await vi.waitFor(() => expect(dialog.helperRows()[1].status).toBe('Not installed'));
     expect(dialog.helperRows()[0].tone).toBe('checking');
-    expect(dialog.windowsRows().map((row) => row.tone)).toEqual(['checking', 'checking', 'warn']);
+    expect(dialog.windowsRows().map((row) => row.tone)).toEqual(['checking', 'checking', 'checking', 'warn']);
     expect(dialog.loading()).toBe(true);
 
     for (const [id, resolve] of answers) {
       if (id === 'pandoc') resolve({ installed: true, version: '3.14' });
       else if (id === 'markdown') resolve({ state: 'default' });
-      else if (id === 'preview') resolve({ state: 'installed' });
+      else if (id === 'preview' || id === 'search') resolve({ state: 'installed' });
     }
     await vi.waitFor(() => expect(dialog.loading()).toBe(false));
     expect(dialog.helperRows()[0].status).toBe('Installed, version 3.14');
@@ -546,7 +565,7 @@ describe('SystemIntegrationDialogComponent', () => {
     const check = vi.fn((id: string) => (id === 'pandoc' ? new Promise(() => {}) : id === 'typst' ? Promise.reject(new Error('no')) : Promise.resolve({ state: 'installed' })));
     (window.mdzipStudio as { checkSystemIntegration: unknown }).checkSystemIntegration = check;
     void dialog.refresh();
-    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(5));
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(6));
     expect(dialog.helperRows()[0].status).toBe('Installed, version 3.14');
     await vi.waitFor(() => expect(dialog.helperRows()[1].status).toBe('Not installed'));
     expect(dialog.error()).toBeNull();

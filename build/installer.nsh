@@ -11,6 +11,11 @@
 ; dllhost.exe, so it needs no AppID.
 !define MDZIP_THUMB_CLSID "{BCF97231-E9B4-4860-8093-C871C0F4CB6D}"
 !define MDZIP_THUMB_IID "{e357fccd-a995-4576-b01f-234630154e96}"
+; The .mdz filter for Windows Search, a DLL of its own: its class, and the
+; persistent handler that ties it to the file type.
+!define MDZIP_SEARCH_CLSID "{7C0F2E5B-4D36-4B0A-9E57-2A6D81C3F94E}"
+!define MDZIP_SEARCH_HANDLER "{A3D5E1C2-6B7F-4E08-8C19-5F20B4D7E63A}"
+!define MDZIP_FILTER_IID "{89BCB740-6119-101A-BCB7-00DD010655AF}"
 !define MDZIP_PROGID "MDZip.Studio.Document"
 ; Separate ProgID for .md so plain Markdown does NOT inherit the .mdz preview handler.
 !define MDZIP_MD_PROGID "MDZip.Studio.Markdown"
@@ -107,7 +112,32 @@
   ${EndIf}
 !macroend
 
-; Ends the processes Windows runs the DLL in, which keep it locked: previews'
+; Takes the search DLL out of the way of the files to be removed. Windows
+; Search may have it loaded, so it can't be deleted, only renamed, and only on
+; its own drive. Its process isn't ended: Windows then stops reading .mdz files
+; for a while, and misses the ones that change meanwhile. A copy still in use
+; is left in the temp folder, or in Studio's folder when that's on another
+; drive, and goes the next time.
+!macro ReleaseSearchDll
+  Delete "$TEMP\mdz_win_search.*.old"
+  Delete "$INSTDIR\mdz_win_search.*.old"
+  StrCpy $0 "$INSTDIR\resources\preview-handler\mdz_win_search.dll"
+  Delete "$0"
+  ${If} ${FileExists} "$0"
+    System::Call 'kernel32::GetTickCount() i .r1'
+    StrCpy $2 $TEMP 2
+    StrCpy $3 $INSTDIR 2
+    ${If} $2 == $3
+      Rename "$0" "$TEMP\mdz_win_search.$1.old"
+    ${EndIf}
+    ${If} ${FileExists} "$0"
+      Rename "$0" "$INSTDIR\mdz_win_search.$1.old"
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+!macroend
+
+; Ends the processes Windows runs the preview DLL in, which keep it locked: previews'
 ; prevhost.exe, and the dllhost.exe that has it loaded for thumbnails (others
 ; belong to other programs). By Sysnative, as this installer is 32-bit, and a
 ; 32-bit taskkill can't see what a 64-bit process has loaded.
@@ -214,7 +244,7 @@ FunctionEnd
     ${NSD_OnClick} $ExplorerIntegrationCheckbox ExplorerIntegrationClicked
 
     ${NSD_CreateLabel} 14u 15u 94% 24u \
-      "Adds .mdz and Markdown file registration, and previews and thumbnails of .mdz files."
+      "Adds .mdz and Markdown file registration, previews and thumbnails of .mdz files, and Windows Search inside them."
     Pop $0
 
     ${NSD_CreateCheckbox} 14u 44u 94% 14u \
@@ -297,6 +327,25 @@ FunctionEnd
     WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_THUMB_CLSID}\InprocServer32" "" \
       "$INSTDIR\resources\preview-handler\mdz_win_prev.dll"
     WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_THUMB_CLSID}\InprocServer32" "ThreadingModel" "Apartment"
+
+    ; Windows Search inside .mdz files. The service isn't restarted, which can
+    ; hold up searching for a long time on a large index: Windows reads files
+    ; that are new or change from now on, and the others after its next restart.
+    WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_SEARCH_CLSID}" "" "MDZip Search Filter"
+    WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_SEARCH_CLSID}\InprocServer32" "" \
+      "$INSTDIR\resources\preview-handler\mdz_win_search.dll"
+    WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_SEARCH_CLSID}\InprocServer32" "ThreadingModel" "Both"
+    WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_SEARCH_HANDLER}" "" "MDZip Persistent Handler"
+    WriteRegStr HKLM "Software\Classes\CLSID\${MDZIP_SEARCH_HANDLER}\PersistentAddinsRegistered\${MDZIP_FILTER_IID}" "" \
+      "${MDZIP_SEARCH_CLSID}"
+    ; Unless it's off in Studio's Help > System Integration, which records that
+    ; here, or another program's filter is set up for .mdz.
+    ReadRegStr $1 HKLM "Software\MDZip\Studio" "WindowsSearch"
+    ReadRegStr $0 HKLM "Software\Classes\.mdz\PersistentHandler" ""
+    ${If} $1 != "off"
+    ${AndIf} $0 == ""
+      WriteRegStr HKLM "Software\Classes\.mdz\PersistentHandler" "" "${MDZIP_SEARCH_HANDLER}"
+    ${EndIf}
 
     ; Markdown previews: the same DLL, its own class and AppID (one preview
     ; host process per class). Remembered when turned off, so an upgrade,
@@ -428,6 +477,16 @@ FunctionEnd
     DeleteRegKey HKLM "Software\Classes\CLSID\${MDZIP_THUMB_CLSID}"
   ${EndIf}
 
+  ReadRegStr $0 HKLM "Software\Classes\.mdz\PersistentHandler" ""
+  ${If} $0 == "${MDZIP_SEARCH_HANDLER}"
+    DeleteRegKey HKLM "Software\Classes\.mdz\PersistentHandler"
+  ${EndIf}
+  ReadRegStr $0 HKLM "Software\Classes\CLSID\${MDZIP_SEARCH_CLSID}\InprocServer32" ""
+  ${If} $0 == "$INSTDIR\resources\preview-handler\mdz_win_search.dll"
+    DeleteRegKey HKLM "Software\Classes\CLSID\${MDZIP_SEARCH_CLSID}"
+    DeleteRegKey HKLM "Software\Classes\CLSID\${MDZIP_SEARCH_HANDLER}"
+  ${EndIf}
+
   !insertmacro ForEachMarkdownExtension RemoveMarkdownPreview
   ReadRegStr $0 HKLM "Software\Microsoft\Windows\CurrentVersion\PreviewHandlers" "${MDZIP_MD_CLSID}"
   ${If} $0 == "MDZip Markdown Preview Handler"
@@ -448,10 +507,12 @@ FunctionEnd
   ; the DLL is removed.
   !insertmacro RemoveExplorerIntegration
   !insertmacro EndPreviewHosts
-  ; A real uninstall forgets the preview's on/off setting; an upgrade keeps it.
+  !insertmacro ReleaseSearchDll
+  ; A real uninstall forgets what was turned off; an upgrade keeps it.
   ${IfNot} ${isUpdated}
     DeleteRegValue HKLM "Software\MDZip\Studio" "ExplorerPreview"
     DeleteRegValue HKLM "Software\MDZip\Studio" "MarkdownPreview"
+    DeleteRegValue HKLM "Software\MDZip\Studio" "WindowsSearch"
     DeleteRegKey /ifempty HKLM "Software\MDZip\Studio"
     DeleteRegKey /ifempty HKLM "Software\MDZip"
   ${EndIf}

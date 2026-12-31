@@ -5,6 +5,7 @@ export const HELP_SECTIONS: Readonly<Record<string, string>> = {
   studio: 'installing-mdzip-studio',
   markdown: 'opening-md-files',
   preview: 'explorer-previews',
+  search: 'explorer-previews',
   'linux-preview': 'linux-previews',
   outlook: 'outlook-attachments',
   helpers: 'helper-programs',

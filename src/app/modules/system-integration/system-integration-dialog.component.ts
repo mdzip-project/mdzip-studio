@@ -100,7 +100,7 @@ export function readerNames(kinds: readonly string[]): string {
 }
 
 // studio: the portable version only (installing Studio itself).
-export type WindowsCardId = 'studio' | 'markdown' | 'preview' | 'outlook';
+export type WindowsCardId = 'studio' | 'markdown' | 'preview' | 'search' | 'outlook';
 
 // The cards, at once; each one's state is checked on its own
 // (checkSystemIntegration), so a slow check doesn't hold up the others.
@@ -182,6 +182,9 @@ export interface SystemIntegrationStatus {
     | { state: 'other'; handler: string }
     | { state: 'broken'; reason: 'files' }
     | null;
+  // Whether Windows Search finds .mdz files by the words inside them. other:
+  // another program's search filter is set up for .mdz.
+  search?: { state: 'installed' | 'off' | 'not-installed' | 'portable' | 'other' | 'broken' } | null;
   outlook:
     | { state: 'not-found' }
     | { state: 'allowed' | 'blocked' | 'managed'; version: string; managed: boolean }
@@ -199,6 +202,8 @@ export type SystemIntegrationAction =
   | 'outlook-undo'
   | 'preview-off'
   | 'preview-on'
+  | 'search-off'
+  | 'search-on'
   | 'linux-preview-on'
   | 'linux-preview-off'
   | 'install-helper'
@@ -247,6 +252,7 @@ const WINDOWS_TITLES: Record<WindowsCardId, string> = {
   studio: 'Install MDZip Studio',
   markdown: 'Open .md files with MDZip Studio',
   preview: 'Previews in File Explorer',
+  search: 'Search inside .mdz files',
   outlook: '.mdz attachments in Outlook',
 };
 
@@ -642,6 +648,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       portable: cards.portable,
       markdownDefault: field<SystemIntegrationStatus['markdownDefault']>('markdown'),
       previewHandler: field<SystemIntegrationStatus['previewHandler']>('preview'),
+      search: field<SystemIntegrationStatus['search']>('search'),
       outlook: field<SystemIntegrationStatus['outlook']>('outlook'),
       studio: field<SystemIntegrationStatus['studio']>('studio'),
       helpers: cards.helpers.map((helper) => ({
@@ -746,6 +753,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       studio: (status) => this.studioRow(status),
       markdown: (status) => this.markdownRow(status),
       preview: (status) => this.previewRow(status),
+      search: (status) => this.searchRow(status),
       outlook: (status) => this.outlookRow(status),
     };
     return cards.windows
@@ -1209,6 +1217,51 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
         return {
           id: 'preview', title, tone: 'warn', status: 'Not working',
           detail: 'The preview’s files are missing. Reinstall MDZip Studio for all users.',
+          action: getInstaller,
+        };
+    }
+  }
+
+  private searchRow(s: SystemIntegrationStatus): Row | null {
+    const search = s.search;
+    if (!search) return null;
+    const title = WINDOWS_TITLES.search;
+    const getInstaller = { label: 'Get the Installer', secondary: true, run: () => void this.openPage('studio') };
+    const everyone = 'Turning it on or off applies to everyone who uses this computer, and Windows asks for an administrator’s permission.';
+    switch (search.state) {
+      case 'installed':
+        return {
+          id: 'search', title, tone: 'good', status: 'On',
+          detail: `Windows Search finds .mdz files by the words in their documents, in the folders Windows indexes. It keeps those words in its index on this computer, as it does for other documents. It may not look inside files you already had until Windows restarts. ${everyone}`,
+          action: { label: 'Turn Off…', secondary: true, run: () => void this.runAndRefresh('search-off') },
+        };
+      case 'off':
+        return {
+          id: 'search', title, tone: 'off', status: 'Off',
+          detail: `Windows Search finds .mdz files by name only. ${everyone}`,
+          action: { label: 'Turn On…', run: () => void this.runAndRefresh('search-on') },
+        };
+      case 'portable':
+        return {
+          id: 'search', title, tone: 'off', status: 'Not available in the portable version',
+          detail: 'It comes with the MDZip Studio installer, installed for all users.',
+          action: getInstaller,
+        };
+      case 'not-installed':
+        return {
+          id: 'search', title, tone: 'off', status: 'Off',
+          detail: 'It comes with an all-users install of MDZip Studio, with the installer’s Windows Explorer integration option.',
+          action: getInstaller,
+        };
+      case 'other':
+        return {
+          id: 'search', title, tone: 'off', status: 'Set up by another program',
+          detail: 'Another program tells Windows Search what’s in .mdz files, so Studio leaves it alone.',
+        };
+      case 'broken':
+        return {
+          id: 'search', title, tone: 'warn', status: 'Not working',
+          detail: 'The search filter’s file is missing. Reinstall MDZip Studio for all users.',
           action: getInstaller,
         };
     }
