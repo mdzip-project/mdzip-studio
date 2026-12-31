@@ -15,6 +15,9 @@ const DEFAULT_SETTINGS = Object.freeze({
   documentStyles: true,
   // The start screen's preview of a recent file (View > Preview Recent Files).
   recentPreviews: true,
+  // Help > About > Get beta versions. Null until chosen: then a beta gets betas
+  // and a full release doesn't.
+  betaUpdates: null,
   // File > Trust Files in This Folder: folders whose videos outside a .mdz
   // play without a click first (spec §9.6: none by default).
   trustedFolders: Object.freeze([]),
@@ -84,6 +87,7 @@ function loadSettings(file) {
         outlineWidth: isValidViewSetting('outlineWidth', parsed.outlineWidth) ? parsed.outlineWidth : DEFAULT_SETTINGS.outlineWidth,
         documentStyles: isValidViewSetting('documentStyles', parsed.documentStyles) ? parsed.documentStyles : DEFAULT_SETTINGS.documentStyles,
         recentPreviews: typeof parsed.recentPreviews === 'boolean' ? parsed.recentPreviews : DEFAULT_SETTINGS.recentPreviews,
+        betaUpdates: typeof parsed.betaUpdates === 'boolean' ? parsed.betaUpdates : DEFAULT_SETTINGS.betaUpdates,
         trustedFolders: Array.isArray(parsed.trustedFolders)
           ? parsed.trustedFolders.filter((folder) => typeof folder === 'string' && folder !== '')
           : [],

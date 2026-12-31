@@ -48,5 +48,15 @@
         }
       </div>
     }
+
+    @if (update.status !== 'unavailable') {
+      <div class="update-beta">
+        <label>
+          <input type="checkbox" [checked]="update.beta" (change)="setBeta($event)" />
+          Get beta versions
+        </label>
+        @if (betaHint(); as text) { <p>{{ text }}</p> }
+      </div>
+    }
   </div>
 }

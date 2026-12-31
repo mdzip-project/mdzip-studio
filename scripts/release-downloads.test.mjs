@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changelogSection, downloadsTable, withDownloads } from './release-downloads.mjs';
+import { changelogSection, downloadsTable, startingNotes, withDownloads } from './release-downloads.mjs';
 
 const assets = [
   'latest.yml', 'latest-mac.yml', 'latest-linux.yml',
@@ -43,5 +43,12 @@ describe('release downloads table', () => {
     const changelog = '# Changelog\n\n## [Unreleased]\n\n## [1.9.1] - 2026-12-02\n\n### Fixed\n- A thing.\n\n## [1.9.0] - 2026-11-30\n- Old.\n';
     expect(changelogSection(changelog, '1.9.1')).toBe('### Fixed\n- A thing.');
     expect(changelogSection(changelog, '3.0.0')).toBe('');
+  });
+
+  it('starts a beta\'s notes with what is unreleased so far', () => {
+    const changelog = '## [Unreleased]\n\n### Added\n- New.\n\n## [1.11.0] - 2026-12-28\n- Old.\n';
+    expect(startingNotes(changelog, '1.12.0-beta.1')).toBe('### Added\n- New.');
+    expect(startingNotes(changelog, '1.11.0')).toBe('- Old.');
+    expect(startingNotes(changelog, '1.12.0')).toBe('');
   });
 });

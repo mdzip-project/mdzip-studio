@@ -1,6 +1,12 @@
 const { createUpdateState, markdownNotes, releaseNotesOf, releaseUrl } = require('./update-state');
 
 describe('release notes', () => {
+  it("leave out betas' notes for a full release, and keep them for a beta", () => {
+    const releaseNotes = [{ version: '1.12.0', note: 'All' }, { version: '1.12.0-beta.1', note: 'Some' }];
+    expect(releaseNotesOf({ version: '1.12.0', releaseNotes }).map((n) => n.version)).toEqual(['1.12.0']);
+    expect(releaseNotesOf({ version: '1.12.0-beta.1', releaseNotes: releaseNotes.slice(1) })).toHaveLength(1);
+  });
+
   it('are one entry per version since this one', () => {
     expect(releaseNotesOf({ version: '1.12.0', releaseNotes: [{ version: '1.12.0', note: '<p>New</p>' }, { version: '1.11.1', note: null }, { version: '1.11.0', note: '<p>Old</p>' }] }))
       .toEqual([{ version: '1.12.0', format: 'html', text: '<p>New</p>' }, { version: '1.11.0', format: 'html', text: '<p>Old</p>' }]);
@@ -74,5 +80,13 @@ describe('update state', () => {
     const updates = createUpdateState({ supported: false });
     expect(updates.get().status).toBe('unavailable');
     expect(updates.canCheck()).toBe(false);
+  });
+
+  it('gives one update its own kind, and the next the usual one', () => {
+    const updates = createUpdateState({ supported: true, kind: 'homebrew' });
+    updates.available('1.12.0-beta.1', [], 'mac');
+    expect(updates.get().kind).toBe('mac');
+    updates.available('1.12.0', []);
+    expect(updates.get().kind).toBe('homebrew');
   });
 });
