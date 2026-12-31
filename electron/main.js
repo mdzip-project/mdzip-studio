@@ -469,7 +469,7 @@ const updates = createUpdateState({
     // Get beta versions changed during a check: look again with the new choice.
     if (recheckForUpdates && state.status !== 'checking') {
       recheckForUpdates = false;
-      setImmediate(checkForUpdatesInBackground);
+      setImmediate(lookForUpdatesAgain);
     }
   },
 });
@@ -538,6 +538,30 @@ function wireAutoUpdater() {
   });
 }
 
+// Help > About > Check for updates automatically. Turning it on checks now.
+function setUpdateChecks(on) {
+  if (typeof on !== 'boolean' || on === getSettings().updateChecks) return;
+  saveUpdateSetting({ updateChecks: on });
+  updates.setAutomatic(on);
+  checkForUpdatesAutomatically();
+}
+
+// After Get beta versions changes, what the last check found may not hold.
+// Without automatic checks, About offers Check now instead of asking GitHub.
+function lookForUpdatesAgain() {
+  if (updates.canCheckAutomatically()) checkForUpdatesInBackground();
+  else if (updates.canCheck()) updates.unchecked();
+}
+
+function saveUpdateSetting(change) {
+  studioSettings = { ...getSettings(), ...change };
+  try {
+    saveSettings(settingsFile(), studioSettings);
+  } catch (error) {
+    console.error('Could not save settings:', error);
+  }
+}
+
 // Help > About > Get beta versions. Someone who installed a beta gets the next
 // ones without having to find the setting.
 function betaUpdatesOn() {
@@ -546,15 +570,10 @@ function betaUpdatesOn() {
 
 function setBetaUpdates(on) {
   if (typeof on !== 'boolean' || on === betaUpdatesOn()) return;
-  studioSettings = { ...getSettings(), betaUpdates: on };
-  try {
-    saveSettings(settingsFile(), studioSettings);
-  } catch (error) {
-    console.error('Could not save settings:', error);
-  }
+  saveUpdateSetting({ betaUpdates: on });
   updates.setBeta(on);
   if (updates.get().status === 'checking') recheckForUpdates = true;
-  else checkForUpdatesInBackground();
+  else lookForUpdatesAgain();
 }
 
 async function fetchReleaseJson(url) {
@@ -787,8 +806,14 @@ function checkForUpdatesInBackground() {
   void runUpdateCheck();
 }
 
+// At startup and every few hours, unless that's turned off.
+function checkForUpdatesAutomatically() {
+  if (updates.canCheckAutomatically()) checkForUpdatesInBackground();
+}
+
 // Help > About's update panel (src/app/modules/about).
 ipcMain.handle('mdzip:get-update-state', () => updates.get());
+ipcMain.handle('mdzip:set-update-checks', (_event, on) => setUpdateChecks(on));
 ipcMain.handle('mdzip:set-beta-updates', (_event, on) => setBetaUpdates(on));
 ipcMain.handle('mdzip:update-action', (event, action) => {
   const { status, kind, version } = updates.get();
@@ -821,7 +846,10 @@ function applyColorScheme() {
   nativeTheme.themeSource = getSettings().colorScheme;
 }
 app.on('ready', applyColorScheme);
-app.on('ready', () => updates.setBeta(betaUpdatesOn()));
+app.on('ready', () => {
+  updates.setAutomatic(getSettings().updateChecks);
+  updates.setBeta(betaUpdatesOn());
+});
 
 function setColorScheme(colorScheme) {
   if (!isValidViewSetting('colorScheme', colorScheme) || getSettings().colorScheme === colorScheme) return;
@@ -1041,8 +1069,8 @@ function toggleRemoteImages() {
 
 app.on('ready', () => {
   if (!app.isPackaged) return;
-  setTimeout(checkForUpdatesInBackground, UPDATE_CHECK_STARTUP_DELAY_MS).unref?.();
-  setInterval(checkForUpdatesInBackground, UPDATE_CHECK_INTERVAL_MS).unref?.();
+  setTimeout(checkForUpdatesAutomatically, UPDATE_CHECK_STARTUP_DELAY_MS).unref?.();
+  setInterval(checkForUpdatesAutomatically, UPDATE_CHECK_INTERVAL_MS).unref?.();
 });
 
 async function isPathReadOnly(filePath) {

@@ -3,18 +3,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UpdatePanelComponent, type UpdateState } from './update-panel.component';
 
 const base: UpdateState = {
-  status: 'idle', kind: 'install', asksPassword: false, beta: false, version: null, url: null, notes: [], percent: 0, message: null,
+  status: 'idle', kind: 'install', asksPassword: false, automatic: true, beta: false, version: null, url: null, notes: [], percent: 0, message: null,
 };
 
 async function open(state: Partial<UpdateState>) {
   let change: (state: UpdateState) => void = () => undefined;
   const act = vi.fn().mockResolvedValue(undefined);
+  const setAutomatic = vi.fn().mockResolvedValue(undefined);
   const setBeta = vi.fn().mockResolvedValue(undefined);
   const stop = vi.fn();
   vi.stubGlobal('mdzipStudio', {
     updates: {
       get: async () => ({ ...base, ...state }),
       act,
+      setAutomatic,
       setBeta,
       onChange: (callback: typeof change) => { change = callback; return stop; },
     },
@@ -25,6 +27,7 @@ async function open(state: Partial<UpdateState>) {
   const element: HTMLElement = fixture.nativeElement;
   return {
     act,
+    setAutomatic,
     setBeta,
     stop,
     fixture,
@@ -104,6 +107,22 @@ describe('UpdatePanelComponent', () => {
     const panel = await open({ status: 'current' });
     panel.fixture.destroy();
     expect(panel.stop).toHaveBeenCalled();
+  });
+
+  it('leaves GitHub alone with automatic checks off, until asked', async () => {
+    const panel = await open({ status: 'idle', automatic: false });
+    expect(panel.act).not.toHaveBeenCalled();
+    expect(panel.text()).toContain("Studio hasn't checked for updates.");
+    panel.element.querySelector<HTMLButtonElement>('.update-link')!.click();
+    expect(panel.act).toHaveBeenCalledWith('check');
+    const box = panel.element.querySelector<HTMLInputElement>('.update-automatic input')!;
+    expect(box.checked).toBe(false);
+    box.click();
+    expect(panel.setAutomatic).toHaveBeenLastCalledWith(true);
+    panel.to({ status: 'current', automatic: true });
+    expect(panel.text()).not.toContain('only when you choose');
+    box.click();
+    expect(panel.setAutomatic).toHaveBeenLastCalledWith(false);
   });
 
   it('turns beta versions on and off, and says what that means', async () => {

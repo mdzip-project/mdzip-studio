@@ -76,6 +76,26 @@ describe('update state', () => {
     expect(updates.get().status).toBe('downloaded');
   });
 
+  it('checks by itself only while that is on, and still when asked', () => {
+    const updates = createUpdateState({ supported: true });
+    expect(updates.canCheckAutomatically()).toBe(true);
+    updates.setAutomatic(false);
+    expect([updates.canCheckAutomatically(), updates.canCheck()]).toEqual([false, true]);
+    updates.setAutomatic(true);
+    updates.checking();
+    expect(updates.canCheckAutomatically()).toBe(false);
+  });
+
+  it('can forget what a check found, keeping the choices', () => {
+    const updates = createUpdateState({ supported: true });
+    updates.setAutomatic(false);
+    updates.setBeta(true);
+    updates.checking();
+    updates.available('1.12.0-beta.2', [{ version: '1.12.0-beta.2', format: 'html', text: 'New' }]);
+    updates.unchecked();
+    expect(updates.get()).toMatchObject({ status: 'idle', version: null, url: null, notes: [], automatic: false, beta: true });
+  });
+
   it('is unavailable outside an installed build', () => {
     const updates = createUpdateState({ supported: false });
     expect(updates.get().status).toBe('unavailable');

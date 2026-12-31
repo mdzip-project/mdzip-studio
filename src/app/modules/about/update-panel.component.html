@@ -3,6 +3,12 @@
     <div class="update-status" role="status">
       @switch (update.status) {
         @case ('unavailable') { <span>Updates are available in an installed copy of Studio.</span> }
+        @case ('idle') {
+          @if (!update.automatic) {
+            <span>Studio hasn't checked for updates.</span>
+            <button type="button" class="update-link" (click)="act('check')">Check now</button>
+          }
+        }
         @case ('checking') { <span>Checking for updates…</span> }
         @case ('current') {
           <span>You're up to date.</span>
@@ -50,8 +56,13 @@
     }
 
     @if (update.status !== 'unavailable') {
-      <div class="update-beta">
-        <label>
+      <div class="update-choices">
+        <label class="update-automatic">
+          <input type="checkbox" [checked]="update.automatic" (change)="setAutomatic($event)" />
+          Check for updates automatically
+        </label>
+        @if (!update.automatic) { <p>Studio asks GitHub about new versions only when you choose Check now or Help → Check for Updates.</p> }
+        <label class="update-beta">
           <input type="checkbox" [checked]="update.beta" (change)="setBeta($event)" />
           Get beta versions
         </label>

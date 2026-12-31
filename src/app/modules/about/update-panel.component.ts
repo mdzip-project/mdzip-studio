@@ -16,6 +16,7 @@ export interface UpdateState {
   status: 'unavailable' | 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'downloaded' | 'error';
   kind: 'install' | 'mac' | 'homebrew' | 'portable';
   asksPassword: boolean;
+  automatic: boolean;
   beta: boolean;
   version: string | null;
   url: string | null;
@@ -29,6 +30,7 @@ export type UpdateAction = 'check' | 'download' | 'install';
 export interface UpdatesBridge {
   get: () => Promise<UpdateState>;
   act: (action: UpdateAction) => Promise<void>;
+  setAutomatic: (on: boolean) => Promise<void>;
   setBeta: (on: boolean) => Promise<void>;
   onChange: (callback: (state: UpdateState) => void) => () => void;
 }
@@ -105,12 +107,17 @@ export class UpdatePanelComponent implements OnDestroy {
     this.stopListening?.();
   }
 
-  // Shows the last check's result; checks only if there hasn't been one yet.
+  // Shows the last check's result; checks only if there hasn't been one yet and
+  // automatic checks are on.
   private async start(): Promise<void> {
     const state = await this.bridge?.get().catch(() => null);
     if (!state) return;
     this.state.set(state);
-    if (state.status === 'idle') this.act('check');
+    if (state.status === 'idle' && state.automatic) this.act('check');
+  }
+
+  setAutomatic(event: Event): void {
+    void this.bridge?.setAutomatic((event.target as HTMLInputElement).checked).catch(() => undefined);
   }
 
   setBeta(event: Event): void {
