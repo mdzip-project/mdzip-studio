@@ -24,38 +24,39 @@ export interface Tip extends Highlight {
 // Shown once after updating to this minor version. For each release with
 // something new to see: change `version` and pick three or four.
 export const WHATS_NEW: { version: string; highlights: readonly Highlight[] } = {
-  version: '1.11',
+  version: '1.12',
   highlights: [
     {
       platform: 'win32',
-      title: 'Previews in File Explorer',
-      text: 'Markdown files as well as .mdz, with their pictures. Installing them takes seconds now.',
+      title: 'Thumbnails in File Explorer',
+      text: 'Each .mdz shows its title and author, or its cover image.',
       help: { page: 'system-integration.md', anchor: 'explorer-previews' },
     },
     {
       platform: 'darwin',
-      title: 'Previews in Finder',
-      text: 'Select a .mdz or Markdown file and press Space.',
+      title: 'Thumbnails in Finder',
+      text: 'Each .mdz shows its title and author, or its cover image.',
     },
     {
       platform: 'linux',
-      title: 'Previews in your file manager',
-      text: 'Select a .mdz or Markdown file and press Space, in GNOME Files or Nemo.',
+      title: 'Previews say what they leave out',
+      text: 'A bar says when images from the web aren’t shown, with a link to open the file here.',
       help: { page: 'system-integration.md', anchor: 'linux-previews' },
     },
     {
-      title: 'A look before you open',
-      text: 'Point at a recent file to see its first page here.',
+      title: 'Pin your recent files',
+      text: 'Point at one and choose its pin to keep it at the top.',
+      help: { page: 'getting-started.md', anchor: 'the-start-screen' },
     },
     {
-      title: 'Mermaid diagram files',
-      text: 'Open a .mmd file to see the diagram beside its source, drawn again as you type.',
-      help: { page: 'getting-started.md', anchor: 'opening-documents' },
-    },
-    {
-      title: 'Light or dark, everywhere',
-      text: 'View → Appearance changes all of Studio, or follows your computer.',
+      title: 'Documents open ready to read',
+      text: 'They start in View. Switch to Split or Edit at the top when you want to write.',
       help: { page: 'getting-started.md', anchor: 'edit-split-and-view' },
+    },
+    {
+      title: 'Try new features early',
+      text: 'Turn on Get beta versions in Help → About.',
+      help: { page: 'getting-started.md', anchor: 'getting-help' },
     },
   ],
 };
