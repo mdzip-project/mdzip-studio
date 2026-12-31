@@ -1232,7 +1232,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       case 'installed':
         return {
           id: 'search', title, tone: 'good', status: 'On',
-          detail: `Windows Search finds .mdz files by the words in their documents, in the folders Windows indexes. It keeps those words in its index on this computer, as it does for other documents. Files you already had can take until Windows restarts. ${everyone}`,
+          detail: `Windows Search finds .mdz files by the words in their documents, in the folders Windows indexes. It keeps those words in its index on this computer, as it does for other documents. It may not look inside files you already had until Windows restarts. ${everyone}`,
           action: { label: 'Turn Off…', secondary: true, run: () => void this.runAndRefresh('search-off') },
         };
       case 'off':
