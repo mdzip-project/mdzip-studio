@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Turning off **View → Load Remote Images** takes effect at once, in every open window. Images a window had already shown used to stay until Studio was restarted.
 - Pointing at a recent file on the start screen never loads a background image from the web that the file asks for.
+- Since 1.12.0-beta.1: thumbnails in File Explorer no longer have small black corners. Files you looked at with that beta can keep theirs until they change.
 
 ## [1.11.0] - 2026-12-28
 
