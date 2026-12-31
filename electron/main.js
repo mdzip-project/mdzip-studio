@@ -46,6 +46,8 @@ const {
   usesPip,
   setOutlookAllowed,
   setPreviewForEveryone,
+  searchFilterStatus,
+  setSearchForEveryone,
   STUDIO_PACKAGES,
   studioInstallPaths,
   studioInstallStatus,
@@ -2120,7 +2122,7 @@ function systemIntegrationCards() {
     platform,
     portable: isPortable,
     // The portable version starts with installing Studio itself.
-    windows: platform === 'win32' ? [...(isPortable ? ['studio'] : []), 'markdown', 'preview', 'outlook'] : [],
+    windows: platform === 'win32' ? [...(isPortable ? ['studio'] : []), 'markdown', 'preview', 'search', 'outlook'] : [],
     // Linux: whether the file manager previews .mdz files (GNOME Files, Nemo).
     linux: platform === 'linux' ? ['linux-preview'] : [],
     helpers: HELPER_PROGRAMS.map((helper) => ({
@@ -2236,7 +2238,7 @@ function studioInstallPlaces() {
   };
 }
 
-// One card's state: 'studio' (portable only), 'markdown', 'preview' or 'outlook' (Windows), or a helper
+// One card's state: 'studio' (portable only), 'markdown', 'preview', 'search' or 'outlook' (Windows), or a helper
 // program's id ({ installed, version }).
 async function systemIntegrationCheck(id) {
   const reg = createRegistry((file, args) => runProcess(file, args));
@@ -2260,6 +2262,13 @@ async function systemIntegrationCheck(id) {
     }
     if (id === 'preview') {
       return previewHandlerStatus({
+        reg,
+        isPortable,
+        fileExists: (file) => existsSync(file),
+      });
+    }
+    if (id === 'search') {
+      return searchFilterStatus({
         reg,
         isPortable,
         fileExists: (file) => existsSync(file),
@@ -2568,6 +2577,14 @@ ipcMain.handle('mdzip:system-integration-action', async (event, payload) => {
           run: (file, args) => runProcess(file, args, { timeout: 5 * 60 * 1000 }),
           tmpdir: os.tmpdir(),
         }, action === 'preview-on');
+      case 'search-off':
+      case 'search-on':
+        if (process.platform !== 'win32') return { ok: false, error: 'Windows only.' };
+        return await setSearchForEveryone({
+          reg: createRegistry((file, args) => runProcess(file, args)),
+          run: (file, args) => runProcess(file, args, { timeout: 5 * 60 * 1000 }),
+          tmpdir: os.tmpdir(),
+        }, action === 'search-on');
       case 'linux-preview-on':
       case 'linux-preview-off':
         // Sushi 50 and earlier, for this user.

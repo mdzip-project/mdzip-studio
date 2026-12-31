@@ -15,6 +15,10 @@ const PREVIEW_HANDLER_IID = '{8895b1c6-b41f-4c1c-a562-0d564250836f}';
 // The .mdz thumbnails that come with the preview, and IThumbnailProvider's key.
 const MDZ_THUMBNAIL_CLSID = '{BCF97231-E9B4-4860-8093-C871C0F4CB6D}';
 const THUMBNAIL_PROVIDER_IID = '{e357fccd-a995-4576-b01f-234630154e96}';
+// The .mdz filter for Windows Search, and the persistent handler that ties it
+// to the file type.
+const MDZ_SEARCH_CLSID = '{7C0F2E5B-4D36-4B0A-9E57-2A6D81C3F94E}';
+const MDZ_SEARCH_HANDLER = '{A3D5E1C2-6B7F-4E08-8C19-5F20B4D7E63A}';
 // Classic Outlook versions (16.0 covers 2016, 2019, 2021, 2024 and Microsoft 365).
 const OUTLOOK_VERSIONS = Object.freeze(['16.0', '15.0']);
 
@@ -263,9 +267,12 @@ function regFileFor(changes) {
 // Resolves to { ok: true } or { ok: false, error }.
 async function setPreviewForEveryone({ reg, run, tmpdir }, on) {
   await clearUserPreviewOverrides(reg);
-  const changes = await previewMachineChanges(reg, on);
+  return changeForEveryone({ run, tmpdir }, await previewMachineChanges(reg, on));
+}
+
+async function changeForEveryone({ run, tmpdir }, changes) {
   if (!changes.length) return { ok: true };
-  const file = path.join(tmpdir, `mdzip-preview-${Date.now()}.reg`);
+  const file = path.join(tmpdir, `mdzip-integration-${Date.now()}.reg`);
   fs.writeFileSync(file, regFileFor(changes));
   const script = [
     `$file = '${file.replace(/'/g, "''")}'`,
@@ -322,6 +329,40 @@ async function otherPreviewHandler(reg) {
     }
   }
   return null;
+}
+
+// ---- Windows Search --------------------------------------------------------
+
+// Whether Windows Search finds .mdz files by the words inside them. Like the
+// preview, only an all-users install with Explorer integration sets it up.
+const SEARCH_TYPE_KEY = 'HKLM\\Software\\Classes\\.mdz\\PersistentHandler';
+const SEARCH_SERVER_KEY = `HKLM\\Software\\Classes\\CLSID\\${MDZ_SEARCH_CLSID}\\InprocServer32`;
+// Remembers "off" for the installer, as PREVIEW_SETTING does.
+const SEARCH_SETTING = { key: 'HKLM\\Software\\MDZip\\Studio', name: 'WindowsSearch' };
+
+async function searchFilterStatus({ reg, isPortable, fileExists }) {
+  if (isPortable) return { state: 'portable' };
+  const handler = await reg.read(SEARCH_TYPE_KEY, null);
+  const dll = await reg.read(SEARCH_SERVER_KEY, null);
+  if (handler && handler.trim() && !isHandler(handler, MDZ_SEARCH_HANDLER)) return { state: 'other' };
+  if (!isHandler(handler, MDZ_SEARCH_HANDLER)) return { state: dll ? 'off' : 'not-installed' };
+  return dll && fileExists(dll.trim()) ? { state: 'installed' } : { state: 'broken' };
+}
+
+// Turning it off or on, as an administrator (see previewMachineChanges).
+async function searchMachineChanges(reg, on) {
+  const changes = [];
+  const current = await reg.read(SEARCH_TYPE_KEY, null);
+  if (!on && isHandler(current, MDZ_SEARCH_HANDLER)) changes.push({ key: SEARCH_TYPE_KEY, value: null });
+  if (on && (!current || !current.trim())) changes.push({ key: SEARCH_TYPE_KEY, value: MDZ_SEARCH_HANDLER });
+  const setting = await reg.read(SEARCH_SETTING.key, SEARCH_SETTING.name);
+  if (!on && setting !== 'off') changes.push({ ...SEARCH_SETTING, value: 'off' });
+  if (on && setting !== null) changes.push({ ...SEARCH_SETTING, value: null });
+  return changes;
+}
+
+async function setSearchForEveryone({ reg, run, tmpdir }, on) {
+  return changeForEveryone({ run, tmpdir }, await searchMachineChanges(reg, on));
 }
 
 // ---- Helper programs ------------------------------------------------------
@@ -1155,6 +1196,8 @@ module.exports = {
   wingetOffByPolicy,
   MDZ_PREVIEW_CLSID,
   MDZ_THUMBNAIL_CLSID,
+  MDZ_SEARCH_CLSID,
+  MDZ_SEARCH_HANDLER,
   PREVIEW_HANDLER_IID,
   THUMBNAIL_PROVIDER_IID,
   compareVersions,
@@ -1177,6 +1220,9 @@ module.exports = {
   previewHandlerStatus,
   previewMachineChanges,
   setPreviewForEveryone,
+  searchFilterStatus,
+  searchMachineChanges,
+  setSearchForEveryone,
   clearUserPreviewOverrides,
   regFileFor,
   setOutlookAllowed,

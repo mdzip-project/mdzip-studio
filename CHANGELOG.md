@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - File Explorer shows a thumbnail for each `.mdz` file: a page with the document's title and author (or page count), or its cover image when it has one. It comes with Windows Explorer integration, and **Help → System Integration** turns it on and off together with the preview.
+- Windows Search finds `.mdz` files by the words in their documents, not just by name, in the folders Windows indexes. It comes with Windows Explorer integration, and **Help → System Integration** turns it on and off. Windows keeps those words in its index on your computer, as it does for other documents. Files you already had can take until Windows restarts.
 - On Mac, Finder shows a thumbnail for each `.mdz` file: a page with the document's title and author (or page count), or its cover image when it has one. Open Studio once after updating, so macOS finds it.
 - On the start screen, point at a recent file for a button that shows it in your file manager.
 - **Help → About** has **Get beta versions**, off by default: Studio then offers test versions before a release, and the full release when it's out. A beta you installed yourself starts with it on.
