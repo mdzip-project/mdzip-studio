@@ -41,6 +41,7 @@
   "build": {
     "appId": "org.mdzip.studio",
     "productName": "MDZip Studio",
+    "detectUpdateChannel": false,
     "artifactName": "MDZip-Studio-Setup-${version}.${ext}",
     "publish": [
       {

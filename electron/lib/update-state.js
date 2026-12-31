@@ -6,6 +6,9 @@
 // 'checking', 'current', 'available', 'downloading', 'downloaded', 'error'.
 // kind: how this copy updates: 'install' (Studio does it), 'mac' (a .dmg to
 // open), 'homebrew' (a command to run) or 'portable' (the download page).
+// beta: whether Get beta versions is on.
+
+const { isPrerelease } = require('./updater');
 
 const RELEASES_URL = 'https://github.com/mdzip-project/mdzip-studio/releases';
 
@@ -20,13 +23,15 @@ function withoutDownloads(text) {
 }
 
 // The release notes electron-updater found: one string, or with fullChangelog
-// one entry per version since this one, newest first. GitHub's are HTML.
+// one entry per version since this one, newest first. GitHub's are HTML. A full
+// release's notes cover its betas, and the feed can list betas nobody was offered.
 function releaseNotesOf(info) {
   const entries = Array.isArray(info?.releaseNotes)
     ? info.releaseNotes
     : [{ version: info?.version, note: info?.releaseNotes }];
   return entries
     .filter((entry) => typeof entry?.note === 'string' && entry.version)
+    .filter((entry) => isPrerelease(info.version) || !isPrerelease(entry.version))
     .map((entry) => ({ version: String(entry.version), format: 'html', text: withoutDownloads(entry.note) }))
     .filter((entry) => entry.text);
 }
@@ -42,6 +47,7 @@ function createUpdateState({ supported, kind = 'install', asksPassword = false, 
     status: supported ? 'idle' : 'unavailable',
     kind,
     asksPassword,
+    beta: false,
     version: null,
     url: null,
     notes: [],
@@ -61,7 +67,10 @@ function createUpdateState({ supported, kind = 'install', asksPassword = false, 
     canDownload: () => state.status === 'available',
     checking: () => set({ status: 'checking', message: null }),
     current: () => set({ status: 'current', version: null, url: null, notes: [], message: null }),
-    available: (version, notes) => set({ status: 'available', version, url: releaseUrl(version), notes, message: null }),
+    setBeta: (beta) => set({ beta }),
+    // `updateKind` when this one update works differently (a beta over a
+    // Homebrew install, which Homebrew doesn't have).
+    available: (version, notes, updateKind = kind) => set({ status: 'available', kind: updateKind, version, url: releaseUrl(version), notes, message: null }),
     downloading: () => set({ status: 'downloading', percent: 0, message: null }),
     progress: (percent) => {
       if (state.status !== 'downloading' || !Number.isFinite(percent)) return;

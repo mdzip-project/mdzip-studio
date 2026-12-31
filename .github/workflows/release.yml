@@ -75,6 +75,15 @@ jobs:
           npm run build:angular
           npm run build:electron -- --win --publish always
 
+      # Published as a pre-release, a beta is offered only to people with Get
+      # beta versions on. The later jobs add their files to the same draft.
+      - name: Mark a beta's draft as a pre-release
+        if: contains(github.ref_name, '-')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease
+
   linux:
     runs-on: ubuntu-latest
     needs: windows

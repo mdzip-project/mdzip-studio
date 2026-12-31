@@ -1,6 +1,8 @@
 const {
   MAC_RELEASE_API_URL,
   isNewerVersion,
+  isPrerelease,
+  betaToOffer,
   macUpdateFromRelease,
   macDownloadPath,
   macUpdateErrorDialog,
@@ -196,5 +198,41 @@ describe('macUpdateErrorDialog', () => {
     expect(options.cancelId).toBe(1);
     expect(options.detail).toContain('offline');
     expect(macUpdateErrorDialog(null, false).buttons).toEqual(['Close']);
+  });
+
+  it('compares beta numbers as numbers', () => {
+    expect(isNewerVersion('1.12.0-beta.10', '1.12.0-beta.9')).toBe(true);
+    expect(isNewerVersion('1.12.0-beta.9', '1.12.0-beta.10')).toBe(false);
+    expect(isNewerVersion('1.12.0-beta.1', '1.12.0-beta')).toBe(true);
+    expect(isNewerVersion('1.12.0-rc.1', '1.12.0-beta.4')).toBe(true);
+    expect(isNewerVersion('1.12.0-beta.1', '1.12.0-beta.1')).toBe(false);
+  });
+
+  describe('beta versions', () => {
+    const release = (tag_name, extra) => ({ tag_name, body: `Notes ${tag_name}`, ...extra });
+
+    it('offers the newest beta, with the notes of every version since', () => {
+      // GitHub lists by date, so a fix to an older version can come first.
+      const list = [release('v1.11.1'), release('v1.12.0-beta.10'), release('v1.12.0-beta.9'), release('v1.11.0')];
+      const beta = betaToOffer(list, '1.11.0');
+      expect(beta.version).toBe('1.12.0-beta.10');
+      expect(beta.feedUrl).toBe('https://github.com/mdzip-project/mdzip-studio/releases/download/v1.12.0-beta.10/');
+      expect(beta.releases.map((r) => r.version)).toEqual(['1.12.0-beta.10', '1.12.0-beta.9', '1.11.1']);
+    });
+
+    it('leaves a full release to the usual check', () => {
+      expect(betaToOffer([release('v1.12.0'), release('v1.12.0-beta.2')], '1.12.0-beta.2')).toBeNull();
+    });
+
+    it('has nothing to offer when up to date, or for drafts and odd tags', () => {
+      expect(betaToOffer([release('v1.12.0-beta.1')], '1.12.0-beta.1')).toBeNull();
+      expect(betaToOffer([release('v1.12.0-beta.1')], '1.12.0')).toBeNull();
+      expect(betaToOffer([release('v1.13.0-beta.1', { draft: true }), release('nightly'), null], '1.12.0')).toBeNull();
+      expect(betaToOffer({ message: 'rate limited' }, '1.12.0')).toBeNull();
+    });
+
+    it('tells a beta from a full release', () => {
+      expect(['1.12.0-beta.1', 'v1.12.0', 'x', null].map(isPrerelease)).toEqual([true, false, false, false]);
+    });
   });
 });

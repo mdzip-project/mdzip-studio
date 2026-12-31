@@ -3,17 +3,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UpdatePanelComponent, type UpdateState } from './update-panel.component';
 
 const base: UpdateState = {
-  status: 'idle', kind: 'install', asksPassword: false, version: null, url: null, notes: [], percent: 0, message: null,
+  status: 'idle', kind: 'install', asksPassword: false, beta: false, version: null, url: null, notes: [], percent: 0, message: null,
 };
 
 async function open(state: Partial<UpdateState>) {
   let change: (state: UpdateState) => void = () => undefined;
   const act = vi.fn().mockResolvedValue(undefined);
+  const setBeta = vi.fn().mockResolvedValue(undefined);
   const stop = vi.fn();
   vi.stubGlobal('mdzipStudio', {
     updates: {
       get: async () => ({ ...base, ...state }),
       act,
+      setBeta,
       onChange: (callback: typeof change) => { change = callback; return stop; },
     },
   });
@@ -23,6 +25,7 @@ async function open(state: Partial<UpdateState>) {
   const element: HTMLElement = fixture.nativeElement;
   return {
     act,
+    setBeta,
     stop,
     fixture,
     text: () => element.textContent!.replace(/\s+/g, ' ').trim(),
@@ -101,5 +104,30 @@ describe('UpdatePanelComponent', () => {
     const panel = await open({ status: 'current' });
     panel.fixture.destroy();
     expect(panel.stop).toHaveBeenCalled();
+  });
+
+  it('turns beta versions on and off, and says what that means', async () => {
+    const panel = await open({ status: 'current' });
+    const box = () => panel.element.querySelector<HTMLInputElement>('.update-beta input')!;
+    expect(box().checked).toBe(false);
+    expect(panel.text()).not.toContain('A beta may have bugs');
+    box().click();
+    expect(panel.setBeta).toHaveBeenLastCalledWith(true);
+    panel.to({ status: 'current', beta: true });
+    expect(box().checked).toBe(true);
+    expect(panel.text()).toContain('A beta may have bugs');
+    box().click();
+    expect(panel.setBeta).toHaveBeenLastCalledWith(false);
+  });
+
+  it('says a beta stays after turning them off, and has no choice where there are no updates', async () => {
+    const panel = await open({ status: 'current' });
+    panel.fixture.destroy();
+    const fixture = TestBed.createComponent(UpdatePanelComponent);
+    (fixture.componentInstance as unknown as { version: string }).version = '1.12.0-beta.1';
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('You keep this beta until a newer full release is out.');
+    expect((await open({ status: 'unavailable' })).element.querySelector('.update-beta')).toBeNull();
   });
 });

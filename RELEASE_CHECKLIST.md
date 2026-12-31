@@ -4,7 +4,8 @@ Releases are built by CI. You bump the version and push a tag; the
 `.github/workflows/release.yml` matrix builds **Windows + Linux + macOS** and uploads
 every artifact to a **draft** GitHub release named after the tag. You review the
 draft and publish it — `electron-updater` only sees published releases, so
-nothing reaches users until you click Publish.
+nothing reaches users until you click Publish. To try a version with people who
+asked for test versions first, see [Beta versions](#beta-versions).
 
 Steps tagged **(Windows)** / **(Linux)** / **(macOS)** are platform-specific; everything else
 applies to the release as a whole.
@@ -186,6 +187,24 @@ smoke test.
   before it's tagged. See "Which releases need a WinGet update" in
   [winget-todo.md](winget-todo.md).
 
+### Beta versions
+
+A beta is a version like `1.12.0-beta.1`, published as a GitHub **pre-release**.
+Studio offers it only to people with **Help → About → Get beta versions** on
+(from 1.12.0; a beta someone installed by hand starts with it on). The release
+page is public, so anyone can find it there.
+
+- Leave `CHANGELOG.md`'s `[Unreleased]` as it is: the draft's notes start with it.
+- Tag it: `npm version 1.12.0-beta.1` (the next one: `npm version prerelease`),
+  then `git push --follow-tags`. The build is the same as a release's, and it
+  marks the draft as a pre-release.
+- Before publishing, check that **Set as a pre-release** is ticked. Published
+  without it, the beta goes to everyone as the latest version.
+- Chocolatey, Homebrew and WinGet skip betas.
+- To test updating, install the beta before and use **Help → About**.
+- Then release as usual: `npm version minor` turns `1.12.0-beta.2` into
+  `1.12.0`, and everyone on a beta is offered it.
+
 ## 6. Auto-updates
 
 `electron-updater` is wired into the main process. A quiet background check runs
@@ -213,6 +232,9 @@ releases, so:
   itself in place (Squirrel.Mac needs a real signature). Check for Updates
   finds the new version and downloads the `.dmg` instead; the user installs
   it by hand. See the macOS code path in `electron/` for the exact behavior.
+- With **Get beta versions** on, Studio reads GitHub's list of releases for the
+  newest version. When that's a beta, it takes `latest*.yml` from that release
+  (`detectUpdateChannel` is off in `package.json` so betas use that name too).
 - The tag must be `v<version>` and the release **published**.
 - An update only reaches users already running a build that contains the updater
   code — so the first auto-update lands for whoever installed *this* release or

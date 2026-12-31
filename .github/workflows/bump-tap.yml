@@ -2,7 +2,9 @@ name: Bump Homebrew tap
 
 # When a release is published (releases are drafted by release.yml and
 # published by hand), update Casks/mdzip-studio.rb in mdzip-project/homebrew-mdzip
-# with the new version and the sha256 of the universal .dmg.
+# with the new version and the sha256 of the universal .dmg. Full releases only:
+# "released" doesn't run for a pre-release, and a beta tag (v1.12.0-beta.1) is
+# skipped even if it wasn't marked as one.
 #
 # One-time setup: create the tap repo, create a fine-grained PAT with
 # Contents: Read and write on that repo only, and store it here as the
@@ -10,7 +12,7 @@ name: Bump Homebrew tap
 
 on:
   release:
-    types: [published]
+    types: [released]
   workflow_dispatch:
     inputs:
       tag:
@@ -27,6 +29,7 @@ concurrency:
 
 jobs:
   bump:
+    if: ${{ !contains(github.event.release.tag_name || inputs.tag, '-') }}
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
