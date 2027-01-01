@@ -264,6 +264,23 @@ function describeFailure(tool, { code, stdout = '', stderr = '', startError = nu
   return { message: lines.slice(-4).join('\n') || `${name} stopped with code ${code}.`, fix: null };
 }
 
+// The notes Import adds (NOTES_PATH in src/app/modules/convert/conversion-notes.ts).
+const NOTES_PATH = 'sources/conversion-notes.md';
+
+// mdz.lua's warning that an export leaves out documents nothing links to.
+// Import's conversion notes are meant to be left out, so they don't count:
+// null when they're the only one, else the warning about the others.
+function withoutConversionNotes(warning) {
+  const match = /^(.*?)(\d+) documents? nothing links to left out \(add \+orphans to include (?:it|them)\): (.*)$/.exec(warning);
+  if (!match) return warning;
+  const listed = `, ${match[3]}, `;
+  if (!listed.includes(`, ${NOTES_PATH}, `)) return warning;
+  const count = Number(match[2]) - 1;
+  if (count < 1) return null;
+  const others = listed.replace(`, ${NOTES_PATH}, `, ', ').slice(2, -2);
+  return `${match[1]}${count} document${count === 1 ? '' : 's'} nothing links to left out (add +orphans to include ${count === 1 ? 'it' : 'them'}): ${others}`;
+}
+
 // Pandoc's warnings ("[WARNING] Could not fetch resource ...") from a run
 // that worked, one per entry.
 function warningsFrom(stderr) {
@@ -274,7 +291,8 @@ function warningsFrom(stderr) {
     // The Mermaid CLI's JavaScript stack, when a diagram has a mistake: its
     // message stays, the frames ("at render (file:///...:12:3)") don't.
     .filter((line) => !/^at\s/.test(line) && !/\((?:https?|file):\/\/[^)]*:\d+:\d+\)$/.test(line))
-    .map((line) => line.replace(/^\[WARNING\]\s*/, ''));
+    .map((line) => withoutConversionNotes(line.replace(/^\[WARNING\]\s*/, '')))
+    .filter((line) => line !== null);
 }
 
 const PLATFORM_NAMES = Object.freeze({ win32: 'Windows', darwin: 'macOS', linux: 'Linux' });

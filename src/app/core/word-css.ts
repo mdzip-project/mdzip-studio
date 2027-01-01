@@ -1,5 +1,5 @@
 // A stylesheet with a Word document's look, for File > Import... ("Show it
-// with its fonts and colours"): the fonts, sizes, colours and spacing of its
+// with its fonts and colors"): the fonts, sizes, colours and spacing of its
 // Normal text, headings, links and quotes, and the lines and header shading
 // most of its tables have. Written as if the document were a web page of its
 // own (document-style.ts fits it into Studio's preview), with a dark version
@@ -419,7 +419,7 @@ class Sheet {
   }
 
   css(header: string): string {
-    const dark = this.dark.length ? `\n\n/* The same colours for a dark page. */\n@media (prefers-color-scheme: dark) {\n${this.dark.join('\n')}\n}` : '';
+    const dark = this.dark.length ? `\n\n/* The same colors for a dark page. */\n@media (prefers-color-scheme: dark) {\n${this.dark.join('\n')}\n}` : '';
     return `${header}\n\n${this.light.join('\n\n')}${dark}\n`;
   }
 }
@@ -603,5 +603,5 @@ export function wordStylesheet(docx: Uint8Array, source = 'a Word document'): st
   sheet.rule('td[style*="background"] *, th[style*="background"] *', {}, { color: 'inherit' });
 
   const name = source.replace(/\*\//g, '* /').replace(/[\r\n]+/g, ' ');
-  return sheet.css(`/* The look of ${name}: its fonts, colours, spacing and table lines,\n   made by MDZip Studio's Import. Edit it to change how the document looks. */`);
+  return sheet.css(`/* The look of ${name}: its fonts, colors, spacing and table lines,\n   made by MDZip Studio's Import. Edit it to change how the document looks. */`);
 }

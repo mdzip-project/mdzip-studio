@@ -2,7 +2,7 @@
 // to the new .mdz. "Use its styles when exporting to Word" adds a copy of it
 // reduced to how it looks (stylesOnlyCopy) as styles/reference.docx and
 // names it in the manifest, as Insert Word Template does; "Show it with its
-// fonts and colours" adds its look as a stylesheet (wordStylesheet), named
+// fonts and colors" adds its look as a stylesheet (wordStylesheet), named
 // by the manifest's styles (see document-style.ts); "Keep a copy of the
 // original file" adds it unchanged under sources/.
 import { MdzArchiveCore, type MdzManifest } from '@mdzip/core-js';
