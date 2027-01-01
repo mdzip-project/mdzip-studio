@@ -2602,7 +2602,7 @@ ipcMain.handle('mdzip:system-integration-action', async (event, payload) => {
         return await setSushi50Preview({ userDataDir: linuxUserDataDir(), fsp: fs }, action === 'linux-preview-on');
       case 'file-search-on':
       case 'file-search-off': {
-        // For this user, in Spotlight, GNOME's search and Nemo's.
+        // For this user, in Spotlight, GNOME's search, KDE's and Nemo's.
         const places = fileSearchPlaces();
         const { state, search } = fileSearchStatus(places);
         if (state !== 'on' && state !== 'off') return { ok: false, error: 'Not available on this computer.' };

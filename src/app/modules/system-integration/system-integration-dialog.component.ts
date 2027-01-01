@@ -162,7 +162,7 @@ export interface LinuxPreviewStatus {
 // (electron/lib/file-search.js fileSearchStatus).
 export interface FileSearchStatus {
   state: 'on' | 'off' | 'not-installed' | 'unsupported';
-  search: 'spotlight' | 'gnome' | 'nemo' | null;
+  search: 'spotlight' | 'gnome' | 'nemo' | 'kde' | null;
 }
 
 // The name Windows shows for Studio (package.json's productName).
@@ -1315,15 +1315,16 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
     if (!status) {
       return { id, title, tone: 'warn', status: 'Couldn’t check', detail: 'Studio couldn’t find out whether your computer’s search looks inside .mdz files.' };
     }
-    const finds = { spotlight: 'Spotlight and Finder’s search find', gnome: 'Files and the Activities search find', nemo: 'Nemo’s search finds' }[status.search ?? 'gnome'];
+    const finds = { spotlight: 'Spotlight and Finder’s search find', gnome: 'Files and the Activities search find', nemo: 'Nemo’s search finds', kde: 'Dolphin and KDE’s search find' }[status.search ?? 'gnome'];
     const index = status.search === 'spotlight' ? 'Spotlight keeps those words in its index on this Mac, as it does for other documents.'
       : status.search === 'gnome' ? 'GNOME keeps those words in its index on this computer, as it does for other documents.'
+        : status.search === 'kde' ? 'KDE keeps those words in its index on this computer, as it does for other documents.'
         : 'Nemo reads the files as it searches, and keeps nothing.';
     switch (status.state) {
       case 'on':
         return {
           id, title, tone: 'good', status: 'On',
-          detail: `${finds} .mdz files by the words in their documents${status.search === 'gnome' ? ', in the folders GNOME indexes' : ''}. ${index}`
+          detail: `${finds} .mdz files by the words in their documents${status.search === 'gnome' ? ', in the folders GNOME indexes' : status.search === 'kde' ? ', in the folders KDE indexes' : ''}. ${index}`
             + `${status.search === 'nemo' ? '' : ' Turning it off takes them out, which can take a few minutes.'} This is for your account only.`,
           action: { label: 'Turn Off', secondary: true, run: () => void this.runAndRefresh('file-search-off') },
         };
@@ -1346,7 +1347,8 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
           id, title, tone: 'off', status: 'Not available here',
           detail: status.search === 'gnome'
             ? 'This version of GNOME has no search index that Studio can add to, so Files finds .mdz files by name.'
-            : 'This desktop has no search that Studio can add to. GNOME’s and Nemo’s do. Your file manager finds .mdz files by name.',
+            : status.search === 'kde' ? 'KDE’s file search (Baloo 6) isn’t installed, so Dolphin finds .mdz files by name.'
+            : 'This desktop has no search that Studio can add to. GNOME’s, KDE’s and Nemo’s do. Your file manager finds .mdz files by name.',
         };
     }
   }

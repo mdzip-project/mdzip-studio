@@ -904,7 +904,8 @@ describe('linuxPreviewStatus', () => {
     expect(linuxDesktop('ubuntu:GNOME')).toBe('gnome');
     expect(linuxDesktop('GNOME')).toBe('gnome');
     expect(linuxDesktop('X-Cinnamon')).toBe('cinnamon');
-    expect(linuxDesktop('KDE')).toBe('other');
+    expect(linuxDesktop('KDE')).toBe('kde');
+    expect(linuxDesktop('XFCE')).toBe('other');
     expect(linuxDesktop(undefined)).toBe('other');
   });
 
@@ -973,7 +974,7 @@ describe('linuxPreviewStatus', () => {
   });
 
   it('has no preview on other desktops', async () => {
-    expect(await status({ desktop: 'KDE', files: [plugin, sushi] })).toEqual({ state: 'unsupported', desktop: 'other', name: 'KDE' });
+    expect(await status({ desktop: 'KDE', files: [plugin, sushi] })).toEqual({ state: 'unsupported', desktop: 'kde', name: 'KDE' });
   });
 });
 

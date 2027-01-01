@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { fileSearchStatus, indexedFiles, setFileSearch, OFF_FILE } from './file-search';
+import { fileSearchStatus, foundFiles, indexedFiles, setFileSearch, OFF_FILE } from './file-search';
 
 const config = '/home/k/.config';
 const off = path.join(config, OFF_FILE);
@@ -18,12 +18,19 @@ describe('fileSearchStatus', () => {
     expect(status('linux', 'cinnamon', nemo)).toEqual({ state: 'on', search: 'nemo' });
     expect(status('linux', 'gnome', ...gnome)).toEqual({ state: 'on', search: 'gnome' });
     expect(status('linux', 'gnome', ...gnome, off)).toEqual({ state: 'off', search: 'gnome' });
+    for (const folder of ['/usr/libexec', '/usr/lib/x86_64-linux-gnu/libexec']) {
+      const kde = [`${folder}/kf6/kfilemetadata/externalextractors/mdzip/extract`, '/usr/bin/balooctl6'];
+      expect(status('linux', 'kde', ...kde)).toEqual({ state: 'on', search: 'kde' });
+      expect(status('linux', 'kde', ...kde, off)).toEqual({ state: 'off', search: 'kde' });
+    }
   });
 
   it('says when the packages are missing, or the desktop has nothing to add to', () => {
     expect(status('linux', 'cinnamon')).toEqual({ state: 'not-installed', search: 'nemo' });
     expect(status('linux', 'gnome', gnome[1])).toEqual({ state: 'not-installed', search: 'gnome' });
     expect(status('linux', 'gnome', gnome[0])).toEqual({ state: 'unsupported', search: 'gnome' });
+    expect(status('linux', 'kde', '/usr/bin/balooctl6')).toEqual({ state: 'not-installed', search: 'kde' });
+    expect(status('linux', 'kde')).toEqual({ state: 'unsupported', search: 'kde' });
     expect(status('linux', 'other')).toEqual({ state: 'unsupported', search: null });
   });
 });
@@ -54,6 +61,13 @@ describe('setFileSearch', () => {
     expect(start).toHaveBeenCalledTimes(1);
     expect(start.mock.calls[0][1].slice(2)).toEqual(['sh', '/home/k/a b.mdz', '/home/k/$x.mdz']);
     expect((await set('gnome', true, 'Results:\n  None\n')).start).not.toHaveBeenCalled();
+  });
+
+  it('has Baloo read the .mdz files it has again, and no others', async () => {
+    const { start } = await set('kde', false, '/home/k/a b.mdz\n/home/k/$x.MDZ\n/home/k/mdz notes.txt\nElapsed: 0.1 msecs\n');
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start.mock.calls[0][1].slice(2)).toEqual(['sh', '/home/k/a b.mdz', '/home/k/$x.MDZ']);
+    expect(foundFiles(undefined)).toEqual([]);
   });
 
   it('leaves out an address it cannot read', () => {

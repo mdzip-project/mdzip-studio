@@ -21,8 +21,9 @@ const { execFileSync } = require('child_process');
 //   with its shared files in /usr/share/nemo-preview/mdzip-preview. Without
 //   nemo-preview it does nothing;
 // - search inside .mdz files: the same repo's helper for Nemo's content
-//   search, which runs /usr/bin/mdzip-text, and its module for LocalSearch,
-//   the indexer behind GNOME Files, compiled here (it needs only cc).
+//   search and its extractor for Baloo, KDE's indexer, which run
+//   /usr/bin/mdzip-text, and its module for LocalSearch, the indexer behind
+//   GNOME Files, compiled here (it needs only cc).
 //
 // Linux only, like the packages; the AppImage can't install system files.
 if (process.platform !== 'linux') {
@@ -51,8 +52,9 @@ const searchText = path.join(search, 'mdzip-text');
 const nemoSearch = path.join(search, 'mdzip.nemo_search_helper');
 const gnomeSearchBuild = path.join(search, 'gnome', 'build.sh');
 const gnomeSearchRule = path.join(search, 'gnome', '10-mdzip.rule');
+const kdeSearch = ['manifest.json', 'extract'].map((file) => path.join(search, 'kde', file));
 for (const file of [...pluginFiles.map((file) => path.join(plugin, file)), sushi50Loader, nemoViewer, thumbnailer, thumbnailerEntry,
-  searchText, nemoSearch, gnomeSearchBuild, gnomeSearchRule]) {
+  searchText, nemoSearch, gnomeSearchBuild, gnomeSearchRule, ...kdeSearch]) {
   if (!fs.existsSync(file)) {
     throw new Error(
       `MDZip's Linux preview files not found: no ${file}. `
@@ -95,6 +97,13 @@ for (const file of sharedFiles) {
 }
 copy(searchText, path.join(output, 'usr', 'bin', 'mdzip-text'), 0o755);
 copy(nemoSearch, path.join(output, 'usr', 'share', 'nemo', 'search-helpers', 'mdzip.nemo_search_helper'));
+// KDE reads extractors from one folder, which Fedora and Debian (and Ubuntu)
+// have in different places. A folder of no use to a distribution does nothing.
+const multiarch = { x64: 'x86_64-linux-gnu', arm64: 'aarch64-linux-gnu' }[process.arch];
+for (const libexec of ['usr/libexec', ...(multiarch ? [`usr/lib/${multiarch}/libexec`] : [])]) {
+  const folder = path.join(output, libexec, 'kf6', 'kfilemetadata', 'externalextractors', 'mdzip');
+  for (const file of kdeSearch) copy(file, path.join(folder, path.basename(file)), path.basename(file) === 'extract' ? 0o755 : 0o644);
+}
 copy(gnomeSearchRule, path.join(output, 'usr', 'share', 'localsearch3', 'extract-rules', '10-mdzip.rule'));
 // Where the rule says it is.
 const gnomeSearch = path.join(output, 'usr', 'lib', 'mdzip-studio', 'localsearch-mdzip.so');

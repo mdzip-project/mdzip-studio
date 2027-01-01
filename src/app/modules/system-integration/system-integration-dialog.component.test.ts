@@ -823,6 +823,7 @@ describe('SystemIntegrationDialogComponent: Linux', () => {
       return row!;
     };
     expect((await detail({ state: 'on', search: 'gnome' })).detail).toContain('GNOME keeps those words in its index');
+    expect((await detail({ state: 'on', search: 'kde' })).detail).toContain('KDE keeps those words in its index');
     expect((await detail({ state: 'on', search: 'nemo' })).detail).toContain('keeps nothing');
     expect(await detail({ state: 'not-installed', search: 'nemo' })).toMatchObject({ action: { label: 'Get the Packages' } });
     expect(await detail({ state: 'unsupported', search: null })).toMatchObject({ tone: 'off', status: 'Not available here' });
