@@ -31,7 +31,7 @@
   @case ('whats-new') {
     <section class="start-panel" aria-labelledby="start-panel-title">
       <div class="start-panel-heading">
-        <h3 id="start-panel-title">What’s new in {{ whatsNewVersion }}</h3>
+        <h3 id="start-panel-title">What’s new since {{ whatsNewSince }}</h3>
         <button type="button" class="start-panel-close" title="Close" aria-label="Close what's new" (click)="close()"><ng-icon name="lucideX" size="14" /></button>
       </div>
       <ul class="start-panel-items">
@@ -45,6 +45,19 @@
                   <button type="button" class="start-panel-link" [attr.aria-label]="'Learn more: ' + highlight.title" (click)="help.emit(link)">Learn more</button>
                 }
               </span>
+              @if (highlight.icons; as icons) {
+                <div class="start-panel-icons">
+                  @for (icon of icons; track icon.src) {
+                    <span>
+                      <picture>
+                        @if (icon.dark) { <source [attr.srcset]="icon.dark" media="(prefers-color-scheme: dark)" /> }
+                        <img [src]="icon.src" alt="" width="36" height="36" />
+                      </picture>
+                      {{ icon.label }}
+                    </span>
+                  }
+                </div>
+              }
             </div>
           </li>
         }

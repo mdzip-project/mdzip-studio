@@ -9,10 +9,19 @@ export interface HelpLink {
   anchor: string;
 }
 
+export interface HighlightIcon {
+  src: string;
+  // In dark mode, when it needs another.
+  dark?: string;
+  label: string;
+}
+
 export interface Highlight {
   title: string;
   text: string;
   help?: HelpLink;
+  // Pictures under the text, each with its label.
+  icons?: readonly HighlightIcon[];
   // Only there (everywhere, without it).
   platform?: StudioPlatform;
 }
@@ -22,37 +31,65 @@ export interface Tip extends Highlight {
 }
 
 // Shown once after updating to this minor version. For each release with
-// something new to see: change `version` and pick three or four.
-export const WHATS_NEW: { version: string; highlights: readonly Highlight[] } = {
+// something new to see: change `version` and `since`, and pick three to six.
+// `since` is the version most people are coming from, when the one just before
+// was out too briefly for many to have it.
+export const WHATS_NEW: { version: string; since: string; highlights: readonly Highlight[] } = {
   version: '1.12',
+  since: '1.10',
   highlights: [
     {
       platform: 'win32',
-      title: 'Find and spot your .mdz files',
-      text: 'Windows Search looks inside them, and File Explorer shows a thumbnail of each.',
+      title: 'Search inside your documents',
+      text: 'Windows Search finds .mdz files by the words in them. On Mac and Linux too.',
       help: { page: 'system-integration.md', anchor: 'searching-inside-mdz-files' },
     },
     {
       platform: 'darwin',
-      title: 'Find and spot your .mdz files',
-      text: 'Spotlight looks inside them, and Finder shows a thumbnail of each.',
+      title: 'Search inside your documents',
+      text: 'Spotlight finds .mdz files by the words in them. On Windows and Linux too.',
       help: { page: 'system-integration.md', anchor: 'searching-inside-mdz-files' },
     },
     {
       platform: 'linux',
-      title: 'Find .mdz files by what’s inside',
-      text: 'Search in GNOME Files, or search content in Nemo, looks inside your documents.',
+      title: 'Search inside your documents',
+      text: 'GNOME Files, Nemo and Dolphin find .mdz files by the words in them. On Windows and Mac too.',
       help: { page: 'system-integration.md', anchor: 'searching-inside-mdz-files' },
     },
     {
-      title: 'Pin your recent files',
-      text: 'Point at one and choose its pin to keep it at the top.',
+      platform: 'win32',
+      title: 'See documents in File Explorer',
+      text: 'Previews and thumbnails show what’s in a file without opening it. On Mac and Linux too.',
+      help: { page: 'system-integration.md', anchor: 'explorer-previews' },
+    },
+    {
+      platform: 'darwin',
+      title: 'See documents in Finder',
+      text: 'Quick Look previews and thumbnails show what’s in a file without opening it. On Windows and Linux too.',
+    },
+    {
+      platform: 'linux',
+      title: 'See documents in your file manager',
+      text: 'Previews and thumbnails show what’s in a file without opening it. On Windows and Mac too.',
+      help: { page: 'system-integration.md', anchor: 'linux-previews' },
+    },
+    {
+      title: 'Recent files, previewed and pinned',
+      text: 'Point at one here to see its first page. Choose its pin to keep it at the top.',
       help: { page: 'getting-started.md', anchor: 'the-start-screen' },
     },
     {
-      title: 'Documents open ready to read',
-      text: 'They start in View. Switch to Split or Edit at the top when you want to write.',
-      help: { page: 'getting-started.md', anchor: 'edit-split-and-view' },
+      title: 'Math',
+      text: 'Write a formula like $x^2$ and the preview, prints and PDFs draw it.',
+      help: { page: 'getting-started.md', anchor: 'math' },
+    },
+    {
+      title: 'A new icon for Studio',
+      text: 'So you can tell the app from your .mdz files.',
+      icons: [
+        { src: 'assets/studio-icon.svg', label: 'MDZip Studio' },
+        { src: 'assets/mdzip-mark/mdzip-mark-square.svg', dark: 'assets/mdzip-mark/mdzip-mark-square-dark.svg', label: 'An .mdz file' },
+      ],
     },
     {
       title: 'Try new features early',

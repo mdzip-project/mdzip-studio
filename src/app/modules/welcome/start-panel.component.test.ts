@@ -79,7 +79,7 @@ describe('StartPanelComponent', () => {
 
   it("shows someone who updated what's new until they close it", () => {
     if (minorVersion(APP_VERSION) !== WHATS_NEW.version) return;
-    expect(create(true).title()).toContain(WHATS_NEW.version);
+    expect(create(true).title()).toContain(WHATS_NEW.since);
     const again = create(true);
     expect(again.element.textContent).toContain('File Explorer');
     expect(again.element.textContent).not.toContain('Finder');

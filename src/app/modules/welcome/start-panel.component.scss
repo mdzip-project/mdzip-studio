@@ -53,6 +53,10 @@
   div { display: grid; justify-items: start; gap: 2px; }
   strong { font-weight: 600; }
   span { color: #68717d; line-height: 1.45; }
+
+  .start-panel-icons { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 8px; }
+  .start-panel-icons span { display: inline-flex; align-items: center; gap: 10px; }
+  .start-panel-icons img { display: block; }
 }
 
 .start-panel-link {

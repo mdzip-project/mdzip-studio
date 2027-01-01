@@ -29,7 +29,7 @@ export class StartPanelComponent {
   readonly help = output<{ page: string; anchor: string | null }>();
 
   readonly desktop = !!window.mdzipStudio?.isElectron;
-  readonly whatsNewVersion = WHATS_NEW.version;
+  readonly whatsNewSince = WHATS_NEW.since;
   readonly highlights = WHATS_NEW.highlights.filter(isForThisPlatform);
   private readonly tips = TIPS.filter(isForThisPlatform);
 
