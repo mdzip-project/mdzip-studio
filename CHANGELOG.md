@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Footnotes in a long document keep their numbers. They could show as 7 and 8 instead of 1 and 2 after the preview was drawn again, as it is while you type.
+- Switching between light and dark keeps your place in the document, in Studio and in the File Explorer, Quick Look and Linux previews. It used to go back to the top.
 - Turning off **View → Load Remote Images** takes effect at once, in every open window. Images a window had already shown used to stay until Studio was restarted.
 - Exporting a document you imported with **Conversion notes** on no longer shows a warning that the notes were left out. Studio adds them for you to read, not to export.
 - The Import dialog's message when no program can convert a file reads properly for every kind of file.

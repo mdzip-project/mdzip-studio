@@ -791,6 +791,14 @@ describe('AppComponent', () => {
     }
   });
 
+  it('keeps the preview in place on a theme change: every extension can take one', () => {
+    // The editor draws the whole preview again, from the top, if one can't.
+    const extensions = [...component.markdownExtensions, ...component.documentExtensions(), ...component.recentPreviewExtensions];
+    const redraws = extensions.filter((extension) => !extension.updateColorScheme
+      && (extension.transformMarkdown || extension.transformHtml || extension.finishHtml || extension.mount));
+    expect(redraws.map((extension) => extension.name)).toEqual([]);
+  });
+
   it('honors raw HTML image height and alignment attributes in preview', async () => {
     const imageLayout = component.markdownExtensions.find((extension) =>
       extension.name === 'studio-html-image-layout'
