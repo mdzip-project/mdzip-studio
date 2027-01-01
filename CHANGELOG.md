@@ -10,11 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Math: LaTeX formulas are drawn in the preview, in PDFs and prints, and in the file previews on Windows, Mac and Linux. Write `$x^2$` in text, or `$$` around a formula on lines of its own, as on GitHub. Prices and other dollar signs stay text.
-- File Explorer shows a thumbnail for each `.mdz` file: a page with the document's title and author (or page count), or its cover image when it has one. It comes with Windows Explorer integration, and **Help → System Integration** turns it on and off together with the preview.
-- Windows Search finds `.mdz` files by the words in their documents, not just by name, in the folders Windows indexes. It comes with Windows Explorer integration, and **Help → System Integration** turns it on and off. Windows keeps those words in its index on your computer, as it does for other documents, and after you turn this off it keeps the ones it has until a file changes or you rebuild the index. It may not look inside files you already had until Windows restarts.
+- On Windows, File Explorer shows a thumbnail for each `.mdz` file: a page with the document's title and author (or page count), or its cover image when it has one. It comes with Windows Explorer integration, and **Help → System Integration** turns it on and off together with the preview.
+- On Windows, File Explorer's search finds `.mdz` files by the words in their documents, not just by name, in the folders Windows indexes. It comes with Windows Explorer integration, and **Help → System Integration** turns it on and off. Windows keeps those words in its index on your computer, as it does for other documents, and after you turn this off it keeps the ones it has until a file changes or you rebuild the index. It may not look inside files you already had until Windows restarts.
 - On Mac, Finder shows a thumbnail for each `.mdz` file: a page with the document's title and author (or page count), or its cover image when it has one. Open Studio once after updating, so macOS finds it.
 - On Mac, Spotlight and Finder's search find `.mdz` files by the words in their documents, not just by name. Open Studio once after updating, so macOS finds it. Spotlight keeps those words in its index on your Mac, as it does for other documents. **Help → System Integration** turns it on and off for your account.
-- On Linux, the `.deb` and `.rpm` add the same to Nemo's content search, and to GNOME Files and KDE's Dolphin in the folders those desktops index. GNOME and KDE look inside `.mdz` files you already had once they're saved again. **Help → System Integration** turns it on and off for your account.
+- On Linux, with the `.deb` or `.rpm`, file managers find `.mdz` files by the words in their documents, not just by name: Nemo with its content search, and GNOME Files and KDE's Dolphin in the folders those desktops index. GNOME and KDE look inside `.mdz` files you already had once they're saved again. **Help → System Integration** turns it on and off for your account.
 - On the start screen, point at a recent file for a button that shows it in your file manager.
 - In a beta, **Go back to the latest full release** in **Help → About** replaces it with that version. A beta you installed yourself starts with **Get beta versions** on.
 - **Help → About** has **Check for updates automatically**, on by default. Turn it off and Studio asks GitHub about new versions only when you tell it to.
@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Documents open in **View**, to read them, instead of Split. The buttons at the top of the document switch to Split or Edit as before. New and empty documents still open in Split, ready to type, and so do Mermaid files, with the diagram beside its source. Reloading or converting a document keeps the view it's in.
 - The start screen's preview of a recent file shows each image from the web as a labeled box, and says they aren't loaded, as the File Explorer preview does.
 - With **View → Load Remote Images** off, a document shows each image from the web as a labeled box instead of a broken picture.
-- **Check for Updates** and **Download Update** in the menus open **About**, which has what's new, the download's progress and the button to install it, instead of a series of messages. The dot on **Help** stays until the update is installed, and the menu item then says **Install Update**.
+- **Check for Updates** and **Download Update** in the menus open **About**, which has what's new, the download's progress and the button to install it, instead of a series of messages. What's new there leaves out changes that are only for other systems. The dot on **Help** stays until the update is installed, and the menu item then says **Install Update**.
 
 ### Fixed
 
@@ -38,7 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Import dialog's message when no program can convert a file reads properly for every kind of file.
 - Pointing at a recent file on the start screen never loads a background image from the web that the file asks for.
 - On Mac, **Help** lists **Download Update** when there is one, as the dot on it suggests. It was only in the **MDZip Studio** menu.
-- Since 1.12.0-beta.1: thumbnails in File Explorer no longer have small black corners. Files you looked at with that beta can keep theirs until they change.
+- On Windows, since 1.12.0-beta.1: thumbnails in File Explorer no longer have small black corners. Files you looked at with that beta can keep theirs until they change.
 
 ## [1.11.1] - 2027-01-01
 

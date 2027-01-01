@@ -13,6 +13,7 @@ async function open(state: Partial<UpdateState>, version?: string) {
   const setBeta = vi.fn().mockResolvedValue(undefined);
   const stop = vi.fn();
   vi.stubGlobal('mdzipStudio', {
+    platform: 'win32',
     updates: {
       get: async () => ({ ...base, ...state }),
       act,
@@ -82,6 +83,21 @@ describe('UpdatePanelComponent', () => {
     expect(panel.element.querySelector('.update-notes script')).toBeNull();
     expect(panel.element.querySelector('.update-notes')!.innerHTML).not.toContain('onerror');
     expect(panel.element.querySelector<HTMLAnchorElement>('.update-notes-heading a')!.href).toMatch(/\/releases\/tag\/v1\.12\.0$/);
+  });
+
+  it("leaves out other systems' changes, in either format", async () => {
+    const panel = await open({
+      status: 'available',
+      version: '1.12.0',
+      notes: [
+        { version: '1.12.0', format: 'html', text: '<ul><li>On Windows, thumbnails</li><li>On Mac, Spotlight</li></ul>' },
+        { version: '1.11.1', format: 'markdown', text: '- Math\n- On Linux, **search**' },
+        { version: '1.11.0', format: 'markdown', text: '### Fixed\n\n- On Mac, a font' },
+      ],
+    });
+    const notes = panel.element.querySelector('.update-notes')!.textContent!;
+    expect(notes).toMatch(/1\.12\.0[\s\S]*thumbnails[\s\S]*1\.11\.1[\s\S]*Math/);
+    expect(notes).not.toMatch(/Spotlight|search|1\.11\.0|Fixed/);
   });
 
   it('offers what each kind of copy can do', async () => {
