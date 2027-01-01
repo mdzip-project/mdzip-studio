@@ -36,7 +36,17 @@ function recentLabel(filePath, platform = process.platform) {
 // state that decides shape (documentOpen/isDev/platform) plus a bag of click
 // handlers, and returns a plain template array — no Menu/BrowserWindow/app
 // references, so it's unit-testable without a running main process.
-function buildMenuTemplate({ documentOpen, isDev, platform, handlers, updateAvailableVersion = null, recentFiles = [], pinnedCount = 0, remoteImages = true, folderTrust = null, outlineLeft = false, documentStyles = true, recentPreviews = true, colorScheme = 'system' }) {
+// Opens About, which has what's new and the buttons. `update` is menuUpdateOf()
+// in update-state.js.
+const UPDATE_LABELS = { available: 'Download Update', downloading: 'Downloading Update', downloaded: 'Install Update' };
+function updateMenuItem(update, handlers) {
+  return {
+    label: update ? `${UPDATE_LABELS[update.stage]} (${update.version})...` : 'Check for Updates...',
+    click: handlers.showUpdates,
+  };
+}
+
+function buildMenuTemplate({ documentOpen, isDev, platform, handlers, update = null, recentFiles = [], pinnedCount = 0, remoteImages = true, folderTrust = null, outlineLeft = false, documentStyles = true, recentPreviews = true, colorScheme = 'system' }) {
   // Electron's native Windows menu doesn't expose a styleable disabled state, so
   // the document-only items would look enabled until hovered. Instead of greying
   // them out, omit them entirely when no document is open — unambiguous, and they
@@ -98,14 +108,12 @@ function buildMenuTemplate({ documentOpen, isDev, platform, handlers, updateAvai
     );
   }
 
-  // A background check (see main.js) sets updateAvailableVersion when a newer
-  // release exists. Electron menus have no badge API on Windows/Linux, so the
-  // "indicator dot" is a bullet appended to the Help label (visible without
-  // opening the menu) and the check item itself renames to a call to action.
-  const helpLabel = updateAvailableVersion ? 'Help •' : 'Help';
-  const updateItem = updateAvailableVersion
-    ? { label: `Download Update (${updateAvailableVersion})...`, click: handlers.checkForUpdates }
-    : { label: 'Check for Updates...', click: handlers.checkForUpdates };
+  // `update` is set while a newer release waits to be downloaded or installed.
+  // Electron menus have no badge API on Windows/Linux, so the "indicator dot" is
+  // a bullet appended to the Help label (visible without opening the menu) and
+  // the check item itself renames to a call to action.
+  const helpLabel = update ? 'Help •' : 'Help';
+  const updateItem = updateMenuItem(update, handlers);
 
   const template = [
     {
@@ -195,9 +203,10 @@ function buildMenuTemplate({ documentOpen, isDev, platform, handlers, updateAvai
         { label: 'Change Log', click: handlers.showChangelog },
         { type: 'separator' },
         { label: 'Report a Problem...', click: handlers.reportProblem },
-        // On macOS, About and Check for Updates live in the app menu.
+        // On macOS, About and Check for Updates live in the app menu. Its name
+        // can't carry the dot, so a waiting update is listed here as well.
         ...(isMac
-          ? []
+          ? (update ? [{ type: 'separator' }, updateItem] : [])
           : [
               { type: 'separator' },
               updateItem,
@@ -246,10 +255,8 @@ function buildMenuTemplate({ documentOpen, isDev, platform, handlers, updateAvai
 
 // macOS only: the app menu is global, so the print-preview window (which has no
 // document commands) gets its own: app menu, Print, Edit, Window.
-function buildPreviewMenuTemplate({ handlers, updateAvailableVersion = null }) {
-  const updateItem = updateAvailableVersion
-    ? { label: `Download Update (${updateAvailableVersion})...`, click: handlers.checkForUpdates }
-    : { label: 'Check for Updates...', click: handlers.checkForUpdates };
+function buildPreviewMenuTemplate({ handlers, update = null }) {
+  const updateItem = updateMenuItem(update, handlers);
   return [
     {
       label: 'MDZip Studio',
