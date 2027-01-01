@@ -2550,7 +2550,7 @@ export class AppComponent implements OnDestroy {
         if (result.original) added.push(`the original (${result.original})`);
         if (result.stylesSkipped) added.push("not its Word styles (it couldn't be read as a Word document)");
         if (result.styles) files.push([result.styles, 'a Word template with its styles, page setup, headers and footers, which Export… as Word uses']);
-        if (result.stylesheet) files.push([result.stylesheet, 'its fonts, colours and spacing as the document\'s stylesheet']);
+        if (result.stylesheet) files.push([result.stylesheet, 'its fonts, colors and spacing as the document\'s stylesheet']);
         if (result.original) files.push([result.original, 'the original file, unchanged']);
         if (result.stylesSkipped) skipped.push("its Word styles: it couldn't be read as a Word document");
       } catch (error) {

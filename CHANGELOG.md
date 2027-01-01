@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Turning off **View → Load Remote Images** takes effect at once, in every open window. Images a window had already shown used to stay until Studio was restarted.
+- Exporting a document you imported with **Conversion notes** on no longer shows a warning that the notes were left out. Studio adds them for you to read, not to export.
+- The Import dialog's message when no program can convert a file reads properly for every kind of file.
 - Pointing at a recent file on the start screen never loads a background image from the web that the file asks for.
 - Since 1.12.0-beta.1: thumbnails in File Explorer no longer have small black corners. Files you looked at with that beta can keep theirs until they change.
 

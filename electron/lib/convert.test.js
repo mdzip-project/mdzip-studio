@@ -250,6 +250,20 @@ describe('warningsFrom', () => {
       'Duplicate identifier',
     ]);
   });
+
+  it("doesn't mention Import's conversion notes, which an export leaves out", () => {
+    const at = '[WARNING] Scripting warning at /Studio/mdzip-pandoc/mdz.lua line 91 column 1: ';
+    const left = (what, them, paths) => `${what} nothing links to left out (add +orphans to include ${them}): ${paths}`;
+    const notes = 'sources/conversion-notes.md';
+    const shown = (text) => warningsFrom(at + text).map((line) => line.slice(at.length - '[WARNING] '.length));
+    expect(shown(left('1 document', 'it', notes))).toEqual([]);
+    expect(shown(left('2 documents', 'them', `draft.md, ${notes}`))).toEqual([left('1 document', 'it', 'draft.md')]);
+    expect(shown(left('3 documents', 'them', `draft.md, ${notes}, todo.md`))).toEqual([left('2 documents', 'them', 'draft.md, todo.md')]);
+    // Another document is still news, even one with a similar name.
+    expect(shown(left('1 document', 'it', 'draft.md'))).toEqual([left('1 document', 'it', 'draft.md')]);
+    expect(shown(left('1 document', 'it', `old/${notes}`))).toEqual([left('1 document', 'it', `old/${notes}`)]);
+    expect(warningsFrom(`${at}${left('1 document', 'it', notes)}\n[WARNING] Could not fetch resource a.png`)).toEqual(['Could not fetch resource a.png']);
+  });
 });
 
 describe('findProgram', () => {

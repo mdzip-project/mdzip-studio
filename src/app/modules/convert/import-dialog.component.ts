@@ -77,7 +77,7 @@ interface ImportBridge {
 
           @if (!anyUsable()) {
             <p class="cv-warn">
-              To import {{ p.formatName.toLowerCase() }} files, install {{ toolList(p.choices) }}.
+              To import this file, install {{ toolList(p.choices) }}.
               <button type="button" class="cv-link" (click)="openSystemIntegration()">Set it up in System Integration</button>
             </p>
           }
@@ -141,8 +141,8 @@ interface ImportBridge {
               <label class="cv-check">
                 <input type="checkbox" [checked]="documentStyle()" [disabled]="busy()" (change)="documentStyle.set($any($event.target).checked)" />
                 <span>
-                  <span class="cv-option-name">Show it with its fonts and colours</span>
-                  <span class="cv-option-meta">Its fonts, colours, spacing and table lines as a stylesheet, styles/style.css, with a dark version for the dark theme. The preview, Print and PDF use it; View › Document Style turns it off.</span>
+                  <span class="cv-option-name">Show it with its fonts and colors</span>
+                  <span class="cv-option-meta">Its fonts, colors, spacing and table lines as a stylesheet, styles/style.css, with a dark version for the dark theme. The preview, Print and PDF use it; View › Document Style turns it off.</span>
                 </span>
               </label>
               <label class="cv-check">
