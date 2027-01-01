@@ -36,7 +36,7 @@ const linuxPrev = path.resolve(
 );
 const plugin = path.join(linuxPrev, 'plugin');
 // The files both previewers share, in plugin/mdzip-preview.
-const sharedFiles = ['core.js', 'host.js', 'preview.js', 'mermaid.min.js'];
+const sharedFiles = ['core.js', 'host.js', 'preview.js', 'mermaid.min.js', 'math.min.js'];
 const pluginFiles = [
   'mdzip-preview.js',
   ...sharedFiles.map((file) => `mdzip-preview/${file}`),

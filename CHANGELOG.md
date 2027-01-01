@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Math: LaTeX formulas are drawn in the preview, in PDFs and prints, and in the file previews on Windows, Mac and Linux. Write `$x^2$` in text, or `$$` around a formula on lines of its own, as on GitHub. Prices and other dollar signs stay text.
 - File Explorer shows a thumbnail for each `.mdz` file: a page with the document's title and author (or page count), or its cover image when it has one. It comes with Windows Explorer integration, and **Help → System Integration** turns it on and off together with the preview.
 - Windows Search finds `.mdz` files by the words in their documents, not just by name, in the folders Windows indexes. It comes with Windows Explorer integration, and **Help → System Integration** turns it on and off. Windows keeps those words in its index on your computer, as it does for other documents. It may not look inside files you already had until Windows restarts.
 - On Mac, Finder shows a thumbnail for each `.mdz` file: a page with the document's title and author (or page count), or its cover image when it has one. Open Studio once after updating, so macOS finds it.

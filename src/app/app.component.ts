@@ -57,6 +57,7 @@ import {
   type WebImageRun,
 } from './core/web-images';
 import { webImagesOffExtension } from './core/web-image-box';
+import { mdzipMathExtension } from '@mdzip/editor/math';
 import { mdzipMermaidExtension, type MdzipMermaidApi } from '@mdzip/editor/mermaid';
 import { drawMermaidPictures, type MermaidPicture } from './core/services/mermaid-pictures';
 import { MdzipWorkspaceComponent } from '@mdzip/editor-ng';
@@ -1537,6 +1538,7 @@ export class AppComponent implements OnDestroy {
       },
     ),
     mdzipMermaidExtension({ loadMermaid: loadStudioMermaid }),
+    mdzipMathExtension(),
     {
       name: 'studio-html-image-layout',
       mount: (container) => this.mountHtmlImageLayout(container),
@@ -1567,10 +1569,11 @@ export class AppComponent implements OnDestroy {
   private readonly handleRemoteImagesCommand = (event: Event) =>
     this.ngZone.run(() => this.remoteImages.set((event as CustomEvent<boolean>).detail === true));
 
-  // The start screen's preview draws diagrams and picture sizes the same way;
+  // The start screen's preview draws diagrams, formulas and picture sizes the same way;
   // the other extensions are for the open document.
   readonly recentPreviewExtensions: readonly MdzipMarkdownRenderExtension[] = [
     mdzipMermaidExtension({ loadMermaid: loadStudioMermaid }),
+    mdzipMathExtension(),
     { name: 'studio-html-image-layout', mount: (container) => this.mountHtmlImageLayout(container) },
   ];
 
