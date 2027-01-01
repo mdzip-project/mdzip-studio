@@ -1,4 +1,4 @@
-const { createUpdateState, markdownNotes, releaseNotesOf, releaseUrl } = require('./update-state');
+const { createUpdateState, markdownNotes, menuUpdateOf, releaseNotesOf, releaseUrl } = require('./update-state');
 
 describe('release notes', () => {
   it("leave out betas' notes for a full release, and keep them for a beta", () => {
@@ -120,6 +120,37 @@ describe('update state', () => {
     updates.available('1.12.0-beta.2', [{ version: '1.12.0-beta.2', format: 'html', text: 'New' }]);
     updates.unchecked();
     expect(updates.get()).toMatchObject({ status: 'idle', version: null, url: null, notes: [], automatic: false, beta: true });
+  });
+
+  it('tells the menus about a newer version until it is installed', () => {
+    const updates = createUpdateState({ supported: true });
+    const shown = () => menuUpdateOf(updates.get(), '1.11.0');
+    expect(shown()).toBeNull();
+    updates.available('1.12.0', []);
+    expect(shown()).toEqual({ version: '1.12.0', stage: 'available' });
+    updates.checking(); // a later check, and one that fails
+    expect(shown()).toEqual({ version: '1.12.0', stage: 'available' });
+    updates.failed(new Error('offline'));
+    expect(shown()).toEqual({ version: '1.12.0', stage: 'available' });
+    updates.available('1.12.0', []);
+    updates.downloading();
+    expect(shown().stage).toBe('downloading');
+    updates.failed(new Error('offline'));
+    expect(shown().stage).toBe('available');
+    updates.downloading();
+    updates.downloaded();
+    expect(shown()).toEqual({ version: '1.12.0', stage: 'downloaded' });
+  });
+
+  it('leaves going back to a full release out of the menus', () => {
+    const updates = createUpdateState({ supported: true });
+    updates.available('1.12.0-beta.9', []);
+    updates.current();
+    expect(menuUpdateOf(updates.get(), '1.12.0-beta.8')).toBeNull();
+    updates.backTo('1.11.0');
+    expect(menuUpdateOf(updates.get(), '1.12.0-beta.8')).toBeNull();
+    updates.downloading();
+    expect(menuUpdateOf(updates.get(), '1.12.0-beta.8')).toBeNull();
   });
 
   it('is unavailable outside an installed build', () => {

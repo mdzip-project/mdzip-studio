@@ -4,7 +4,7 @@ const HANDLER_NAMES = [
   'newDocument', 'newWindow', 'openDocument', 'openRecentPath', 'importDocument', 'packFolder', 'unpackMdz',
   'save', 'saveAs', 'exportDocument', 'print', 'showInFolder', 'insertAgentsGuide', 'insertReadme', 'insertWordTemplate', 'downloadWebImages', 'closeDocument', 'quit',
   'reload', 'openReadingView', 'toggleLineNumbers', 'toggleRemoteImages', 'toggleTrustFolder', 'toggleOutlineSide', 'setColorScheme', 'toggleDocumentStyles', 'toggleRecentPreviews', 'toggleDevTools',
-  'showHelp', 'showSystemIntegration', 'showKnownIssues', 'showChangelog', 'reportProblem', 'checkForUpdates', 'showAbout',
+  'showHelp', 'showSystemIntegration', 'showKnownIssues', 'showChangelog', 'reportProblem', 'showUpdates', 'showAbout',
   'exportDraft',
 ];
 
@@ -102,7 +102,7 @@ describe('buildMenuTemplate', () => {
     expect(handlers.insertAgentsGuide).toHaveBeenCalledTimes(1);
     expect(handlers.insertReadme).toHaveBeenCalledTimes(1);
     expect(handlers.insertWordTemplate).toHaveBeenCalledTimes(1);
-    expect(handlers.checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(handlers.showUpdates).toHaveBeenCalledTimes(1);
     expect(handlers.exportDraft).toHaveBeenCalledTimes(1);
   });
 
@@ -118,7 +118,7 @@ describe('buildMenuTemplate', () => {
     const handlers = stubHandlers();
     const template = buildMenuTemplate({
       documentOpen: false, isDev: false, platform: 'linux', handlers,
-      updateAvailableVersion: '1.3.25',
+      update: { version: '1.3.25', stage: 'available' },
     });
     expect(template.map((m) => m.label)).toContain('Help •');
     expect(template.map((m) => m.label)).not.toContain('Help');
@@ -130,7 +130,7 @@ describe('buildMenuTemplate', () => {
     findMenu(template, 'Help •').submenu
       .find((i) => i.label === 'Download Update (1.3.25)...')
       .click();
-    expect(handlers.checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(handlers.showUpdates).toHaveBeenCalledTimes(1);
   });
 
   it('keeps "New Window" available regardless of documentOpen state', () => {
@@ -191,6 +191,17 @@ describe('buildMenuTemplate', () => {
   });
 });
 
+describe('the update item', () => {
+  it('says how far along the update is, and keeps the mark until it is installed', () => {
+    const labelFor = (stage) => findMenu(buildMenuTemplate({
+      documentOpen: false, isDev: false, platform: 'win32', handlers: stubHandlers(), update: { version: '2.0.0', stage },
+    }), 'Help •').submenu.at(-3).label;
+    expect(['available', 'downloading', 'downloaded'].map(labelFor)).toEqual([
+      'Download Update (2.0.0)...', 'Downloading Update (2.0.0)...', 'Install Update (2.0.0)...',
+    ]);
+  });
+});
+
 describe('buildMenuTemplate on darwin', () => {
   const build = (extra = {}) => buildMenuTemplate({
     documentOpen: true, isDev: false, platform: 'darwin', handlers: stubHandlers(), ...extra,
@@ -215,13 +226,17 @@ describe('buildMenuTemplate on darwin', () => {
     app.find((i) => i.label === 'About MDZip Studio').click();
     expect(handlers.showAbout).toHaveBeenCalledTimes(1);
     expect(handlers.quit).toHaveBeenCalledTimes(1);
-    expect(handlers.checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(handlers.showUpdates).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the update call to action in the app menu and marks Help', () => {
-    const template = build({ updateAvailableVersion: '1.3.25' });
+  it('shows the update call to action in the app menu and in Help, which it marks', () => {
+    const handlers = stubHandlers();
+    const template = build({ update: { version: '1.3.25', stage: 'available' }, handlers });
     expect(labelsOf(template[0].submenu)).toContain('Download Update (1.3.25)...');
-    expect(template.map((m) => m.label)).toContain('Help •');
+    const help = findMenu(template, 'Help •').submenu;
+    expect(labelsOf(help).slice(-3)).toEqual(['Report a Problem...', '[separator]', 'Download Update (1.3.25)...']);
+    help.at(-1).click();
+    expect(handlers.showUpdates).toHaveBeenCalledTimes(1);
   });
 
   it('has no File > Exit', () => {
@@ -421,7 +436,7 @@ describe('buildPreviewMenuTemplate (macOS)', () => {
   });
 
   it('shows the update call to action when one is pending', () => {
-    const template = buildPreviewMenuTemplate({ handlers: stubHandlers(), updateAvailableVersion: '2.0.0' });
+    const template = buildPreviewMenuTemplate({ handlers: stubHandlers(), update: { version: '2.0.0', stage: 'available' } });
     expect(labelsOf(template[0].submenu)).toContain('Download Update (2.0.0)...');
   });
 });

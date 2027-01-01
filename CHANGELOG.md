@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Documents open in **View**, to read them, instead of Split. The buttons at the top of the document switch to Split or Edit as before. New and empty documents still open in Split, ready to type, and so do Mermaid files, with the diagram beside its source. Reloading or converting a document keeps the view it's in.
 - The start screen's preview of a recent file shows each image from the web as a labeled box, and says they aren't loaded, as the File Explorer preview does.
 - With **View → Load Remote Images** off, a document shows each image from the web as a labeled box instead of a broken picture.
+- **Check for Updates** and **Download Update** in the menus open **About**, which has what's new, the download's progress and the button to install it, instead of a series of messages. The dot on **Help** stays until the update is installed, and the menu item then says **Install Update**.
 
 ### Fixed
 
@@ -36,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Exporting a document you imported with **Conversion notes** on no longer shows a warning that the notes were left out. Studio adds them for you to read, not to export.
 - The Import dialog's message when no program can convert a file reads properly for every kind of file.
 - Pointing at a recent file on the start screen never loads a background image from the web that the file asks for.
+- On Mac, **Help** lists **Download Update** when there is one, as the dot on it suggests. It was only in the **MDZip Studio** menu.
 - Since 1.12.0-beta.1: thumbnails in File Explorer no longer have small black corners. Files you looked at with that beta can keep theirs until they change.
 
 ## [1.11.0] - 2026-12-28

@@ -21,9 +21,10 @@ choco upgrade mdzip-studio
 > the file. To proceed: in the browser's download list choose **Keep**, then on
 > the SmartScreen prompt click **More info → Run anyway**.
 
-Updates are **manual** — MDZip Studio never checks for or installs updates on
-its own. Use **Help → Check for Updates…**; if a newer release is found you
-confirm the download, then choose when to restart and install it.
+Nothing downloads or installs on its own. Studio looks for a newer release in
+the background, and puts a dot on **Help** when there is one. **Help → About**
+shows what's new, downloads it and installs it when you say so, and can turn the
+background checks off. **Help → Check for Updates…** looks right away.
 
 ### Portable version (no install)
 
@@ -75,8 +76,8 @@ The same first-launch steps apply, since the app is the same unsigned build.
 
 ### Updates on Mac
 
-Updates are manual, as on Windows. Use **MDZip Studio → Check for Updates…**
-(or **Help → Check for Updates…**); if a newer release is found, Studio
+As on Windows, **MDZip Studio → About MDZip Studio** shows when there's a newer
+release, and **Check for Updates…** in the same menu looks right away. Studio
 downloads the new `.dmg` for you to open and drag to Applications over the old
 copy. Homebrew users can run `brew upgrade --cask mdzip-studio` instead.
 

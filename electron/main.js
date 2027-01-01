@@ -81,20 +81,11 @@ const {
   isNewerVersion,
   isPrerelease,
   macDownloadPath,
-  macUpdateAvailableDialog,
-  macUpdateDownloadedDialog,
   macUpdateErrorDialog,
   macUpdateFromRelease,
   newerReleases,
-  homebrewUpdateDialog,
-  portableUpdateAvailableDialog,
-  updateAvailableDialog,
-  updateNotAvailableDialog,
-  updateDownloadedDialog,
-  updateDownloadingDialog,
-  updateErrorDialog,
 } = require('./lib/updater');
-const { createUpdateState, markdownNotes, releaseNotesOf, releaseUrl } = require('./lib/update-state');
+const { createUpdateState, markdownNotes, menuUpdateOf, releaseNotesOf, releaseUrl } = require('./lib/update-state');
 const { portableDirFor } = require('./lib/portable');
 const { buildMenuTemplate, buildPreviewMenuTemplate, buildDockMenuTemplate } = require('./lib/menu');
 const { isRecentFile, readRecentPreview } = require('./lib/recent-preview');
@@ -425,29 +416,16 @@ if (process.platform === 'win32') {
 // --- Updates (electron-updater, GitHub Releases) --------------------------
 // Nothing downloads or installs on its own. A quiet background check runs a
 // short time after launch and every few hours after that; when it finds a newer
-// release it just marks the Help menu (see buildMenuTemplate's
-// updateAvailableVersion) — no dialog. The user opts in from there (or from
-// Help → Check for Updates), confirms the download, and confirms the install on
-// the next restart. The feed is the `publish` block in package.json, baked into
-// app-update.yml at build time. Updates only work in a packaged build; in dev
+// release it just marks the Help menu (see buildMenuTemplate's `update`). Help >
+// About shows the update, what's new in it and how far its download is, and is
+// where the user downloads and installs it: the menu items only open About. The
+// feed is the `publish` block in package.json, baked into app-update.yml at
+// build time. Updates only work in a packaged build; in dev
 // the feed is absent and checkForUpdates() rejects.
 const UPDATE_CHECK_STARTUP_DELAY_MS = 15_000;
 const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 let updaterWired = false;
-// The window to parent an outcome dialog to — only one check runs at a time.
-let updateDialogParent = null;
-// Whether the most recent check was user-initiated. Background checks stay
-// silent on "up to date" / error; only the menu marker reacts.
-let updateCheckIsUserInitiated = false;
-// Info from the last `update-available` while a newer release is still waiting
-// to be downloaded — drives the Help-menu indicator. Cleared once the update is
-// downloaded (or the app restarts into it).
-let availableUpdateInfo = null;
-// Whether the download under way was started from a dialog, which then says
-// it's ready; one started in Help > About shows it there.
-let updateDownloadFromDialog = false;
-
 function updateKind() {
   if (process.platform === 'darwin') return isHomebrewInstall(existsSync) ? 'homebrew' : 'mac';
   return isPortable ? 'portable' : 'install';
@@ -455,6 +433,9 @@ function updateKind() {
 
 // What About shows, in every window that has it open.
 let recheckForUpdates = false;
+// The update the menus show, to rebuild them only when that changes.
+let menuUpdateShown = 'null';
+const menuUpdate = () => menuUpdateOf(updates.get(), app.getVersion());
 const updates = createUpdateState({
   supported: app.isPackaged,
   kind: updateKind(),
@@ -464,6 +445,11 @@ const updates = createUpdateState({
     for (const win of windows.keys()) {
       if (!win.isDestroyed()) win.webContents.send('mdzip:update-state', state);
     }
+    const shown = JSON.stringify(menuUpdate());
+    if (shown !== menuUpdateShown) {
+      menuUpdateShown = shown;
+      refreshAllWindowMenus();
+    }
     // Get beta versions changed during a check: look again with the new choice.
     if (recheckForUpdates && state.status !== 'checking') {
       recheckForUpdates = false;
@@ -471,12 +457,6 @@ const updates = createUpdateState({
     }
   },
 });
-
-function refreshAllWindowMenus() {
-  for (const win of windows.keys()) {
-    if (!win.isDestroyed()) refreshWindowMenu(win);
-  }
-}
 
 function wireAutoUpdater() {
   if (updaterWired) return;
@@ -495,50 +475,13 @@ function wireAutoUpdater() {
       return;
     }
     updates.available(info.version, offeredBeta ? betaNotes(offeredBeta) : releaseNotesOf(info));
-    availableUpdateInfo = info;
-    refreshAllWindowMenus();
-    // Background check: just the menu marker, no interruption.
-    if (!updateCheckIsUserInitiated) return;
-    if (isPortable) {
-      showAppDialog(updateDialogParent, portableUpdateAvailableDialog(info, app.getVersion()))
-        .then(({ response }) => {
-          if (response === 0) void shell.openExternal(downloadPageOf(info.version));
-        });
-      return;
-    }
-    showAppDialog(updateDialogParent, updateAvailableDialog(info, app.getVersion()))
-      .then(({ response }) => {
-        if (response === 0) startUpdateDownload(true);
-      });
   });
 
   autoUpdater.on('download-progress', ({ percent }) => updates.progress(percent));
 
-  autoUpdater.on('update-not-available', () => {
-    updates.current();
-    // A pending marker but the release is gone (pulled/yanked) — drop it.
-    if (availableUpdateInfo) {
-      availableUpdateInfo = null;
-      refreshAllWindowMenus();
-    }
-    if (!updateCheckIsUserInitiated) return;
-    showAppDialog(updateDialogParent, updateNotAvailableDialog(app.getVersion()));
-  });
-
-  autoUpdater.on('update-downloaded', (info) => {
-    updates.downloaded();
-    // It's now waiting on a restart, not a download — clear the "download me"
-    // marker (the restart prompt below, and one on quit, carry it from here).
-    availableUpdateInfo = null;
-    refreshAllWindowMenus();
-    if (updateDownloadFromDialog) showUpdateReadyDialog(info);
-  });
-
-  autoUpdater.on('error', (error) => {
-    updates.failed(error);
-    if (!updateCheckIsUserInitiated) return;
-    showAppDialog(updateDialogParent, updateErrorDialog(error));
-  });
+  autoUpdater.on('update-not-available', () => updates.current());
+  autoUpdater.on('update-downloaded', () => updates.downloaded());
+  autoUpdater.on('error', (error) => updates.failed(error));
 }
 
 // Help > About > Check for updates automatically. Turning it on checks now.
@@ -587,11 +530,8 @@ function goBackToFullRelease() {
   saveUpdateSetting({ betaUpdates: false });
   updates.setBeta(false);
   // A beta the menu was offering no longer is.
-  availableUpdateInfo = null;
-  refreshAllWindowMenus();
-  updateCheckIsUserInitiated = false;
-  updateDialogParent = anyWindow();
-  if (process.platform === 'darwin') void checkForUpdatesMac(false, true);
+  updates.unchecked();
+  if (process.platform === 'darwin') void checkForUpdatesMac(true);
   else void runUpdateCheck(true);
 }
 
@@ -630,24 +570,13 @@ async function runUpdateCheck(back = false) {
     await pointUpdaterAtBeta();
   } catch (error) {
     updates.failed(error);
-    if (updateCheckIsUserInitiated) showAppDialog(updateDialogParent, updateErrorDialog(error));
     return;
   }
   await autoUpdater.checkForUpdates().catch(() => {});
 }
 
-function showUpdateReadyDialog(info) {
-  showAppDialog(updateDialogParent, updateDownloadedDialog(info))
-    .then(({ response }) => {
-      if (response === 0) autoUpdater.quitAndInstall();
-    });
-}
-
-function startUpdateDownload(fromDialog) {
-  // Both the menu's dialog and About can ask: only the first starts it.
+function startUpdateDownload() {
   if (!updates.canDownload()) return;
-  updateDownloadFromDialog = fromDialog;
-  updateCheckIsUserInitiated = fromDialog;
   updates.downloading();
   autoUpdater.downloadUpdate().catch(() => {});
 }
@@ -671,16 +600,13 @@ async function fetchMacUpdateInfo() {
   return macUpdateFromRelease(await fetchReleaseJson(MAC_RELEASE_API_URL), app.getVersion());
 }
 
-async function checkForUpdatesMac(userInitiated, back = false) {
-  updateCheckIsUserInitiated = userInitiated;
-  const parent = updateDialogParent;
+async function checkForUpdatesMac(back = false) {
   let found;
   updates.checking();
   try {
     found = await fetchMacUpdateInfo();
   } catch (error) {
     updates.failed(error);
-    if (userInitiated) showAppDialog(parent, updateErrorDialog(error));
     return;
   }
   if (back && found && isNewerVersion(app.getVersion(), found.version)) {
@@ -690,30 +616,12 @@ async function checkForUpdatesMac(userInitiated, back = false) {
   }
   if (!found?.newer) {
     updates.current();
-    if (availableUpdateInfo) {
-      availableUpdateInfo = null;
-      refreshAllWindowMenus();
-    }
-    if (userInitiated) showAppDialog(parent, updateNotAvailableDialog(app.getVersion()));
     return;
   }
   macUpdateFound = found;
   // Homebrew has no betas, so one comes as a .dmg.
   const kind = updateKind() === 'homebrew' && isPrerelease(found.version) ? 'mac' : updateKind();
   updates.available(found.version, markdownNotes(found.version, found.notes), kind);
-  availableUpdateInfo = { version: found.version };
-  refreshAllWindowMenus();
-  if (!userInitiated) return; // background: just the menu marker
-  const info = { version: found.version };
-  if (kind === 'homebrew') {
-    const { response } = await showAppDialog(parent, homebrewUpdateDialog(info, app.getVersion()));
-    if (response === 0) clipboard.writeText(HOMEBREW_UPGRADE_COMMAND);
-    else if (response === 1) void shell.openExternal(found.releaseUrl);
-    return;
-  }
-  const { response } = await showAppDialog(parent, macUpdateAvailableDialog(info, app.getVersion()));
-  if (response === 0) void downloadMacUpdate(found, parent);
-  else if (response === 1) void shell.openExternal(found.releaseUrl);
 }
 
 // Download the release .dmg to ~/Downloads, showing progress on the Dock icon
@@ -721,7 +629,7 @@ async function checkForUpdatesMac(userInitiated, back = false) {
 // the half-written ".part" file is removed on the next failure only.
 // UNVERIFIED on a Mac: net.fetch streaming + redirects from GitHub, Dock progress,
 // whether the saved .dmg gets the quarantine flag, and quit-after-openPath.
-async function downloadMacUpdate(found, parent, fromDialog = true) {
+async function downloadMacUpdate(found, parent) {
   if (macDownloadRunning) return;
   const dmgPath = found.asset ? macDownloadPath(app.getPath('downloads'), found.asset.name) : null;
   if (!dmgPath) {
@@ -773,13 +681,6 @@ async function downloadMacUpdate(found, parent, fromDialog = true) {
   macDownloadRunning = false;
   macUpdateDmgPath = dmgPath;
   updates.downloaded();
-  if (fromDialog) await showMacUpdateReadyDialog(parent);
-}
-
-async function showMacUpdateReadyDialog(parent) {
-  const { response } = await showAppDialog(parent, macUpdateDownloadedDialog({ version: updates.get().version }));
-  if (response === 0) void openMacInstaller();
-  else if (response === 1) shell.showItemInFolder(macUpdateDmgPath);
 }
 
 // Open the .dmg first, then quit through the normal path so unsaved-changes
@@ -789,44 +690,21 @@ async function openMacInstaller() {
   app.quit();
 }
 
-function checkForUpdates(win) {
-  updateDialogParent = win ?? null;
-  updateCheckIsUserInitiated = true;
-  if (!app.isPackaged) {
-    showAppDialog(win, {
-      type: 'info',
-      title: 'Check for Updates',
-      message: 'Updates are only available in an installed build.',
-      detail: 'Run an installed copy of MDZip Studio to check for and download updates.',
-    });
-    return;
-  }
-  // About may have it coming down, or ready, already.
-  const { status } = updates.get();
-  if (status === 'downloading') {
-    updateDownloadFromDialog = true;
-    showAppDialog(win, updateDownloadingDialog(updates.get()));
-    return;
-  }
-  if (process.platform === 'darwin') {
-    if (status === 'downloaded') void showMacUpdateReadyDialog(win);
-    else void checkForUpdatesMac(true);
-    return;
-  }
-  if (status === 'downloaded') {
-    showUpdateReadyDialog(updates.get());
-    return;
-  }
-  void runUpdateCheck();
+// Help > Check for Updates, or Download/Install Update: About has the rest.
+// Without an update to show, or after a check that failed, it looks for one.
+function showUpdates(win) {
+  if (!menuUpdate() || updates.get().status === 'error') checkForUpdatesInBackground();
+  // The print preview's menu on a Mac opens it in the window behind.
+  if (win?.isMinimized()) win.restore();
+  win?.focus();
+  dispatchOrOpenWindow(win, 'mdzip-studio:show-about');
 }
 
-// The background check, and About's own: no dialogs, whatever the outcome.
+// Every check says what it found in About and the menus, never in a dialog.
 function checkForUpdatesInBackground() {
   if (!updates.canCheck()) return;
-  updateCheckIsUserInitiated = false;
-  updateDialogParent = anyWindow();
   if (process.platform === 'darwin') {
-    void checkForUpdatesMac(false);
+    void checkForUpdatesMac();
     return;
   }
   void runUpdateCheck();
@@ -850,8 +728,8 @@ ipcMain.handle('mdzip:update-action', (event, action) => {
   } else if (action === 'download' && status === 'available') {
     if (kind === 'portable') void shell.openExternal(downloadPageOf(version));
     else if (kind === 'homebrew') clipboard.writeText(HOMEBREW_UPGRADE_COMMAND);
-    else if (kind === 'mac') void downloadMacUpdate(macUpdateFound, BrowserWindow.fromWebContents(event.sender), false);
-    else startUpdateDownload(false);
+    else if (kind === 'mac') void downloadMacUpdate(macUpdateFound, BrowserWindow.fromWebContents(event.sender));
+    else startUpdateDownload();
   } else if (action === 'install' && status === 'downloaded') {
     if (kind === 'mac') void openMacInstaller();
     else autoUpdater.quitAndInstall();
@@ -3703,7 +3581,7 @@ function menuHandlersFor(win) {
     showKnownIssues: () => dispatchOrOpenWindow(win, 'mdzip-studio:show-known-issues'),
     showChangelog: () => dispatchOrOpenWindow(win, 'mdzip-studio:show-changelog'),
     reportProblem: () => void reportProblem(win),
-    checkForUpdates: () => checkForUpdates(win),
+    showUpdates: () => showUpdates(win),
     showAbout: () => dispatchOrOpenWindow(win, 'mdzip-studio:show-about'),
     exportDraft: () => dispatchAppEvent(win, 'mdzip-studio:export-draft'),
   };
@@ -3728,7 +3606,7 @@ function refreshWindowMenu(win) {
     isDev,
     platform: process.platform,
     handlers: menuHandlersFor(win),
-    updateAvailableVersion: availableUpdateInfo?.version ?? null,
+    update: menuUpdate(),
     recentFiles: latestRecentFiles,
     pinnedCount: latestPinnedCount,
     remoteImages: getSettings().remoteImages,
@@ -3746,7 +3624,7 @@ function refreshWindowMenu(win) {
 // whenever it changes — not just the window that reported it.
 function refreshAllWindowMenus() {
   for (const win of windows.keys()) {
-    refreshWindowMenu(win);
+    if (!win.isDestroyed()) refreshWindowMenu(win);
   }
   // No window currently owns the menu (e.g. app idle after the last close):
   // still refresh the no-window menu so the update marker / recents show.
@@ -3764,11 +3642,11 @@ function applyDarwinMenu(win) {
   if (process.platform !== 'darwin') return;
   const target = win && !win.isDestroyed() ? win : null;
   darwinMenuWin = target;
-  const updateAvailableVersion = availableUpdateInfo?.version ?? null;
+  const update = menuUpdate();
   let template;
   if (target && target === printPreviewWindow) {
     template = buildPreviewMenuTemplate({
-      updateAvailableVersion,
+      update,
       handlers: {
         ...menuHandlersFor(anyWindow()),
         quickPrint: () => quickPrintPreviewPdf(),
@@ -3781,7 +3659,7 @@ function applyDarwinMenu(win) {
       isDev,
       platform: process.platform,
       handlers: menuHandlersFor(target),
-      updateAvailableVersion,
+      update,
       recentFiles: latestRecentFiles,
       pinnedCount: latestPinnedCount,
       remoteImages: getSettings().remoteImages,

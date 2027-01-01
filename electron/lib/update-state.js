@@ -1,6 +1,5 @@
-// What Studio knows about updates, in one place: the Help menu's dialogs and
-// the About tab both read and change it, so there is one check and one
-// download at a time. Electron-free so it's unit-testable; main.js feeds it.
+// What Studio knows about updates, in one place: About shows and changes it, and
+// the menus show it, so there is one check and one download at a time. Electron-free so it's unit-testable; main.js feeds it.
 //
 // status: 'unavailable' (not an installed build), 'idle' (not checked yet),
 // 'checking', 'current', 'available', 'downloading', 'downloaded', 'error'.
@@ -10,7 +9,7 @@
 // beta: whether Get beta versions is on.
 // back: whether `version` is the full release to go back to from a beta.
 
-const { isPrerelease } = require('./updater');
+const { isNewerVersion, isPrerelease } = require('./updater');
 
 const RELEASES_URL = 'https://github.com/mdzip-project/mdzip-studio/releases';
 
@@ -42,6 +41,14 @@ function releaseNotesOf(info) {
 function markdownNotes(version, body) {
   const text = typeof body === 'string' ? withoutDownloads(body) : '';
   return text.trim() ? [{ version, format: 'markdown', text }] : [];
+}
+
+// What the menus say about an update: its version and how far along it is, or
+// null. It stays while a later check runs or fails. The full release offered in
+// place of a beta isn't one: only About, which was asked for it, shows that.
+function menuUpdateOf({ status, version }, currentVersion) {
+  if (!version || !isNewerVersion(version, currentVersion)) return null;
+  return { version, stage: status === 'downloading' || status === 'downloaded' ? status : 'available' };
 }
 
 function createUpdateState({ supported, kind = 'install', asksPassword = false, onChange = () => {} }) {
@@ -100,4 +107,4 @@ function createUpdateState({ supported, kind = 'install', asksPassword = false, 
   };
 }
 
-module.exports = { RELEASES_URL, createUpdateState, markdownNotes, releaseNotesOf, releaseUrl };
+module.exports = { RELEASES_URL, createUpdateState, markdownNotes, menuUpdateOf, releaseNotesOf, releaseUrl };
