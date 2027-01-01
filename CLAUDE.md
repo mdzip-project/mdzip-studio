@@ -90,8 +90,6 @@ mdzip-studio/
 ├── electron/
 │   ├── main.js                     # Electron main process
 │   └── preload.js                  # IPC preload script
-├── design/
-│   └── MDZip Studio Plan.md        # Project plan and goals
 ├── package.json                    # Dependencies and scripts
 ├── angular.json                    # Angular CLI configuration
 ├── tsconfig.json                   # TypeScript configuration

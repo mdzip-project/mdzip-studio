@@ -17,10 +17,11 @@ When a requested change belongs in another MDZip repo, the normal procedure is
 to file a GitHub issue or enhancement request in that repo and keep Studio
 changes limited to this repository.
 
-**Design documents** — read these before working on features or UI:
-- [design/MDZip Studio Plan.md](design/MDZip%20Studio%20Plan.md) — goals, scope, and phased roadmap
-- `design/UX.mdz` — UX designs and interaction specs (open in MDZip Studio to view)
-- `design/Enhancements.mdz` — proposed enhancements and feature ideas (open in MDZip Studio to view)
+**Design documents** — read these before working on features or UI, when you have them
+(`private/` is on the maintainer's computer, not in the repository):
+- `private/design/MDZip Studio Plan.md` — goals, scope, and phased roadmap
+- `private/design/UX.mdz` — UX designs and interaction specs (open in MDZip Studio to view)
+- `private/design/Enhancements.mdz` — proposed enhancements and feature ideas (open in MDZip Studio to view)
 
 ## Platforms and releases
 
@@ -115,9 +116,6 @@ mdzip-studio/
 ├── electron/
 │   ├── main.js                     # Electron main process
 │   └── preload.js                  # IPC preload script
-├── design/
-│   ├── editor-ng-request.md        # Open issues filed against @mdzip/editor-ng
-│   └── MDZip Studio Plan.md        # Project plan and goals
 ├── package.json                    # Dependencies and scripts
 ├── angular.json                    # Angular CLI configuration
 ├── tsconfig.json                   # TypeScript configuration
@@ -335,7 +333,6 @@ npm test
 
 ## Additional Resources
 
-- [MDZip Studio Plan](design/MDZip%20Studio%20Plan.md)
 - [Angular 21 Docs](https://angular.io)
 - [Electron Docs](https://www.electronjs.org/docs)
 - [RxJS Docs](https://rxjs.dev)
