@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Studio has its own icon: the MDZip folder with a pencil, on a slate blue tile at larger sizes. `.mdz` files keep the MDZip icon, so the app and its documents are easier to tell apart. A shortcut pinned to the taskbar can show the old icon until you unpin it and pin it again.
+- Studio has its own icon: the MDZip folder with a pencil, on a slate blue tile. `.mdz` files keep the MDZip icon, so the app and its documents are easier to tell apart. A shortcut pinned to the taskbar can show the old icon until you unpin it and pin it again.
 - Documents open in **View**, to read them, instead of Split. The buttons at the top of the document switch to Split or Edit as before. New and empty documents still open in Split, ready to type, and so do Mermaid files, with the diagram beside its source. Reloading or converting a document keeps the view it's in.
 - The start screen's preview of a recent file shows each image from the web as a labeled box, and says they aren't loaded, as the File Explorer preview does.
 - With **View → Load Remote Images** off, a document shows each image from the web as a labeled box instead of a broken picture.
