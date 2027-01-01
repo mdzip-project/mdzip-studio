@@ -302,7 +302,7 @@ release-pipeline work that was tagged as 1.3.22 and 1.3.23 but never published.
 - **CI release pipeline** — pushing a `v*` tag now builds Windows **and** Linux
   in GitHub Actions and uploads every artifact (`.exe`/`.deb`/`.AppImage` plus
   the `latest*.yml` update feeds and blockmap) to a draft GitHub release for
-  review before publishing. See `RELEASE_CHECKLIST.md`. (mdzip-studio#9)
+  review before publishing. (mdzip-studio#9)
 - **Background update check** — Studio now checks for a newer release shortly
   after launch and every few hours after that. Nothing downloads or installs on
   its own; when an update is found the Help menu gets a "•" and its

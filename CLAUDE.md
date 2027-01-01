@@ -14,7 +14,8 @@ MDZip Studio is a reference desktop application for the MDZip ecosystem, built w
 MDZip Studio ships for **Windows** (NSIS installer + portable), **Linux**
 (`.deb`, `.rpm` + AppImage) and **macOS** (universal `.dmg` + `.zip`). Tag pushes
 (`v*`) run `.github/workflows/release.yml`, which builds each platform on its
-own runner into one draft GitHub release; see `RELEASE_CHECKLIST.md`.
+own runner into one draft GitHub release; see `private/RELEASE_CHECKLIST.md`
+(kept on the maintainer's computer; `private/` is not in the repository).
 
 - `electron-builder` only builds for the host OS. The macOS target can only be
   built on a Mac (CI uses `macos-15`); Windows and Linux outputs must not change
