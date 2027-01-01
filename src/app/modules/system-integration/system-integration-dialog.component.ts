@@ -1270,7 +1270,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       case 'off':
         return {
           id: 'search', title, tone: 'off', status: 'Off',
-          detail: `Windows Search finds .mdz files by name only. ${everyone}`,
+          detail: `Windows Search doesn’t look inside .mdz files, and finds new ones by name only. Files it had already read can still be found by their words until they change, or until you rebuild its index. ${everyone}`,
           action: { label: 'Turn On…', run: () => void this.runAndRefresh('search-on') },
         };
       case 'portable':
