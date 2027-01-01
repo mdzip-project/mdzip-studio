@@ -87,7 +87,6 @@
 ### Documentation
 ✅ CLAUDE.md: Comprehensive development guide  
 ✅ README.md: User and developer documentation  
-✅ Design doc: Project goals and architecture (design/MDZip Studio Plan.md)  
 ✅ Code comments: Minimal, focused on non-obvious logic  
 
 ## Git History
@@ -199,7 +198,6 @@ npm run build:electron  # Electron-builder package creation
 
 ## References
 
-- **Plan:** [Design document](design/MDZip Studio Plan.md)
 - **MDZip Spec:** https://github.com/mdzip-project/mdzip-spec
 - **MDZip Org:** https://github.com/mdzip-project
 - **Dev Guide:** [CLAUDE.md](CLAUDE.md)

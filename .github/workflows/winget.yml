@@ -12,7 +12,7 @@ name: Publish to WinGet
 #
 # A release that changes the installer's switches, scopes or dependencies
 # needs its own winget/MDZip.Studio/<version>/ before it's tagged (see
-# winget-todo.md). To submit one by hand instead, run
+# private/winget-todo.md, not in the repository). To submit one by hand instead, run
 # gh variable set WINGET_AUTO --body false before publishing, and
 # gh variable delete WINGET_AUTO afterwards.
 #
