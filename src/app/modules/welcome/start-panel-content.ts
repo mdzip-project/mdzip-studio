@@ -22,37 +22,44 @@ export interface Tip extends Highlight {
 }
 
 // Shown once after updating to this minor version. For each release with
-// something new to see: change `version` and pick three or four.
-export const WHATS_NEW: { version: string; highlights: readonly Highlight[] } = {
+// something new to see: change `version` and `since`, and pick three to five.
+// `since` is the version most people are coming from, when the one just before
+// was out too briefly for many to have it.
+export const WHATS_NEW: { version: string; since: string; highlights: readonly Highlight[] } = {
   version: '1.12',
+  since: '1.10',
   highlights: [
     {
       platform: 'win32',
-      title: 'Find and spot your .mdz files',
-      text: 'Windows Search looks inside them, and File Explorer shows a thumbnail of each.',
+      title: 'See and find documents in File Explorer',
+      text: 'Previews, thumbnails, and search that looks inside .mdz files. On Mac and Linux too.',
       help: { page: 'system-integration.md', anchor: 'searching-inside-mdz-files' },
     },
     {
       platform: 'darwin',
-      title: 'Find and spot your .mdz files',
-      text: 'Spotlight looks inside them, and Finder shows a thumbnail of each.',
+      title: 'See and find documents in Finder',
+      text: 'Quick Look previews, thumbnails, and Spotlight search that looks inside .mdz files. On Windows and Linux too.',
       help: { page: 'system-integration.md', anchor: 'searching-inside-mdz-files' },
     },
     {
       platform: 'linux',
-      title: 'Find .mdz files by what’s inside',
-      text: 'Search in GNOME Files, or search content in Nemo, looks inside your documents.',
+      title: 'See and find documents in your file manager',
+      text: 'Previews, thumbnails, and search that looks inside .mdz files. On Windows and Mac too.',
       help: { page: 'system-integration.md', anchor: 'searching-inside-mdz-files' },
+    },
+    {
+      title: 'Math',
+      text: 'Write a formula like $x^2$ and the preview, prints and PDFs draw it.',
+      help: { page: 'getting-started.md', anchor: 'math' },
+    },
+    {
+      title: 'A new icon for Studio',
+      text: 'A folder with a pencil, so you can tell the app from your .mdz files.',
     },
     {
       title: 'Pin your recent files',
       text: 'Point at one and choose its pin to keep it at the top.',
       help: { page: 'getting-started.md', anchor: 'the-start-screen' },
-    },
-    {
-      title: 'Documents open ready to read',
-      text: 'They start in View. Switch to Split or Edit at the top when you want to write.',
-      help: { page: 'getting-started.md', anchor: 'edit-split-and-view' },
     },
     {
       title: 'Try new features early',
