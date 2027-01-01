@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Studio has its own icon: the MDZip folder with a pencil, on a slate blue tile at larger sizes. `.mdz` files keep the MDZip icon, so the app and its documents are easier to tell apart. A shortcut pinned to the taskbar can show the old icon until you unpin it and pin it again.
+- Studio has its own icon: the MDZip folder with a pencil, on a slate blue tile. `.mdz` files keep the MDZip icon, so the app and its documents are easier to tell apart. A shortcut pinned to the taskbar can show the old icon until you unpin it and pin it again.
 - Documents open in **View**, to read them, instead of Split. The buttons at the top of the document switch to Split or Edit as before. New and empty documents still open in Split, ready to type, and so do Mermaid files, with the diagram beside its source. Reloading or converting a document keeps the view it's in.
 - The start screen's preview of a recent file shows each image from the web as a labeled box, and says they aren't loaded, as the File Explorer preview does.
 - With **View → Load Remote Images** off, a document shows each image from the web as a labeled box instead of a broken picture.
@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Footnotes in a long document keep their numbers. They could show as 7 and 8 instead of 1 and 2 after the preview was drawn again, as it is while you type.
+- Switching between light and dark keeps your place in the document, in Studio and in the File Explorer, Quick Look and Linux previews. It used to go back to the top.
 - Turning off **View → Load Remote Images** takes effect at once, in every open window. Images a window had already shown used to stay until Studio was restarted.
 - Exporting a document you imported with **Conversion notes** on no longer shows a warning that the notes were left out. Studio adds them for you to read, not to export.
 - The Import dialog's message when no program can convert a file reads properly for every kind of file.
@@ -47,7 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Mac, Finder previews `.mdz` and Markdown files with Quick Look: select one and press Space, or show the preview pane. It's the same reading view as Studio, with the pictures, Mermaid diagrams and an archive's file list, light or dark with the system. Open Studio once after installing it, so macOS finds the preview. If another app also previews these files, macOS chooses which one to show.
 - On Linux, the `.deb` and `.rpm` preview `.mdz` and Markdown files in GNOME Files: select one and press Space. It's the same reading view as Studio, with the pictures, Mermaid diagrams and an archive's file list, light or dark with the desktop. With GNOME 51 or later (Fedora 45, for one) it's on for everyone; with GNOME 50 and earlier (Ubuntu 26.04 LTS), **Help → System Integration** turns it on for your account. The AppImage can't install it.
 - On Linux Mint, the `.deb` adds the same preview to Nemo: select a `.mdz` or Markdown file and press Space.
-- On Linux, `.mdz` files have thumbnails in GNOME Files, Nemo and KDE's Dolphin: a page with the document's title and author (or page count), or its cover image when it has one.
+- On Linux, `.mdz` files have thumbnails in GNOME Files, Nemo and KDE's Dolphin: a page with the document's title and author (or page count), or its cover image when it has one. Dolphin's Information panel (F11) shows the document's first lines too.
 - On Linux, **Help → System Integration** says whether your file manager can preview `.mdz` files, and gives the command that installs or updates its previewer when that's what's missing.
 - Previews show where a link goes: with the mouse over one, the link is highlighted and its address shows in the bottom corner.
 - Studio opens Mermaid diagram files (`.mmd` and `.mermaid`): the diagram beside its source, drawn again as you type. **Save** keeps the file plain Mermaid source, and **Save As** a `.md` or `.mdz` puts the diagram in a document. On Windows, Studio appears under **Open with** for them; it isn't made the default.

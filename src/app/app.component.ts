@@ -1529,6 +1529,9 @@ export class AppComponent implements OnDestroy {
   // The extension name is intentionally versioned by behavior. editor-ng keys
   // extension updates by name, so changing hook behavior under the same name can
   // leave a live dev window with a stale extension until the view is recreated.
+  //
+  // Each has updateColorScheme, if only to do nothing: without it the editor
+  // draws the whole preview again on a theme change, and it scrolls to the top.
   readonly markdownExtensions: readonly MdzipMarkdownRenderExtension[] = [
     mermaidFileExtension(
       () => this.mermaidFile() !== null,
@@ -1542,12 +1545,14 @@ export class AppComponent implements OnDestroy {
     {
       name: 'studio-html-image-layout',
       mount: (container) => this.mountHtmlImageLayout(container),
+      updateColorScheme: () => {},
     },
     {
       name: 'studio-relative-images-mounted',
       sanitize: { addAttr: [MARKDOWN_IMAGE_SOURCE_ATTR] },
       transformHtml: (html, context) => this.markRelativeMarkdownImages(html, context),
       mount: (container, context) => this.mountRelativeMarkdownImages(container, context),
+      updateColorScheme: () => {},
     },
     {
       // Copying preview text into another app (e.g. Word) loses images: the
@@ -1558,6 +1563,7 @@ export class AppComponent implements OnDestroy {
       // so it doesn't reintroduce the keystroke-lag that data: URIs caused there.
       name: 'studio-copy-images-inline',
       mount: (container) => this.mountCopyImagesInline(container),
+      updateColorScheme: () => {},
     },
   ];
 
@@ -1574,7 +1580,7 @@ export class AppComponent implements OnDestroy {
   readonly recentPreviewExtensions: readonly MdzipMarkdownRenderExtension[] = [
     mdzipMermaidExtension({ loadMermaid: loadStudioMermaid }),
     mdzipMathExtension(),
-    { name: 'studio-html-image-layout', mount: (container) => this.mountHtmlImageLayout(container) },
+    { name: 'studio-html-image-layout', mount: (container) => this.mountHtmlImageLayout(container), updateColorScheme: () => {} },
   ];
 
   readonly appVersion = APP_VERSION;
