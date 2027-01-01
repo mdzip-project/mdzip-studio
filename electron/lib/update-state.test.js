@@ -56,6 +56,32 @@ describe('update state', () => {
     expect([updates.canCheck(), updates.canDownload()]).toEqual([false, false]);
   });
 
+  it('offers the full release before a beta, until the next check', () => {
+    const updates = createUpdateState({ supported: true });
+    updates.available('1.12.0-beta.8', [{ version: '1.12.0-beta.8', format: 'markdown', text: 'New' }]);
+    updates.backTo('1.11.0');
+    expect(updates.get()).toMatchObject({ status: 'available', kind: 'install', back: true, version: '1.11.0', url: releaseUrl('1.11.0'), notes: [] });
+    updates.downloading();
+    updates.failed(new Error('offline'));
+    expect(updates.get()).toMatchObject({ status: 'available', back: true, version: '1.11.0' });
+    updates.checking();
+    expect(updates.get().back).toBe(false);
+    updates.backTo('1.11.0');
+    updates.available('1.12.0', []);
+    expect(updates.get().back).toBe(false);
+    updates.backTo('1.11.0');
+    updates.unchecked();
+    expect(updates.get()).toMatchObject({ status: 'idle', back: false, version: null });
+  });
+
+  it("goes back with a .dmg over a Homebrew install, which Homebrew can't do", () => {
+    const updates = createUpdateState({ supported: true, kind: 'homebrew' });
+    updates.backTo('1.11.0');
+    expect(updates.get().kind).toBe('mac');
+    updates.available('1.12.0', []);
+    expect(updates.get().kind).toBe('homebrew');
+  });
+
   it('keeps the update after a failed download, and says why', () => {
     const updates = createUpdateState({ supported: true });
     updates.available('1.12.0', []);

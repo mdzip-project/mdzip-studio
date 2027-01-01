@@ -79,8 +79,8 @@ export const WHATS_NEW: { version: string; since: string; highlights: readonly H
       help: { page: 'getting-started.md', anchor: 'the-start-screen' },
     },
     {
-      title: 'Math',
-      text: 'Write a formula like $x^2$ and the preview, prints and PDFs draw it.',
+      title: 'LaTeX math',
+      text: 'Write a LaTeX formula like $x^2$ and the preview, prints and PDFs draw it.',
       help: { page: 'getting-started.md', anchor: 'math' },
     },
     {

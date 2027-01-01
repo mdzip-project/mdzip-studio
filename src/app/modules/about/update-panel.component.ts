@@ -18,6 +18,7 @@ export interface UpdateState {
   asksPassword: boolean;
   automatic: boolean;
   beta: boolean;
+  back: boolean;
   version: string | null;
   url: string | null;
   notes: UpdateNotes[];
@@ -25,7 +26,7 @@ export interface UpdateState {
   message: string | null;
 }
 
-export type UpdateAction = 'check' | 'download' | 'install';
+export type UpdateAction = 'check' | 'download' | 'install' | 'back';
 
 export interface UpdatesBridge {
   get: () => Promise<UpdateState>;
@@ -61,13 +62,19 @@ export class UpdatePanelComponent implements OnDestroy {
       : sanitizeMdzipHtml(entry.text),
   })));
 
+  // In a beta, unless it's offered already or an update is on its way.
+  readonly canGoBack = computed(() => {
+    const state = this.state();
+    return !!state && this.version.includes('-') && !state.back && ['idle', 'current', 'available', 'error'].includes(state.status);
+  });
+
   // The button for how this copy updates, or null when there's nothing to do.
   readonly action = computed<{ label: string; run: UpdateAction } | null>(() => {
     const state = this.state();
     if (state?.status === 'available') {
       if (state.kind === 'portable') return { label: 'Open download page', run: 'download' };
       if (state.kind === 'homebrew') return { label: this.copied() ? 'Copied' : 'Copy command', run: 'download' };
-      return { label: 'Download update', run: 'download' };
+      return { label: state.back ? `Download version ${state.version}` : 'Download update', run: 'download' };
     }
     if (state?.status === 'downloaded') {
       return { label: state.kind === 'mac' ? 'Open installer and quit' : 'Restart and install', run: 'install' };
@@ -77,13 +84,19 @@ export class UpdatePanelComponent implements OnDestroy {
 
   readonly hint = computed(() => {
     const state = this.state();
+    if (state?.status === 'available' && state.back) {
+      const keeps = 'Your documents and settings stay, but the beta’s new features go.';
+      return state.kind === 'portable'
+        ? `Replace this portable version with it. ${keeps}`
+        : `It replaces this beta. ${keeps}`;
+    }
     if (state?.status === 'available') {
       if (state.kind === 'homebrew') return 'You installed Studio with Homebrew. To update, run this in Terminal: brew upgrade --cask mdzip-studio';
       if (state.kind === 'portable') return 'This is the portable version, which doesn’t update itself. Replace it with the new one; your settings stay in the folder beside it.';
       return null;
     }
     if (state?.status === 'downloaded') {
-      if (state.kind === 'mac') return 'Drag the new MDZip Studio onto the Applications folder to replace this one.';
+      if (state.kind === 'mac') return `Drag ${state.back ? 'MDZip Studio' : 'the new MDZip Studio'} onto the Applications folder to replace this one.`;
       return `It also installs the next time you quit Studio.${state.asksPassword ? ' You may be asked for your password.' : ''}`;
     }
     return null;
@@ -91,7 +104,7 @@ export class UpdatePanelComponent implements OnDestroy {
 
   readonly betaHint = computed(() => {
     if (this.state()?.beta) return 'New features before everyone else gets them. A beta may have bugs, so keep copies of important files.';
-    return this.version.includes('-') ? 'You keep this beta until a newer full release is out.' : null;
+    return this.version.includes('-') && !this.state()?.back ? 'You keep this beta until a newer full release is out, or you go back.' : null;
   });
 
   protected version = APP_VERSION;

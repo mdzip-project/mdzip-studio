@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UpdatePanelComponent, type UpdateState } from './update-panel.component';
 
 const base: UpdateState = {
-  status: 'idle', kind: 'install', asksPassword: false, automatic: true, beta: false, version: null, url: null, notes: [], percent: 0, message: null,
+  status: 'idle', kind: 'install', asksPassword: false, automatic: true, beta: false, back: false, version: null, url: null, notes: [], percent: 0, message: null,
 };
 
-async function open(state: Partial<UpdateState>) {
+async function open(state: Partial<UpdateState>, version?: string) {
   let change: (state: UpdateState) => void = () => undefined;
   const act = vi.fn().mockResolvedValue(undefined);
   const setAutomatic = vi.fn().mockResolvedValue(undefined);
@@ -22,6 +22,7 @@ async function open(state: Partial<UpdateState>) {
     },
   });
   const fixture = TestBed.createComponent(UpdatePanelComponent);
+  (fixture.componentInstance as unknown as { version: string }).version = version ?? '1.11.0';
   await fixture.whenStable();
   fixture.detectChanges();
   const element: HTMLElement = fixture.nativeElement;
@@ -139,6 +140,30 @@ describe('UpdatePanelComponent', () => {
     expect(panel.setBeta).toHaveBeenLastCalledWith(false);
   });
 
+  it('goes back from a beta to the latest full release, in the same steps as an update', async () => {
+    const panel = await open({ status: 'current', beta: true }, '1.12.0-beta.7');
+    const back = () => panel.element.querySelector<HTMLButtonElement>('.update-back');
+    back()!.click();
+    expect(panel.act).toHaveBeenLastCalledWith('back');
+    panel.to({ status: 'checking' });
+    expect(back()).toBeNull();
+    panel.to({ status: 'available', back: true, version: '1.11.0' });
+    expect(panel.text()).toContain('Version 1.11.0 is the latest full release.');
+    expect(panel.text()).toContain('Your documents and settings stay');
+    expect(panel.text()).not.toContain('You keep this beta');
+    expect(panel.element.querySelector('.update-notes')).toBeNull();
+    expect(back()).toBeNull();
+    expect(panel.button()!.textContent).toContain('Download version 1.11.0');
+    panel.button()!.click();
+    expect(panel.act).toHaveBeenLastCalledWith('download');
+    panel.to({ status: 'downloaded', back: true, version: '1.11.0' });
+    expect(panel.button()!.textContent).toContain('Restart and install');
+    // A newer beta on offer doesn't take the choice away; a full release has none.
+    panel.to({ status: 'available', beta: true, version: '1.12.0-beta.8' });
+    expect(back()).not.toBeNull();
+    expect((await open({ status: 'current' })).element.querySelector('.update-back')).toBeNull();
+  });
+
   it('says a beta stays after turning them off, and has no choice where there are no updates', async () => {
     const panel = await open({ status: 'current' });
     panel.fixture.destroy();
@@ -146,7 +171,7 @@ describe('UpdatePanelComponent', () => {
     (fixture.componentInstance as unknown as { version: string }).version = '1.12.0-beta.1';
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('You keep this beta until a newer full release is out.');
+    expect(fixture.nativeElement.textContent).toContain('You keep this beta until a newer full release is out, or you go back.');
     expect((await open({ status: 'unavailable' })).element.querySelector('.update-beta')).toBeNull();
   });
 });

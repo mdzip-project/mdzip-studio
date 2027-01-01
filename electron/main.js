@@ -78,6 +78,7 @@ const {
   RELEASES_API_URL,
   betaToOffer,
   isHomebrewInstall,
+  isNewerVersion,
   isPrerelease,
   macDownloadPath,
   macUpdateAvailableDialog,
@@ -488,6 +489,11 @@ function wireAutoUpdater() {
   autoUpdater.fullChangelog = true;
 
   autoUpdater.on('update-available', (info) => {
+    // Going back from a beta: shown in About, which asked. No menu marker.
+    if (isNewerVersion(app.getVersion(), info.version)) {
+      updates.backTo(info.version);
+      return;
+    }
     updates.available(info.version, offeredBeta ? betaNotes(offeredBeta) : releaseNotesOf(info));
     availableUpdateInfo = info;
     refreshAllWindowMenus();
@@ -573,6 +579,22 @@ function setBetaUpdates(on) {
   else lookForUpdatesAgain();
 }
 
+// Help > About > Go back to the latest full release, in a beta. It turns beta
+// versions off and offers that release, older or not, in About. Nothing
+// downloads until the user says so there.
+function goBackToFullRelease() {
+  if (!isPrerelease(app.getVersion()) || !updates.canCheck()) return;
+  saveUpdateSetting({ betaUpdates: false });
+  updates.setBeta(false);
+  // A beta the menu was offering no longer is.
+  availableUpdateInfo = null;
+  refreshAllWindowMenus();
+  updateCheckIsUserInitiated = false;
+  updateDialogParent = anyWindow();
+  if (process.platform === 'darwin') void checkForUpdatesMac(false, true);
+  else void runUpdateCheck(true);
+}
+
 async function fetchReleaseJson(url) {
   const response = await net.fetch(url, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MDZip-Studio' },
@@ -599,8 +621,10 @@ async function pointUpdaterAtBeta() {
 
 // The 'error' event reports what goes wrong in electron-updater's own check, so
 // its rejection is swallowed here; finding the beta comes before that.
-async function runUpdateCheck() {
+async function runUpdateCheck(back = false) {
   wireAutoUpdater();
+  // Only for this check: an ordinary one never offers an older version.
+  autoUpdater.allowDowngrade = back;
   updates.checking();
   try {
     await pointUpdaterAtBeta();
@@ -647,7 +671,7 @@ async function fetchMacUpdateInfo() {
   return macUpdateFromRelease(await fetchReleaseJson(MAC_RELEASE_API_URL), app.getVersion());
 }
 
-async function checkForUpdatesMac(userInitiated) {
+async function checkForUpdatesMac(userInitiated, back = false) {
   updateCheckIsUserInitiated = userInitiated;
   const parent = updateDialogParent;
   let found;
@@ -657,6 +681,11 @@ async function checkForUpdatesMac(userInitiated) {
   } catch (error) {
     updates.failed(error);
     if (userInitiated) showAppDialog(parent, updateErrorDialog(error));
+    return;
+  }
+  if (back && found && isNewerVersion(app.getVersion(), found.version)) {
+    macUpdateFound = found;
+    updates.backTo(found.version);
     return;
   }
   if (!found?.newer) {
@@ -816,6 +845,8 @@ ipcMain.handle('mdzip:update-action', (event, action) => {
   const { status, kind, version } = updates.get();
   if (action === 'check') {
     checkForUpdatesInBackground();
+  } else if (action === 'back') {
+    goBackToFullRelease();
   } else if (action === 'download' && status === 'available') {
     if (kind === 'portable') void shell.openExternal(downloadPageOf(version));
     else if (kind === 'homebrew') clipboard.writeText(HOMEBREW_UPGRADE_COMMAND);

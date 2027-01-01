@@ -8,6 +8,7 @@
 // open), 'homebrew' (a command to run) or 'portable' (the download page).
 // automatic: whether Check for updates automatically is on.
 // beta: whether Get beta versions is on.
+// back: whether `version` is the full release to go back to from a beta.
 
 const { isPrerelease } = require('./updater');
 
@@ -50,6 +51,7 @@ function createUpdateState({ supported, kind = 'install', asksPassword = false, 
     asksPassword,
     automatic: true,
     beta: false,
+    back: false,
     version: null,
     url: null,
     notes: [],
@@ -70,15 +72,18 @@ function createUpdateState({ supported, kind = 'install', asksPassword = false, 
     // The same for a check nobody asked for.
     canCheckAutomatically: () => state.automatic && canCheck(),
     canDownload: () => state.status === 'available',
-    checking: () => set({ status: 'checking', message: null }),
+    checking: () => set({ status: 'checking', back: false, message: null }),
     current: () => set({ status: 'current', version: null, url: null, notes: [], message: null }),
     setAutomatic: (automatic) => set({ automatic }),
     setBeta: (beta) => set({ beta }),
     // What the last check found no longer holds, and there's no new one yet.
-    unchecked: () => set({ status: 'idle', version: null, url: null, notes: [], message: null }),
+    unchecked: () => set({ status: 'idle', back: false, version: null, url: null, notes: [], message: null }),
     // `updateKind` when this one update works differently (a beta over a
     // Homebrew install, which Homebrew doesn't have).
-    available: (version, notes, updateKind = kind) => set({ status: 'available', kind: updateKind, version, url: releaseUrl(version), notes, message: null }),
+    available: (version, notes, updateKind = kind) => set({ status: 'available', kind: updateKind, back: false, version, url: releaseUrl(version), notes, message: null }),
+    // The full release before this beta. Its notes say nothing about going back.
+    // Homebrew already has that version, so it can't put it back: a .dmg does.
+    backTo: (version) => set({ status: 'available', kind: kind === 'homebrew' ? 'mac' : kind, back: true, version, url: releaseUrl(version), notes: [], message: null }),
     downloading: () => set({ status: 'downloading', percent: 0, message: null }),
     progress: (percent) => {
       if (state.status !== 'downloading' || !Number.isFinite(percent)) return;
