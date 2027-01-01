@@ -19,9 +19,8 @@ name: Publish to WinGet
 # (kylemwhite), scopes public_repo and workflow, stored here as the Actions
 # secret WINGET_TOKEN.
 
+# 1.11.1 isn't submitted: this branch runs it by hand only.
 on:
-  release:
-    types: [released]
   workflow_dispatch:
     inputs:
       tag:

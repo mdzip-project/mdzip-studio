@@ -2,9 +2,8 @@ name: Publish to Chocolatey
 
 # Full releases only: "released" doesn't run for a pre-release, and a beta tag
 # (v1.12.0-beta.1) is skipped even if it wasn't marked as one.
+# 1.11.1 isn't submitted: this branch runs it by hand only.
 on:
-  release:
-    types: [released]
   workflow_dispatch:
     inputs:
       tag:
