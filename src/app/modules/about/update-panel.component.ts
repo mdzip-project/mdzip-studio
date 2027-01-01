@@ -5,6 +5,7 @@ import { Component, NgZone, OnDestroy, computed, inject, signal } from '@angular
 import { MdzipRenderingService, sanitizeMdzipHtml } from '@mdzip/editor';
 import { ButtonModule } from 'primeng/button';
 import { APP_VERSION } from '../../app-version';
+import { notesForPlatform } from './platform-notes';
 
 export interface UpdateNotes {
   version: string;
@@ -57,10 +58,10 @@ export class UpdatePanelComponent implements OnDestroy {
 
   readonly notes = computed(() => (this.state()?.notes ?? []).map((entry) => ({
     version: entry.version,
-    html: entry.format === 'markdown'
+    html: notesForPlatform(entry.format === 'markdown'
       ? new MdzipRenderingService().render({ markdown: entry.text }).html
-      : sanitizeMdzipHtml(entry.text),
-  })));
+      : sanitizeMdzipHtml(entry.text), window.mdzipStudio?.platform),
+  })).filter((entry) => entry.html));
 
   // In a beta, unless it's offered already or an update is on its way.
   readonly canGoBack = computed(() => {

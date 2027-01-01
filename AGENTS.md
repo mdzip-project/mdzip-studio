@@ -317,6 +317,10 @@ npm test
 - Debounce markdown preview rendering
 - Virtual scrolling for large asset lists (future)
 
+## Changelog
+
+- Start a line that's only for some systems with their names: "On Windows, …", "On Mac, …", "On Windows and Linux, …". **Help → About** goes by those words to leave out other systems' changes (`src/app/modules/about/platform-notes.ts`).
+
 ## Security Notes
 
 - Electron: contextIsolation enabled for security
