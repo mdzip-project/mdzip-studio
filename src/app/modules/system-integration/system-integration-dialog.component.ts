@@ -108,8 +108,10 @@ export interface SystemIntegrationCards {
   platform: string;
   portable: boolean;
   windows: WindowsCardId[];
-  // Linux: 'linux-preview', the file manager's preview.
+  // Linux: 'linux-preview', the file manager's preview, and 'file-search'.
   linux?: string[];
+  // Mac: 'file-search', Spotlight.
+  mac?: string[];
   helpers: SystemIntegrationHelperCard[];
   // AI apps the MDZip MCP server can be connected to; ids are 'ai:<app>'.
   aiTools?: AiToolCard[];
@@ -154,6 +156,13 @@ export interface LinuxPreviewStatus {
   perUser?: boolean;
   command?: string | null;
   name?: string | null;
+}
+
+// Mac and Linux: whether the computer's search looks inside .mdz files
+// (electron/lib/file-search.js fileSearchStatus).
+export interface FileSearchStatus {
+  state: 'on' | 'off' | 'not-installed' | 'unsupported';
+  search: 'spotlight' | 'gnome' | 'nemo' | 'kde' | null;
 }
 
 // The name Windows shows for Studio (package.json's productName).
@@ -206,6 +215,8 @@ export type SystemIntegrationAction =
   | 'search-on'
   | 'linux-preview-on'
   | 'linux-preview-off'
+  | 'file-search-on'
+  | 'file-search-off'
   | 'install-helper'
   | 'upgrade-helper'
   | 'uninstall-helper'
@@ -227,11 +238,12 @@ export interface SystemIntegrationActionResult {
   started?: boolean;
 }
 
-// The dialog's tabs: Windows (Windows only), Linux (Linux only), Import &
+// The dialog's tabs: Windows, Mac or Linux (this computer's), Import &
 // export (the helper programs) and AI tools (when Studio knows any AI apps).
-export type SystemIntegrationTab = 'windows' | 'linux' | 'helpers' | 'ai';
+export type SystemIntegrationTab = 'windows' | 'mac' | 'linux' | 'helpers' | 'ai';
 
-const TAB_LABELS: Record<SystemIntegrationTab, string> = { windows: 'Windows', linux: 'Linux', helpers: 'Import & export', ai: 'AI tools' };
+const TAB_LABELS: Record<SystemIntegrationTab, string> = { windows: 'Windows', mac: 'Mac', linux: 'Linux', helpers: 'Import & export', ai: 'AI tools' };
+const SEARCH_TITLE = 'Search inside .mdz files';
 // The tab last looked at, for the next time the dialog opens.
 const LAST_TAB_KEY = 'mdzip.systemIntegration.tab';
 
@@ -334,9 +346,19 @@ interface Row {
                   </ul>
                 </p-tabpanel>
               }
+              @if (macRows().length) {
+                <p-tabpanel value="mac">
+                  <p class="si-intro">How your Mac finds .mdz files.</p>
+                  <ul class="si-rows">
+                    @for (row of macRows(); track row.id) {
+                      <ng-container *ngTemplateOutlet="cardRow; context: { $implicit: row }" />
+                    }
+                  </ul>
+                </p-tabpanel>
+              }
               @if (linuxRows().length) {
                 <p-tabpanel value="linux">
-                  <p class="si-intro">How your file manager shows Markdown and .mdz files.</p>
+                  <p class="si-intro">How your file manager shows and finds Markdown and .mdz files.</p>
                   <ul class="si-rows">
                     @for (row of linuxRows(); track row.id) {
                       <ng-container *ngTemplateOutlet="cardRow; context: { $implicit: row }" />
@@ -686,6 +708,9 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
     if (this.cards()?.windows.length) {
       tabs.push({ id: 'windows', label: TAB_LABELS.windows, attention: attention(this.windowsRows().map((row) => row.tone)) });
     }
+    if (this.cards()?.mac?.length) {
+      tabs.push({ id: 'mac', label: TAB_LABELS.mac, attention: attention(this.macRows().map((row) => row.tone)) });
+    }
     if (this.cards()?.linux?.length) {
       tabs.push({ id: 'linux', label: TAB_LABELS.linux, attention: attention(this.linuxRows().map((row) => row.tone)) });
     }
@@ -715,7 +740,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
   private lastTab(): SystemIntegrationTab | null {
     try {
       const saved = localStorage.getItem(LAST_TAB_KEY);
-      return saved === 'windows' || saved === 'linux' || saved === 'helpers' || saved === 'ai' ? saved : null;
+      return saved === 'windows' || saved === 'mac' || saved === 'linux' || saved === 'helpers' || saved === 'ai' ? saved : null;
     } catch {
       return null;
     }
@@ -763,15 +788,22 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       .filter((row): row is Row => row !== null);
   });
 
-  readonly linuxRows = computed<Row[]>(() => {
-    const cards = this.cards();
-    if (!cards?.linux?.length) return [];
+  readonly linuxRows = computed<Row[]>(() => this.desktopRows(this.cards()?.linux ?? []));
+  readonly macRows = computed<Row[]>(() => this.desktopRows(this.cards()?.mac ?? []));
+
+  private desktopRows(ids: string[]): Row[] {
     const results = this.results();
     this.copyHint();
-    return cards.linux.map((id) => (results[id] === undefined
-      ? { id, title: 'Previews in Files', tone: 'checking' as const, status: 'Checking…', detail: '' }
-      : this.linuxPreviewRow(id, results[id] as LinuxPreviewStatus | null)));
-  });
+    return ids.map((id) => {
+      const search = id === 'file-search';
+      if (results[id] === undefined) {
+        return { id, title: search ? SEARCH_TITLE : 'Previews in Files', tone: 'checking' as const, status: 'Checking…', detail: '' };
+      }
+      return search
+        ? this.fileSearchRow(id, results[id] as FileSearchStatus | null)
+        : this.linuxPreviewRow(id, results[id] as LinuxPreviewStatus | null);
+    });
+  }
 
   // Choices made outside Studio (Windows Settings, an installer's terminal
   // window) show up when Studio's window gets the focus back.
@@ -864,7 +896,7 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       };
       await Promise.all([
         ...cards.windows.map((id) => check(id).then((value) => answer(id, value ?? null), () => answer(id, null))),
-        ...(cards.linux ?? []).map((id) => check(id).then((value) => answer(id, value ?? null), () => answer(id, null))),
+        ...[...(cards.linux ?? []), ...(cards.mac ?? [])].map((id) => check(id).then((value) => answer(id, value ?? null), () => answer(id, null))),
         ...cards.helpers.map((helper) => check(helper.id).then(
           (value) => answer(helper.id, value),
           () => answer(helper.id, { installed: false, version: null }),
@@ -1276,6 +1308,49 @@ export class SystemIntegrationDialogComponent implements OnChanges, OnDestroy {
       // Not copied: the command is still on the card to select.
     }
     this.copyHint.set(id);
+  }
+
+  private fileSearchRow(id: string, status: FileSearchStatus | null): Row {
+    const title = SEARCH_TITLE;
+    if (!status) {
+      return { id, title, tone: 'warn', status: 'Couldn’t check', detail: 'Studio couldn’t find out whether your computer’s search looks inside .mdz files.' };
+    }
+    const finds = { spotlight: 'Spotlight and Finder’s search find', gnome: 'Files and the Activities search find', nemo: 'Nemo’s search finds', kde: 'Dolphin and KDE’s search find' }[status.search ?? 'gnome'];
+    const index = status.search === 'spotlight' ? 'Spotlight keeps those words in its index on this Mac, as it does for other documents.'
+      : status.search === 'gnome' ? 'GNOME keeps those words in its index on this computer, as it does for other documents.'
+        : status.search === 'kde' ? 'KDE keeps those words in its index on this computer, as it does for other documents.'
+        : 'Nemo reads the files as it searches, and keeps nothing.';
+    switch (status.state) {
+      case 'on':
+        return {
+          id, title, tone: 'good', status: 'On',
+          detail: `${finds} .mdz files by the words in their documents${status.search === 'gnome' ? ', in the folders GNOME indexes' : status.search === 'kde' ? ', in the folders KDE indexes' : ''}. ${index}`
+            + `${status.search === 'nemo' ? '' : ' Turning it off takes them out, which can take a few minutes.'} This is for your account only.`,
+          action: { label: 'Turn Off', secondary: true, run: () => void this.runAndRefresh('file-search-off') },
+        };
+      case 'off':
+        return {
+          id, title, tone: 'off', status: 'Off',
+          detail: `${finds} .mdz files by name only. This is for your account only.`,
+          action: { label: 'Turn On', run: () => void this.runAndRefresh('file-search-on') },
+        };
+      case 'not-installed':
+        return status.search === 'spotlight'
+          ? { id, title, tone: 'warn', status: 'Not working', detail: 'The part of MDZip Studio that Spotlight uses is missing. Install Studio again.' }
+          : {
+              id, title, tone: 'off', status: 'Off',
+              detail: 'It comes with MDZip Studio’s .deb and .rpm packages. The AppImage can’t install it.',
+              action: { label: 'Get the Packages', secondary: true, run: () => void this.openPage('linux-packages') },
+            };
+      case 'unsupported':
+        return {
+          id, title, tone: 'off', status: 'Not available here',
+          detail: status.search === 'gnome'
+            ? 'This version of GNOME has no search index that Studio can add to, so Files finds .mdz files by name.'
+            : status.search === 'kde' ? 'KDE’s file search (Baloo 6) isn’t installed, so Dolphin finds .mdz files by name.'
+            : 'This desktop has no search that Studio can add to. GNOME’s, KDE’s and Nemo’s do. Your file manager finds .mdz files by name.',
+        };
+    }
   }
 
   private linuxPreviewRow(id: string, preview: LinuxPreviewStatus | null): Row {

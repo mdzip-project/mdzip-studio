@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { getMdzipMathStyles } from '@mdzip/editor/math';
 
 // Resolves a blob: object URL to a data: URI. Kept injectable so tests can
 // substitute it — jsdom implements neither fetch of blob: URLs nor FileReader
@@ -73,7 +74,9 @@ export class PrintService {
     const clone = previewRoot.cloneNode(true) as HTMLElement;
     this.stripEditorArtifacts(clone);
     await this.inlineBlobImages(clone, resolveBlobUrl);
-    return this.wrapDocument(clone.innerHTML, title, documentCss);
+    // Formulas need KaTeX's styles and fonts; only when there is one, as they're large.
+    const mathCss = clone.querySelector('.mdzip-math') ? getMdzipMathStyles() : '';
+    return this.wrapDocument(clone.innerHTML, title, documentCss, mathCss);
   }
 
   // Removes editor-only DOM the preview wraps around content: image hydration
@@ -111,7 +114,7 @@ export class PrintService {
     }));
   }
 
-  private wrapDocument(bodyHtml: string, title: string, documentCss: string): string {
+  private wrapDocument(bodyHtml: string, title: string, documentCss: string, mathCss: string): string {
     // After Studio's print styles, so the document's own win; it can't end
     // the style element early.
     const own = documentCss ? `\n<style>${documentCss.replace(/<\/(style)/gi, '<\\/$1')}</style>` : '';
@@ -121,7 +124,7 @@ export class PrintService {
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="script-src 'none'">
 <title>${escapeHtml(title)}</title>
-<style>${PRINT_CSS}</style>${own}
+<style>${PRINT_CSS}</style>${mathCss ? `\n<style>${mathCss}</style>` : ''}${own}
 </head>
 <body>
 <article class="print-root">${bodyHtml}</article>

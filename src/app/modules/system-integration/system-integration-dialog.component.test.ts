@@ -789,6 +789,46 @@ describe('SystemIntegrationDialogComponent: Linux', () => {
     expect(on.linuxRows()[0]!.detail).toContain('your account only');
   });
 
+  async function openSearch(platform: 'darwin' | 'linux', search: unknown) {
+    const ids = { linux: platform === 'linux' ? ['file-search'] : [], mac: platform === 'darwin' ? ['file-search'] : [] };
+    vi.stubGlobal('mdzipStudio', {
+      getSystemIntegrationCards: vi.fn(async () => ({ platform, portable: false, windows: [], ...ids, helpers: [] })),
+      checkSystemIntegration: vi.fn(async () => search),
+      runSystemIntegrationAction: vi.fn().mockResolvedValue({ ok: true }),
+    });
+    const dialog = new SystemIntegrationDialogComponent();
+    dialog.visible = true;
+    dialog.ngOnChanges({ visible: new SimpleChange(false, true, true) });
+    await vi.waitFor(() => expect(dialog.loading()).toBe(false));
+    return dialog;
+  }
+
+  it('turns Spotlight’s search inside .mdz files off and on, on a Mac tab', async () => {
+    const on = await openSearch('darwin', { state: 'on', search: 'spotlight' });
+    expect(on.tabs().map((tab) => tab.id)).toEqual(['mac', 'helpers']);
+    expect(on.macRows()[0]).toMatchObject({ tone: 'good', status: 'On', action: { label: 'Turn Off' } });
+    on.macRows()[0]!.action!.run();
+    await vi.waitFor(() => expect(window.mdzipStudio!.runSystemIntegrationAction).toHaveBeenCalledWith({ action: 'file-search-off', id: undefined }));
+    vi.unstubAllGlobals();
+    const off = await openSearch('darwin', { state: 'off', search: 'spotlight' });
+    expect(off.macRows()[0]).toMatchObject({ tone: 'off', status: 'Off', action: { label: 'Turn On' } });
+    expect(off.macRows()[0]!.detail).toContain('by name only');
+  });
+
+  it('says what each Linux search keeps, and where there is none', async () => {
+    const detail = async (status: unknown) => {
+      const dialog = await openSearch('linux', status);
+      const [row] = dialog.linuxRows();
+      vi.unstubAllGlobals();
+      return row!;
+    };
+    expect((await detail({ state: 'on', search: 'gnome' })).detail).toContain('GNOME keeps those words in its index');
+    expect((await detail({ state: 'on', search: 'kde' })).detail).toContain('KDE keeps those words in its index');
+    expect((await detail({ state: 'on', search: 'nemo' })).detail).toContain('keeps nothing');
+    expect(await detail({ state: 'not-installed', search: 'nemo' })).toMatchObject({ action: { label: 'Get the Packages' } });
+    expect(await detail({ state: 'unsupported', search: null })).toMatchObject({ tone: 'off', status: 'Not available here' });
+  });
+
   it('points the AppImage to the packages', async () => {
     const dialog = await openLinux({ state: 'not-installed', desktop: 'gnome' });
     expect(dialog.linuxRows()[0]).toMatchObject({ status: 'Off', action: { label: 'Get the Packages' } });

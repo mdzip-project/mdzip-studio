@@ -1092,6 +1092,7 @@ function linuxDesktop(desktop) {
   const names = String(desktop || '').toLowerCase().split(':');
   if (names.some((name) => name.includes('cinnamon'))) return 'cinnamon';
   if (names.includes('gnome')) return 'gnome';
+  if (names.includes('kde')) return 'kde';
   return 'other';
 }
 

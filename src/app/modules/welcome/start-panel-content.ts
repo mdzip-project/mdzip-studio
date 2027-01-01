@@ -30,17 +30,19 @@ export const WHATS_NEW: { version: string; highlights: readonly Highlight[] } = 
       platform: 'win32',
       title: 'Find and spot your .mdz files',
       text: 'Windows Search looks inside them, and File Explorer shows a thumbnail of each.',
-      help: { page: 'system-integration.md', anchor: 'explorer-previews' },
+      help: { page: 'system-integration.md', anchor: 'searching-inside-mdz-files' },
     },
     {
       platform: 'darwin',
       title: 'Find and spot your .mdz files',
       text: 'Spotlight looks inside them, and Finder shows a thumbnail of each.',
+      help: { page: 'system-integration.md', anchor: 'searching-inside-mdz-files' },
     },
     {
       platform: 'linux',
       title: 'Find .mdz files by what’s inside',
       text: 'Search in GNOME Files, or search content in Nemo, looks inside your documents.',
+      help: { page: 'system-integration.md', anchor: 'searching-inside-mdz-files' },
     },
     {
       title: 'Pin your recent files',

@@ -28,6 +28,21 @@ describe('PrintService', () => {
     expect(html).toContain('Content-Security-Policy');
   });
 
+  it('adds the styles formulas need, only when there is one', async () => {
+    const style = document.createElement('style');
+    style.setAttribute('data-mdzip-math-styles', '');
+    style.textContent = '.katex { font: 1em KaTeX_Main; }';
+    document.head.append(style);
+    try {
+      const withMath = await service.buildPrintDocument(previewRoot('<span class="mdzip-math">x</span>'), 'M');
+      const without = await service.buildPrintDocument(previewRoot('<p>x</p>'), 'M');
+      expect(withMath).toContain('KaTeX_Main');
+      expect(without).not.toContain('KaTeX_Main');
+    } finally {
+      style.remove();
+    }
+  });
+
   it('escapes the document title', async () => {
     const html = await service.buildPrintDocument(previewRoot('<p>x</p>'), '<b>"A&B"</b>');
 
