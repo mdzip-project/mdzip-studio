@@ -38,6 +38,7 @@ const {
   parseExitCode,
   outlookStatus,
   previewHandlerStatus,
+  linuxDesktop,
   linuxPreviewStatus,
   setSushi50Preview,
   requirementFor,
@@ -96,6 +97,7 @@ const { createUpdateState, markdownNotes, releaseNotesOf, releaseUrl } = require
 const { portableDirFor } = require('./lib/portable');
 const { buildMenuTemplate, buildPreviewMenuTemplate, buildDockMenuTemplate } = require('./lib/menu');
 const { isRecentFile, readRecentPreview } = require('./lib/recent-preview');
+const { fileSearchStatus, setFileSearch } = require('./lib/file-search');
 const { reportProblemDialog, reportProblemUrl, systemName } = require('./lib/report-problem');
 const { allowImageRequest, isValidViewSetting, loadSettings, saveSettings, viewSettingsOf } = require('./lib/remote-images');
 const { fetchWebImage } = require('./lib/web-image-fetch');
@@ -2116,8 +2118,11 @@ function systemIntegrationCards() {
     portable: isPortable,
     // The portable version starts with installing Studio itself.
     windows: platform === 'win32' ? [...(isPortable ? ['studio'] : []), 'markdown', 'preview', 'search', 'outlook'] : [],
-    // Linux: whether the file manager previews .mdz files (GNOME Files, Nemo).
-    linux: platform === 'linux' ? ['linux-preview'] : [],
+    // Linux: whether the file manager previews .mdz files (GNOME Files, Nemo),
+    // and whether its search looks inside them.
+    linux: platform === 'linux' ? ['linux-preview', 'file-search'] : [],
+    // Mac: whether Spotlight looks inside them.
+    mac: platform === 'darwin' ? ['file-search'] : [],
     helpers: HELPER_PROGRAMS.map((helper) => ({
       id: helper.id,
       name: helper.name,
@@ -2279,6 +2284,7 @@ async function systemIntegrationCheck(id) {
       userDataDir: linuxUserDataDir(),
     });
   }
+  if (id === 'file-search') return fileSearchStatus(fileSearchPlaces());
   if (id.startsWith('ai:')) return aiToolCheck(id.slice('ai:'.length));
   const helper = HELPER_PROGRAMS.find((candidate) => candidate.id === id);
   if (!helper) throw new Error(`Nothing to check called ${id}`);
@@ -2542,6 +2548,17 @@ ipcMain.handle('mdzip:system-integration-latest', async () => {
   return Object.fromEntries(entries);
 });
 
+// What fileSearchStatus needs, from this computer.
+function fileSearchPlaces() {
+  return {
+    platform: process.platform,
+    desktop: linuxDesktop(process.env.XDG_CURRENT_DESKTOP),
+    config: app.getPath('appData'),
+    importer: path.join(process.resourcesPath, '..', 'Library', 'Spotlight', 'MDZip.mdimporter'),
+    fileExists: (file) => existsSync(file),
+  };
+}
+
 // The user's data folder (XDG), where Sushi 50 and earlier read viewers.
 function linuxUserDataDir() {
   return process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
@@ -2583,6 +2600,24 @@ ipcMain.handle('mdzip:system-integration-action', async (event, payload) => {
         // Sushi 50 and earlier, for this user.
         if (process.platform !== 'linux') return { ok: false, error: 'Linux only.' };
         return await setSushi50Preview({ userDataDir: linuxUserDataDir(), fsp: fs }, action === 'linux-preview-on');
+      case 'file-search-on':
+      case 'file-search-off': {
+        // For this user, in Spotlight, GNOME's search and Nemo's.
+        const places = fileSearchPlaces();
+        const { state, search } = fileSearchStatus(places);
+        if (state !== 'on' && state !== 'off') return { ok: false, error: 'Not available on this computer.' };
+        return await setFileSearch({
+          ...places,
+          search,
+          fsp: fs,
+          run: (file, args) => runProcess(file, args, { timeout: 30 * 1000 }),
+          start: (file, args) => {
+            const child = spawn(file, args, { detached: true, stdio: 'ignore' });
+            child.on('error', () => {});
+            child.unref();
+          },
+        }, action === 'file-search-on');
+      }
       case 'install-helper': {
         const helper = HELPER_PROGRAMS.find((candidate) => candidate.id === payload?.id);
         // Picked from the Install menu: that package manager, if this helper
