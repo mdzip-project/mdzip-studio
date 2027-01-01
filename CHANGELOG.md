@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Mac, Spotlight and Finder's search find `.mdz` files by the words in their documents, not just by name. Open Studio once after updating, so macOS finds it. Spotlight keeps those words in its index on your Mac, as it does for other documents. **Help → System Integration** turns it on and off for your account.
 - On Linux, the `.deb` and `.rpm` add the same to Nemo's content search, and to GNOME Files and KDE's Dolphin in the folders those desktops index. GNOME and KDE look inside `.mdz` files you already had once they're saved again. **Help → System Integration** turns it on and off for your account.
 - On the start screen, point at a recent file for a button that shows it in your file manager.
-- **Help → About** has **Get beta versions**, off by default: Studio then offers test versions before a release, and the full release when it's out. A beta you installed yourself starts with it on. In a beta, **Go back to the latest full release** there replaces it with that version.
+- In a beta, **Go back to the latest full release** in **Help → About** replaces it with that version. A beta you installed yourself starts with **Get beta versions** on.
 - **Help → About** has **Check for updates automatically**, on by default. Turn it off and Studio asks GitHub about new versions only when you tell it to.
 - Pin a recent file on the start screen to keep it at the top, however many others you open. Pinned files also come first in **File → Open Recent**, and **Clear** leaves them in place.
 - The file previews on Windows, Mac and Linux say when they haven't loaded a document's images from the web, and show each as a labeled box instead of a broken picture. A link opens the file in Studio; on Windows and Linux, a second one goes straight to saving the images in an `.mdz` file.
@@ -39,6 +39,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pointing at a recent file on the start screen never loads a background image from the web that the file asks for.
 - On Mac, **Help** lists **Download Update** when there is one, as the dot on it suggests. It was only in the **MDZip Studio** menu.
 - Since 1.12.0-beta.1: thumbnails in File Explorer no longer have small black corners. Files you looked at with that beta can keep theirs until they change.
+
+## [1.11.1] - 2027-01-01
+
+### Added
+
+- **Help → About** has **Get beta versions**, off by default: Studio then offers test versions before a release, and the full release when it's out. A beta may have bugs, so keep copies of important files. Turn it off and you keep the version you have until a newer full release is out.
 
 ## [1.11.0] - 2026-12-28
 
@@ -599,7 +605,8 @@ release-pipeline work that was tagged as 1.3.22 and 1.3.23 but never published.
 - First public release: create, view, edit, and validate MDZip archives, with
   Markdown editor/preview, asset browser, and manifest editing.
 
-[Unreleased]: https://github.com/mdzip-project/mdzip-studio/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/mdzip-project/mdzip-studio/compare/v1.11.1...HEAD
+[1.11.1]: https://github.com/mdzip-project/mdzip-studio/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/mdzip-project/mdzip-studio/compare/v1.9.0...v1.9.1
