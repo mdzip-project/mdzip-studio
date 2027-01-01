@@ -29,7 +29,7 @@ async function helpFiles() {
   const files = new Map();
   const encoder = new TextEncoder();
   for (const page of HELP_PAGES) {
-    const source = path.join(SITE, 'docs-src', `${page.slug}.mdz`);
+    const source = path.join(SITE, page.topLevel ? 'page_src' : 'docs-src', `${page.slug}.mdz`);
     if (!fs.existsSync(source)) {
       throw new Error(`Not found: ${source}. Check out mdzip.org next to this repo, or set MDZIP_ORG_DIR.`);
     }
@@ -37,7 +37,7 @@ async function helpFiles() {
     const manifest = await archive.readManifest();
     const entryPoint = manifest?.entryPoint;
     if (!entryPoint) throw new Error(`${source}: no entry point in its manifest`);
-    files.set(page.file, encoder.encode(rewriteHelpLinks(await archive.readText(entryPoint), HELP_PAGES)));
+    files.set(page.file, encoder.encode(rewriteHelpLinks(await archive.readText(entryPoint), HELP_PAGES, page)));
     // The page's own files (images), at the same paths. Its README.md,
     // AGENTS.md and other Markdown aren't help pages.
     for (const entry of archive.listPaths()) {

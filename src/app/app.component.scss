@@ -1446,13 +1446,24 @@ p-button {
   margin-top: 2px;
 }
 
-.about-links a {
+.about-links a,
+.about-links button {
   font-size: 13px;
   color: #2c333b;
   text-decoration: none;
 }
 
-.about-links a:hover {
+.about-links button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.about-links a:hover,
+.about-links button:hover {
   text-decoration: underline;
 }
 
@@ -1705,6 +1716,7 @@ p-button {
   .about-body p,
   .about-section-note { color: #b8bcc2; }
   .about-links a,
+  .about-links button,
   .library-table a { color: #cfd3d8; }
   .about-section-title { color: #8c8c8c; }
   .library-table th { color: #8c8c8c; border-bottom-color: #3c3c3c; }

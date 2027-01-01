@@ -4,7 +4,7 @@ const HANDLER_NAMES = [
   'newDocument', 'newWindow', 'openDocument', 'openRecentPath', 'importDocument', 'packFolder', 'unpackMdz',
   'save', 'saveAs', 'exportDocument', 'print', 'showInFolder', 'insertAgentsGuide', 'insertReadme', 'insertWordTemplate', 'downloadWebImages', 'closeDocument', 'quit',
   'reload', 'openReadingView', 'toggleLineNumbers', 'toggleRemoteImages', 'toggleTrustFolder', 'toggleOutlineSide', 'setColorScheme', 'toggleDocumentStyles', 'toggleRecentPreviews', 'toggleDevTools',
-  'showHelp', 'showSystemIntegration', 'showKnownIssues', 'showChangelog', 'openPrivacyPolicy', 'reportProblem', 'showUpdates', 'showAbout',
+  'showHelp', 'showSystemIntegration', 'showKnownIssues', 'showChangelog', 'showPrivacyPolicy', 'reportProblem', 'showUpdates', 'showAbout',
   'exportDraft',
 ];
 

@@ -5,6 +5,7 @@ const pages = [
   { slug: 'studio-help', file: 'index.md' },
   { slug: 'studio-getting-started', file: 'getting-started.md' },
   { slug: 'studio-system-integration', file: 'system-integration.md' },
+  { slug: 'privacy', file: 'privacy.md', topLevel: true },
 ];
 
 describe('rewriteHelpLinks', () => {
@@ -17,6 +18,13 @@ describe('rewriteHelpLinks', () => {
   it('sends other site links to mdzip.org', () => {
     expect(rewriteHelpLinks('[download page](../studio.html) and [the CLI](cli.html#install)', pages))
       .toBe('[download page](https://mdzip.org/studio.html) and [the CLI](https://mdzip.org/docs/cli.html#install)');
+  });
+
+  it('handles a help page outside the docs, linked to and linking out', () => {
+    expect(rewriteHelpLinks('[Privacy](../privacy.html#mdzip-studio)', pages)).toBe('[Privacy](privacy.md#mdzip-studio)');
+    const privacy = pages.at(-1);
+    expect(rewriteHelpLinks('[Searching](docs/studio-system-integration.html#search) [Studio](studio.html) [CLI](docs/cli.html)', pages, privacy))
+      .toBe('[Searching](system-integration.md#search) [Studio](https://mdzip.org/studio.html) [CLI](https://mdzip.org/docs/cli.html)');
   });
 
   it('leaves full URLs, anchors and the page’s own images alone', () => {
