@@ -18,7 +18,10 @@
           <span [attr.title]="update.message">Couldn't check for updates.</span>
           <button type="button" class="update-link" (click)="act('check')">Try again</button>
         }
-        @case ('available') { <strong>Version {{ update.version }} is available.</strong> }
+        @case ('available') {
+          @if (update.back) { <strong>Version {{ update.version }} is the latest full release.</strong> }
+          @else { <strong>Version {{ update.version }} is available.</strong> }
+        }
         @case ('downloading') { <strong>Downloading version {{ update.version }}…</strong> }
         @case ('downloaded') { <strong>Version {{ update.version }} is ready to install.</strong> }
       }
@@ -40,7 +43,7 @@
       </div>
     }
 
-    @if (hasUpdate()) {
+    @if (hasUpdate() && !update.back) {
       <div class="update-notes-heading">
         <span>What's new</span>
         <a [href]="update.url ?? releasesUrl" target="_blank" rel="noopener">View on GitHub</a>
@@ -67,6 +70,9 @@
           Get beta versions
         </label>
         @if (betaHint(); as text) { <p>{{ text }}</p> }
+        @if (canGoBack()) {
+          <button type="button" class="update-link update-back" (click)="act('back')">Go back to the latest full release…</button>
+        }
       </div>
     }
   </div>
