@@ -4,7 +4,7 @@ const HANDLER_NAMES = [
   'newDocument', 'newWindow', 'openDocument', 'openRecentPath', 'importDocument', 'packFolder', 'unpackMdz',
   'save', 'saveAs', 'exportDocument', 'print', 'showInFolder', 'insertAgentsGuide', 'insertReadme', 'insertWordTemplate', 'downloadWebImages', 'closeDocument', 'quit',
   'reload', 'openReadingView', 'toggleLineNumbers', 'toggleRemoteImages', 'toggleTrustFolder', 'toggleOutlineSide', 'setColorScheme', 'toggleDocumentStyles', 'toggleRecentPreviews', 'toggleDevTools',
-  'showHelp', 'showSystemIntegration', 'showKnownIssues', 'showChangelog', 'reportProblem', 'showUpdates', 'showAbout',
+  'showHelp', 'showSystemIntegration', 'showKnownIssues', 'showChangelog', 'openPrivacyPolicy', 'reportProblem', 'showUpdates', 'showAbout',
   'exportDraft',
 ];
 
@@ -254,7 +254,7 @@ describe('buildMenuTemplate on darwin', () => {
   });
 
   it('keeps About and Check for Updates out of Help', () => {
-    expect(labelsOf(findMenu(build(), 'Help').submenu)).toEqual(['MDZip Studio Help', 'System Integration...', '[separator]', 'Known Issues', 'Change Log', '[separator]', 'Report a Problem...']);
+    expect(labelsOf(findMenu(build(), 'Help').submenu)).toEqual(['MDZip Studio Help', 'System Integration...', '[separator]', 'Known Issues', 'Change Log', '[separator]', 'Privacy Policy', 'Report a Problem...']);
   });
 
   it('adds Select All to Edit and a Window menu before Help', () => {
@@ -283,7 +283,7 @@ describe('non-darwin menus are unchanged', () => {
     expect(findMenu(template, 'Edit').submenu.some((i) => i.role === 'selectAll')).toBe(false);
     expect(labelsOf(findMenu(template, 'Help').submenu)).toEqual([
       'MDZip Studio Help', 'System Integration...', '[separator]', 'Known Issues', 'Change Log',
-      '[separator]', 'Report a Problem...', '[separator]', 'Check for Updates...', '[separator]', 'About MDZip Studio',
+      '[separator]', 'Privacy Policy', 'Report a Problem...', '[separator]', 'Check for Updates...', '[separator]', 'About MDZip Studio',
     ]);
     expect(labelsOf(findMenu(template, 'File').submenu)).toContain('Show in File Manager');
   });

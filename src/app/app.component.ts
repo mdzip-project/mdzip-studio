@@ -1156,6 +1156,7 @@ interface ArchiveTreeData {
                 <div class="about-links">
                   <a href="https://mdzip.org" target="_blank" rel="noopener">mdzip.org</a>
                   <a href="https://github.com/mdzip-project" target="_blank" rel="noopener">GitHub</a>
+                  <a href="https://mdzip.org/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>
                 </div>
               </div>
             </div>
