@@ -1,6 +1,9 @@
 // Makes Studio's app icon files from the drawings in build/icon-src:
-//   studio-icon.svg     20 pixels and up (Windows' taskbar uses 24)
-//   studio-icon-16.svg  16 pixels, drawn to whole pixels
+//   studio-icon.svg     32 pixels and up
+//   studio-icon-24.svg  24 pixels: Windows' taskbar, or a title bar at 150%
+//   studio-icon-20.svg  20 pixels: a title bar at 125%
+//   studio-icon-16.svg  16 pixels
+// The small ones are drawn to whole pixels, and 20 and 24 leave out the arrow.
 // and the installer's side picture from installer-sidebar.svg (run it on
 // Windows, which has the font the picture uses).
 //
@@ -16,7 +19,7 @@ const path = require('path');
 
 const root = path.join(__dirname, '..');
 const at = (...parts) => path.join(root, ...parts);
-const drawing = (size) => (size <= 16 ? 'studio-icon-16.svg' : 'studio-icon.svg');
+const drawing = (size) => (size <= 24 ? `studio-icon-${size}.svg` : 'studio-icon.svg');
 
 // Mac app icons leave a margin around the tile, so they match others in the Dock.
 const MAC_SCALE = 0.875;
