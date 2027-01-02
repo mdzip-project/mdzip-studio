@@ -51,11 +51,15 @@ function menuUpdateOf({ status, version }, currentVersion) {
   return { version, stage: status === 'downloading' || status === 'downloaded' ? status : 'available' };
 }
 
-function createUpdateState({ supported, kind = 'install', asksPassword = false, onChange = () => {} }) {
+function createUpdateState({ supported, kind = 'install', asksPassword = false, needsReopen = false, onChange = () => {} }) {
   let state = {
     status: supported ? 'idle' : 'unavailable',
     kind,
     asksPassword,
+    // This copy can't ask for the password until it's closed and opened again
+    // (lib/linux-relaunch.js).
+    needsReopen,
+    installFailed: false,
     automatic: true,
     beta: false,
     back: false,
@@ -65,6 +69,7 @@ function createUpdateState({ supported, kind = 'install', asksPassword = false, 
     percent: 0,
     message: null,
   };
+  let installing = false;
   const set = (patch) => {
     const next = { ...state, ...patch };
     if (Object.keys(next).every((key) => next[key] === state[key])) return;
@@ -96,13 +101,22 @@ function createUpdateState({ supported, kind = 'install', asksPassword = false, 
       if (state.status !== 'downloading' || !Number.isFinite(percent)) return;
       set({ percent: Math.max(0, Math.min(100, Math.floor(percent))) });
     },
-    downloaded: () => set({ status: 'downloaded', percent: 100, message: null }),
+    downloaded: () => {
+      installing = false;
+      set({ status: 'downloaded', percent: 100, message: null, installFailed: false });
+    },
+    installing: () => {
+      installing = true;
+      set({ message: null, installFailed: false });
+    },
     // A failed download leaves the update there to try again; a failed check
-    // says only that.
+    // says only that. A failed install (a closed password window, say) leaves
+    // it ready to try again.
     failed: (error) => {
       const message = error?.message ? String(error.message).split('\n')[0].slice(0, 300) : null;
       if (state.status === 'downloading') set({ status: 'available', percent: 0, message: message ?? 'The download failed.' });
       else if (state.status !== 'downloaded') set({ status: 'error', message });
+      else if (installing) set({ installFailed: true, message });
     },
   };
 }
