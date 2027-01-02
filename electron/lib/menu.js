@@ -202,6 +202,7 @@ function buildMenuTemplate({ documentOpen, isDev, platform, handlers, update = n
         { label: 'Known Issues', click: handlers.showKnownIssues },
         { label: 'Change Log', click: handlers.showChangelog },
         { type: 'separator' },
+        { label: 'Privacy Policy', click: handlers.showPrivacyPolicy },
         { label: 'Report a Problem...', click: handlers.reportProblem },
         // On macOS, About and Check for Updates live in the app menu. Its name
         // can't carry the dot, so a waiting update is listed here as well.

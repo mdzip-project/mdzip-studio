@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On the start screen, point at a recent file for a button that shows it in your file manager.
 - In a beta, **Go back to the latest full release** in **Help → About** replaces it with that version. A beta you installed yourself starts with **Get beta versions** on.
 - **Help → About** has **Check for updates automatically**, on by default. Turn it off and Studio asks GitHub about new versions only when you tell it to.
+- **Help → Privacy Policy** shows MDZip's privacy policy, which lists everything Studio connects to. It's part of Studio's help, so it opens offline too, and **Help → About** has a link to it.
 - Pin a recent file on the start screen to keep it at the top, however many others you open. Pinned files also come first in **File → Open Recent**, and **Clear** leaves them in place.
 - The file previews on Windows, Mac and Linux say when they haven't loaded a document's images from the web, and show each as a labeled box instead of a broken picture. A link opens the file in Studio; on Windows and Linux, a second one goes straight to saving the images in an `.mdz` file.
 

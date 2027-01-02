@@ -8,6 +8,7 @@ import { StartPanelComponent } from './modules/welcome/start-panel.component';
 import { RecentPreviewComponent, type RecentPreviewBridge } from './modules/welcome/recent-preview.component';
 import { readHelpContents } from './modules/help/help-contents';
 import { HELP_DOCUMENTS, HelpDocumentKind, helpReaderSource, loadHelpDocument } from './modules/help/help-documents';
+import { PRIVACY_PAGE } from './modules/help/help-pages';
 import { readDocumentContents } from './modules/reader/document-contents';
 import { ReaderStripComponent } from './modules/reader/reader-strip.component';
 import { ReaderWindow } from './modules/reader/reader-window';
@@ -1156,6 +1157,7 @@ interface ArchiveTreeData {
                 <div class="about-links">
                   <a href="https://mdzip.org" target="_blank" rel="noopener">mdzip.org</a>
                   <a href="https://github.com/mdzip-project" target="_blank" rel="noopener">GitHub</a>
+                  <button type="button" (click)="showPrivacyPolicy()">Privacy Policy</button>
                 </div>
               </div>
             </div>
@@ -2463,6 +2465,11 @@ export class AppComponent implements OnDestroy {
   // Studio's help at `page` and `anchor` (Help > MDZip Studio Help, a (?)).
   showStudioHelp(page: string | null = null, anchor: string | null = null): void {
     void this.openHelpDocument('studio-help', anchor, page);
+  }
+
+  // Privacy Policy in About: its page of Studio's help, which needs no website.
+  showPrivacyPolicy(): void {
+    this.showStudioHelp(PRIVACY_PAGE);
   }
 
   // A (?) in System Integration: its section of the System Integration page.

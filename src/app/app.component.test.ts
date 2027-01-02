@@ -224,6 +224,8 @@ describe('AppComponent', () => {
     vi.stubGlobal('mdzipStudio', { ...(window.mdzipStudio ?? {}), openHelpInNewWindow });
     component.showSystemIntegrationHelp('outlook-attachments');
     expect(openHelpInNewWindow).toHaveBeenCalledWith('studio-help', 'system-integration.md', 'outlook-attachments');
+    component.showPrivacyPolicy();
+    expect(openHelpInNewWindow).toHaveBeenLastCalledWith('studio-help', 'privacy.md', null);
     const open = vi.fn().mockResolvedValue(undefined);
     component.helpDialog = { open } as never;
     component.showStudioHelp();
@@ -252,6 +254,10 @@ describe('AppComponent', () => {
     component.onWorkspaceSelectionChanged({ currentPath: 'getting-started.md' } as never);
     expect(component.documentTitleDisplay()).toBe('MDZip Studio Help: Getting Started');
     expect(component.reader.strip()?.onlineUrl).toBe('https://mdzip.org/docs/studio-getting-started.html');
+
+    // A page outside the site's docs.
+    component.onWorkspaceSelectionChanged({ currentPath: 'privacy.md' } as never);
+    expect(component.reader.strip()?.onlineUrl).toBe('https://mdzip.org/privacy.html');
 
     // The contents page is just "MDZip Studio Help".
     component.onWorkspaceSelectionChanged({ currentPath: 'index.md' } as never);

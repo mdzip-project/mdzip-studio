@@ -3597,6 +3597,7 @@ function menuHandlersFor(win) {
     showHelp: () => openHelpWindow({ doc: 'studio-help' }),
     showKnownIssues: () => dispatchOrOpenWindow(win, 'mdzip-studio:show-known-issues'),
     showChangelog: () => dispatchOrOpenWindow(win, 'mdzip-studio:show-changelog'),
+    showPrivacyPolicy: () => openHelpWindow({ doc: 'studio-help', page: 'privacy.md' }),
     reportProblem: () => void reportProblem(win),
     showUpdates: () => showUpdates(win),
     showAbout: () => dispatchOrOpenWindow(win, 'mdzip-studio:show-about'),
