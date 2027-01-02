@@ -102,6 +102,19 @@ describe('update state', () => {
     expect(updates.get().status).toBe('downloaded');
   });
 
+  it('says an install failed, and clears that on another try', () => {
+    const updates = createUpdateState({ supported: true, asksPassword: true });
+    updates.available('1.12.0', []);
+    updates.downloading();
+    updates.downloaded();
+    updates.installing();
+    expect(updates.get().installFailed).toBe(false);
+    updates.failed(new Error('Command pkexec exited with code 126'));
+    expect(updates.get()).toMatchObject({ status: 'downloaded', installFailed: true, message: 'Command pkexec exited with code 126' });
+    updates.installing();
+    expect(updates.get()).toMatchObject({ status: 'downloaded', installFailed: false, message: null });
+  });
+
   it('checks by itself only while that is on, and still when asked', () => {
     const updates = createUpdateState({ supported: true });
     expect(updates.canCheckAutomatically()).toBe(true);

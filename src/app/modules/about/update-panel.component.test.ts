@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UpdatePanelComponent, type UpdateState } from './update-panel.component';
 
 const base: UpdateState = {
-  status: 'idle', kind: 'install', asksPassword: false, automatic: true, beta: false, back: false, version: null, url: null, notes: [], percent: 0, message: null,
+  status: 'idle', kind: 'install', asksPassword: false, needsReopen: false, installFailed: false, automatic: true, beta: false, back: false, version: null, url: null, notes: [], percent: 0, message: null,
 };
 
 async function open(state: Partial<UpdateState>, version?: string) {
@@ -113,6 +113,21 @@ describe('UpdatePanelComponent', () => {
     const failed = await open({ status: 'available', version: '1.12.0', message: 'net::ERR_FAILED' });
     expect(failed.text()).toContain("The download didn't finish.");
     expect(failed.button()!.textContent).toContain('Download update');
+  });
+
+  it('says so when an install fails, and lets you try again', async () => {
+    const panel = await open({ status: 'downloaded', version: '1.12.0', asksPassword: true, installFailed: true });
+    expect(panel.text()).toContain("The update wasn't installed. Studio needs your password to install it. You can try again.");
+    expect(panel.button()!.textContent).toContain('Restart and install');
+    panel.to({ status: 'downloaded', version: '1.12.0', installFailed: false });
+    expect(panel.text()).not.toContain("wasn't installed");
+  });
+
+  it('asks you to open Studio again when it can’t ask for a password', async () => {
+    const panel = await open({ status: 'available', version: '1.12.0', asksPassword: true, needsReopen: true });
+    expect(panel.text()).toContain('quit Studio and open it again first');
+    expect(panel.button()).toBeNull();
+    expect((await open({ status: 'current', needsReopen: true })).text()).not.toContain('open it again');
   });
 
   it('shows nothing in the browser, and stops listening when About closes', async () => {

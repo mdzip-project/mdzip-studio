@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, net, protocol, session, shell } = require('electron');
 const { runPathAction } = require('./lib/path-actions');
 const { autoUpdater } = require('electron-updater');
+const { autoUpdater: nativeUpdater } = require('electron');
 const fs = require('fs/promises');
 const { constants: fsConstants, createWriteStream, existsSync, readdirSync, unlinkSync, watch: watchFs, writeFileSync } = require('fs');
 const { exec, execFile, spawn } = require('child_process');
@@ -86,6 +87,7 @@ const {
   newerReleases,
 } = require('./lib/updater');
 const { createUpdateState, markdownNotes, menuUpdateOf, releaseNotesOf, releaseUrl } = require('./lib/update-state');
+const { lacksNewPrivileges, startAfterExit } = require('./lib/linux-relaunch');
 const { portableDirFor } = require('./lib/portable');
 const { buildMenuTemplate, buildPreviewMenuTemplate, buildDockMenuTemplate } = require('./lib/menu');
 const { isRecentFile, readRecentPreview } = require('./lib/recent-preview');
@@ -441,6 +443,7 @@ const updates = createUpdateState({
   kind: updateKind(),
   // .deb and .rpm updates go through the system's package tools.
   asksPassword: process.platform === 'linux' && !process.env.APPIMAGE,
+  needsReopen: process.platform === 'linux' && !process.env.APPIMAGE && lacksNewPrivileges(),
   onChange: (state) => {
     for (const win of windows.keys()) {
       if (!win.isDestroyed()) win.webContents.send('mdzip:update-state', state);
@@ -579,6 +582,20 @@ function startUpdateDownload() {
   if (!updates.canDownload()) return;
   updates.downloading();
   autoUpdater.downloadUpdate().catch(() => {});
+}
+
+function installUpdate() {
+  updates.installing();
+  if (updates.get().asksPassword) {
+    // Studio reopens itself, with the rights to ask again (lib/linux-relaunch.js).
+    // The event means the install worked and Studio is about to quit.
+    autoUpdater.autoRunAppAfterInstall = false;
+    nativeUpdater.removeAllListeners('before-quit-for-update');
+    nativeUpdater.once('before-quit-for-update', () => {
+      app.once('quit', () => startAfterExit({ spawn, pid: process.pid, execPath: process.execPath, args: process.argv.slice(1) }));
+    });
+  }
+  autoUpdater.quitAndInstall();
 }
 
 // --- macOS updates ---
@@ -732,7 +749,7 @@ ipcMain.handle('mdzip:update-action', (event, action) => {
     else startUpdateDownload();
   } else if (action === 'install' && status === 'downloaded') {
     if (kind === 'mac') void openMacInstaller();
-    else autoUpdater.quitAndInstall();
+    else installUpdate();
   }
 });
 

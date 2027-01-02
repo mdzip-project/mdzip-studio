@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Import dialog's message when no program can convert a file reads properly for every kind of file.
 - Pointing at a recent file on the start screen never loads a background image from the web that the file asks for.
 - On Mac, **Help** lists **Download Update** when there is one, as the dot on it suggests. It was only in the **MDZip Studio** menu.
+- On Linux, with the `.deb` or `.rpm`, Studio can install another update after one has reopened it. It had to be closed and opened again first, and **Restart and install** did nothing.
+- **Help → About** says when an update wasn't installed, for example because the password window was closed.
 - On Windows, since 1.12.0-beta.1: thumbnails in File Explorer no longer have small black corners. Files you looked at with that beta can keep theirs until they change.
 
 ## [1.11.1] - 2027-01-01

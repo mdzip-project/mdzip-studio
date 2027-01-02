@@ -17,6 +17,8 @@ export interface UpdateState {
   status: 'unavailable' | 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'downloaded' | 'error';
   kind: 'install' | 'mac' | 'homebrew' | 'portable';
   asksPassword: boolean;
+  needsReopen: boolean;
+  installFailed: boolean;
   automatic: boolean;
   beta: boolean;
   back: boolean;
@@ -72,6 +74,7 @@ export class UpdatePanelComponent implements OnDestroy {
   // The button for how this copy updates, or null when there's nothing to do.
   readonly action = computed<{ label: string; run: UpdateAction } | null>(() => {
     const state = this.state();
+    if (state?.needsReopen) return null;
     if (state?.status === 'available') {
       if (state.kind === 'portable') return { label: 'Open download page', run: 'download' };
       if (state.kind === 'homebrew') return { label: this.copied() ? 'Copied' : 'Copy command', run: 'download' };
@@ -85,6 +88,9 @@ export class UpdatePanelComponent implements OnDestroy {
 
   readonly hint = computed(() => {
     const state = this.state();
+    if (state?.needsReopen && (state.status === 'available' || state.status === 'downloaded')) {
+      return 'To install it, quit Studio and open it again first. Studio’s last update reopened it in a way that can’t ask for your password.';
+    }
     if (state?.status === 'available' && state.back) {
       const keeps = 'Your documents and settings stay, but the beta’s new features go.';
       return state.kind === 'portable'

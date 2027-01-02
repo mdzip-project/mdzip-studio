@@ -30,6 +30,9 @@
     @if (update.status === 'available' && update.message) {
       <p class="update-problem" [attr.title]="update.message">The download didn't finish. You can try again.</p>
     }
+    @if (update.status === 'downloaded' && update.installFailed) {
+      <p class="update-problem" role="alert" [attr.title]="update.message">The update wasn't installed.{{ update.asksPassword ? ' Studio needs your password to install it.' : '' }} You can try again.</p>
+    }
     @if (update.status === 'downloading') {
       <div class="update-progress">
         <progress [value]="update.percent" max="100" aria-label="Update download"></progress>
