@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2027-01-01
+
 ### Added
 
 - Math: LaTeX formulas are drawn in the preview, in PDFs and prints, and in the file previews on Windows, Mac and Linux. Write `$x^2$` in text, or `$$` around a formula on lines of its own, as on GitHub. Prices and other dollar signs stay text.
@@ -42,7 +44,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Linux, with the `.deb` or `.rpm`, Studio can install another update after one has reopened it. It had to be closed and opened again first, and **Restart and install** did nothing.
 - **Help → About** says when an update wasn't installed, for example because the password window was closed.
 - On Windows, the File Explorer preview's log no longer names the files you preview, and stays small. A log with names in it is deleted the first time you use the new preview.
-- On Windows, since 1.12.0-beta.1: thumbnails in File Explorer no longer have small black corners. Files you looked at with that beta can keep theirs until they change.
 
 ## [1.11.1] - 2027-01-01
 
@@ -609,7 +610,8 @@ release-pipeline work that was tagged as 1.3.22 and 1.3.23 but never published.
 - First public release: create, view, edit, and validate MDZip archives, with
   Markdown editor/preview, asset browser, and manifest editing.
 
-[Unreleased]: https://github.com/mdzip-project/mdzip-studio/compare/v1.11.1...HEAD
+[Unreleased]: https://github.com/mdzip-project/mdzip-studio/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.11.1...v1.12.0
 [1.11.1]: https://github.com/mdzip-project/mdzip-studio/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/mdzip-project/mdzip-studio/compare/v1.9.1...v1.10.0
