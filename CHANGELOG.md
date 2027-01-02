@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Mac, **Help** lists **Download Update** when there is one, as the dot on it suggests. It was only in the **MDZip Studio** menu.
 - On Linux, with the `.deb` or `.rpm`, Studio can install another update after one has reopened it. It had to be closed and opened again first, and **Restart and install** did nothing.
 - **Help → About** says when an update wasn't installed, for example because the password window was closed.
+- On Windows, the File Explorer preview's log no longer names the files you preview, and stays small. A log with names in it is deleted the first time you use the new preview.
 - On Windows, since 1.12.0-beta.1: thumbnails in File Explorer no longer have small black corners. Files you looked at with that beta can keep theirs until they change.
 
 ## [1.11.1] - 2027-01-01
